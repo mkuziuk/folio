@@ -14,6 +14,7 @@ import { Shelf, type ShelfActions } from './library/Shelf'
 const Reader = lazy(() => import('./reader/Reader'))
 type Notice = AlertInfo & { id: number }
 type ImportOptions = { folder?: string | null; open?: boolean; explicitFolder?: boolean }
+type ImportJob = { controller: AbortController; stopping?: Promise<void> }
 type Pending = { name: string; error?: string }
 function Alerts({ notice, close }: { notice?: Notice; close: () => void }) {
   useEffect(() => {
@@ -163,13 +164,39 @@ function Application() {
   )
 
   const queue = useRef(Promise.resolve())
+  const activeJob = useRef<ImportJob | null>(null)
+  function stopImport() {
+    const active = activeJob.current
+    if (!active || active.controller.signal.aborted) return
+    active.controller.abort()
+    setJob('Stopping…')
+    active.stopping = window.folio.cancelImport().catch(error)
+  }
+  useEffect(
+    () =>
+      window.folio.onImportProgress((count) => {
+        const active = activeJob.current
+        if (active && !active.controller.signal.aborted && count > 1)
+          setJob('Preparing file ' + count + '…')
+      }),
+    [],
+  )
   const enqueue = useCallback(
     (load: () => Promise<ImportResult[]>, options: ImportOptions = {}) => {
       queue.current = queue.current
         .then(async () => {
+          const active: ImportJob = { controller: new AbortController() }
+          activeJob.current = active
+          const { signal } = active.controller
           setJob('Adding books…')
           const items = await load()
-          if (!items.length) return
+          if (!items.length || signal.aborted) {
+            if (signal.aborted) {
+              await active.stopping
+              alert('Import stopped')
+            }
+            return
+          }
           const { readMetadata } = await import('./books')
           const added: Book[] = [],
             duplicates: Book[] = [],
@@ -198,6 +225,7 @@ function Application() {
             lastCommit = performance.now()
           }
           for (const [index, item] of items.entries()) {
+            if (signal.aborted) break
             if (item.error) failed.push(item)
             else if (item.duplicate) duplicates.push(item.duplicate)
             else if (item.pendingId) repeated.push(item.pendingId)
@@ -210,22 +238,35 @@ function Application() {
                 )
               }
               try {
-                const metadata = await readMetadata(item.info)
+                const metadata = await readMetadata(item.info, signal)
+                if (signal.aborted) break
                 pending.push({ id: item.info.id, metadata, name: item.name })
                 size += metadata.cover?.length ?? 0
               } catch (e) {
+                if (signal.aborted) break
                 await window.folio.abandon(item.info.id)
                 failed.push({ name: item.name, error: errorMessage(e) })
               }
             }
             if (
-              pending.length >= 24 ||
-              size >= 4 * 1024 * 1024 ||
-              performance.now() - lastCommit > 130
+              !signal.aborted &&
+              (pending.length >= 24 ||
+                size >= 4 * 1024 * 1024 ||
+                performance.now() - lastCommit > 130)
             )
               await flush()
           }
-          await flush()
+          if (!signal.aborted) await flush()
+          if (signal.aborted) {
+            await active.stopping
+            alert(
+              'Import stopped' +
+                (added.length
+                  ? ' · Kept ' + added.length + (added.length === 1 ? ' book' : ' books')
+                  : ''),
+            )
+            return
+          }
           if (repeated.length) {
             const byId = new Map(libraryRef.current?.books.map((book) => [book.id, book]))
             for (const id of repeated) {
@@ -276,8 +317,14 @@ function Application() {
                 .join(' · '),
             )
         })
-        .catch(error)
-        .finally(() => setJob(''))
+        .catch(async (e) => {
+          await window.folio.cancelImport().catch(error)
+          error(e)
+        })
+        .finally(() => {
+          activeJob.current = null
+          setJob('')
+        })
     },
     [alert, error, openBook, libraryRef, replace],
   )
@@ -287,8 +334,8 @@ function Application() {
   )
 
   useEffect(() => {
-    const remove = window.folio.onFiles(({ items, open, folder }) =>
-      enqueue(async () => items, { open, folder }),
+    const remove = window.folio.onFiles(() =>
+      enqueue(() => window.folio.takeIncoming(), { open: true }),
     )
     window.folio
       .library()
@@ -367,8 +414,7 @@ function Application() {
             const files = Array.from(e.dataTransfer.files)
             if (!files.length) return
             const folder = dropZone(e.target)
-            const result = window.folio.drop(files)
-            enqueue(() => result, {
+            enqueue(() => window.folio.drop(files), {
               folder: folder === 'all' ? null : folder,
               explicitFolder:
                 e.target instanceof Element && !!e.target.closest('[data-drop-folder]'),
@@ -399,7 +445,16 @@ function Application() {
           {job && (
             <div className="import-job">
               <Busy />
-              {job}
+              <span className="ellipsis">{job}</span>
+              <button
+                type="button"
+                className="text-btn"
+                aria-label="Stop import"
+                disabled={activeJob.current?.controller.signal.aborted}
+                onClick={stopImport}
+              >
+                Stop
+              </button>
             </div>
           )}
           {modal === 'settings' && (

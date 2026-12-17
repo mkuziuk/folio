@@ -121,12 +121,13 @@ function friendly(e: unknown, info: FileInfo) {
     )
   return e
 }
-export async function readMetadata(info: FileInfo): Promise<Meta> {
+export async function readMetadata(info: FileInfo, signal?: AbortSignal): Promise<Meta> {
   try {
-    const parsed = await parse(info, undefined, true)
+    const parsed = await parse(info, undefined, true, signal)
     if (parsed.kind === 'document') return simpleMetadata(parsed.doc, info)
     if (parsed.kind === 'ebook') {
       try {
+        signal?.throwIfAborted()
         return await ebookMetadata(parsed.ebook, info)
       } finally {
         parsed.ebook.destroy?.()
@@ -135,6 +136,7 @@ export async function readMetadata(info: FileInfo): Promise<Meta> {
     }
     const source = parsed.fixed
     try {
+      signal?.throwIfAborted()
       const cover = await fixedImage(source, source.coverPage ?? 1, 840)
       return { ...source.meta, cover }
     } finally {

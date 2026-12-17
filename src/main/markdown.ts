@@ -48,9 +48,10 @@ export async function packMarkdown(
   copy: string,
   output: string,
   scope: ImportScope,
+  signal?: AbortSignal,
 ) {
   // Prose, code and notes without images stay plain Markdown on disk.
-  const text = decodeBytes(await readFile(copy))
+  const text = decodeBytes(await readFile(copy, { signal }))
   const references = markdownImages(text)
   if (!references.size) return false
   const base = dirname(resolve(original)),
@@ -58,6 +59,7 @@ export async function packMarkdown(
   const resources = new Map<string, string>()
   let length = 0
   for (const src of references) {
+    signal?.throwIfAborted()
     const file = await imageInScope(src, base, root)
     if (!file || resources.has(file.name)) continue
     length += file.size
@@ -81,7 +83,7 @@ export async function packMarkdown(
     { name: join(prefix, 'index.md'), path: copy },
     ...[...resources.values()].map((path) => ({ name: relative(common, path), path })),
   ]
-  await packFiles(output, entries)
+  await packFiles(output, entries, undefined, signal)
   for (const path of resources.values()) scope.usedImages.add(path)
   return true
 }

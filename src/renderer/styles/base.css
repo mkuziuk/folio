@@ -706,6 +706,11 @@ kbd {
   font-weight: 450;
   padding: 11px 16px;
 }
+.import-job .text-btn {
+  flex: none;
+  padding: 2px 0 2px 12px;
+  border-left: 1px solid var(--line);
+}
 .import-error {
   overflow-wrap: anywhere;
 }

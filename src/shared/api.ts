@@ -34,7 +34,6 @@ export type MenuCommand =
   | 'resetZoom'
   | 'next'
   | 'previous'
-export type IncomingFiles = { items: ImportResult[]; open: boolean; folder?: string | null }
 type Watch<T> = (listener: (value: T) => void) => () => void
 
 export type ImportMetadata = { id: string; metadata: Meta }
@@ -45,6 +44,8 @@ export interface Folio {
   update(action: LibraryAction): Promise<void>
   choose(): Promise<ImportResult[]>
   drop(files: File[]): Promise<ImportResult[]>
+  takeIncoming(): Promise<ImportResult[]>
+  cancelImport(): Promise<void>
   finishImports(items: ImportMetadata[], folder: string | null): Promise<ImportOutcome[]>
   abandon(id: string): Promise<void>
   resetSamples(restore: boolean): Promise<Library>
@@ -72,7 +73,8 @@ export interface Folio {
   openLink(url: string): Promise<void>
   setDark(dark: boolean): void
   ready(): void
-  onFiles: Watch<IncomingFiles>
+  onFiles: Watch<void>
+  onImportProgress: Watch<number>
   onMenu: Watch<MenuCommand>
   onChat: Watch<ChatEvent>
   onTool: Watch<ToolRequest>

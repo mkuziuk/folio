@@ -37,7 +37,10 @@ let storage: Storage
 let codex: Codex
 const recognition = new Recognition(join(assets, 'native', 'recognize'))
 let ready = false
-let pending: string[] = []
+const pending: string[] = []
+let incomingSent = false
+let importController: AbortController | undefined
+let importQueue = Promise.resolve()
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -270,6 +273,7 @@ function createWindow() {
   w.webContents.on('will-attach-webview', (e) => e.preventDefault())
   w.webContents.on('render-process-gone', (_e, info) => {
     if (info.reason !== 'clean-exit') {
+      detachImports()
       codex.close()
       w.reload()
     }
@@ -288,7 +292,7 @@ function createWindow() {
   })
   w.on('closed', () => {
     win = null
-    ready = false
+    detachImports()
     codex.close()
     recognition.close()
   })
@@ -307,11 +311,48 @@ function checkSource(e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) {
   )
     throw new Error('Invalid window.')
 }
-async function ingest() {
-  if (!ready || !pending.length) return
-  const paths = pending.splice(0)
-  const items = await storage.import(paths)
-  send('incoming', { items, open: items.length === 1 })
+// Finder, the open dialog and external drops all share the renderer's queue.
+// Retain paths here until that queue is ready, so stopping one job never
+// discards files from the next one.
+function ingest() {
+  if (!ready || !pending.length || incomingSent) return
+  incomingSent = true
+  send('incoming', undefined)
+}
+function serializeImport<T>(task: () => Promise<T>) {
+  const result = importQueue.then(task)
+  importQueue = result.then(
+    () => {},
+    () => {},
+  )
+  return result
+}
+function importPaths(paths: string[]) {
+  const controller = new AbortController()
+  importController = controller
+  let last = 0
+  return serializeImport(() =>
+    storage.import(paths, controller.signal, (count) => {
+      if (Date.now() - last >= 120 && !controller.signal.aborted) {
+        last = Date.now()
+        send('import-progress', count)
+      }
+    }),
+  ).finally(() => {
+    if (importController === controller) importController = undefined
+  })
+}
+function cancelImport() {
+  importController?.abort()
+  // Finish any catalog write already in progress before clearing staging.
+  return serializeImport(() => storage.abandonPending())
+}
+function detachImports() {
+  ready = false
+  incomingSent = false
+  void cancelImport().catch(() => {
+    /* The next launch also clears staging. */
+  })
 }
 type AsyncApi = {
   [
@@ -326,7 +367,8 @@ function installHandlers() {
         storage.update(a)
       },
       choose: async () => {
-        const result = await dialog.showOpenDialog(focused(), {
+        const owner = focused()
+        const result = await dialog.showOpenDialog(owner, {
           title: 'Add books',
           buttonLabel: 'Add to Library',
           properties: ['openFile', 'openDirectory', 'multiSelections'],
@@ -337,11 +379,16 @@ function installHandlers() {
             },
           ],
         })
-        return result.canceled ? [] : storage.import(result.filePaths)
+        return result.canceled || owner.isDestroyed() ? [] : importPaths(result.filePaths)
       },
-      drop: (paths) => storage.import(paths),
-      finishImports: (items, folder) => storage.finishImports(items, folder),
-      abandon: (id) => storage.abandon(id),
+      drop: importPaths,
+      takeIncoming: () => {
+        incomingSent = false
+        return importPaths(pending.splice(0))
+      },
+      cancelImport,
+      finishImports: (items, folder) => serializeImport(() => storage.finishImports(items, folder)),
+      abandon: (id) => serializeImport(() => storage.abandon(id)),
       resetSamples: async (restore) => storage.samplesVisible(restore),
       chooseCover: async () => {
         const choice = await dialog.showOpenDialog(focused(), {
@@ -471,7 +518,7 @@ function installHandlers() {
   ipcMain.on('folio:ready', (e) => {
     checkSource(e)
     ready = true
-    void ingest()
+    ingest()
   })
 }
 
@@ -480,7 +527,7 @@ app.on('open-file', (event, path) => {
   pending.push(path)
   if (storage && app.isReady()) {
     createWindow()
-    void ingest()
+    ingest()
   }
 })
 if (!app.requestSingleInstanceLock()) {

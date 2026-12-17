@@ -11,6 +11,7 @@ export async function unpackCollection(
   path: string,
   staging: string,
   stage: (file: string, name: string) => Promise<ImportResult>,
+  signal?: AbortSignal,
 ): Promise<ImportResult[] | null> {
   const blob = await openAsBlob(path)
   const reader = new ZipReader(new BlobReader(blob), { useWebWorkers: false })
@@ -47,6 +48,7 @@ export async function unpackCollection(
       )
     const items: ImportResult[] = []
     for (const entry of books) {
+      if (signal?.aborted) break
       // Never use an archive member's path on disk, even for nested names.
       const name = entry.filename.split(/[\\/]/).at(-1)!.replaceAll('\0', '')
       const temp = join(staging, randomUUID())
@@ -64,7 +66,7 @@ export async function unpackCollection(
               await handle.writeFile(chunk)
             },
           })
-          await entry.getData(stream, { checkSignature: true, useWebWorkers: false })
+          await entry.getData(stream, { checkSignature: true, useWebWorkers: false, signal })
           if (count !== entry.uncompressedSize) throw new Error('The ZIP entry is incomplete.')
         } finally {
           await handle.close()

@@ -49,9 +49,9 @@ type Sample = {
   size: number
 }
 
-async function hashFile(path: string) {
+async function hashFile(path: string, signal?: AbortSignal) {
   const hash = createHash('sha256')
-  for await (const chunk of createReadStream(path)) hash.update(chunk)
+  for await (const chunk of createReadStream(path, { signal })) hash.update(chunk)
   return hash.digest('hex')
 }
 function assertId(id: string) {
@@ -230,11 +230,17 @@ export class Storage {
     return join(dir, 'original.' + info.extension)
   }
 
-  private async convert(info: FileInfo, dir: string) {
+  private async convert(info: FileInfo, dir: string, signal?: AbortSignal) {
     const original = join(dir, 'original.' + info.extension)
     const converted = join(dir, 'converted')
     if (['mobi', 'prc', 'azw', 'azw3', 'kf8', 'azw4', 'pdb'].includes(info.extension)) {
-      const length = await kindleDocument(original, converted, info.size, info.extension === 'azw4')
+      const length = await kindleDocument(
+        original,
+        converted,
+        info.size,
+        info.extension === 'azw4',
+        signal,
+      )
       if (length !== undefined) {
         info.format = 'pdf'
         info.contentSize = length
@@ -243,17 +249,19 @@ export class Storage {
       await execute(
         '/usr/bin/textutil',
         ['-convert', 'html', '-noload', '-output', converted, original],
-        { timeout: 45000 },
+        { timeout: 45000, signal },
       )
     } else if (info.format === 'image' && ['tif', 'tiff'].includes(info.extension)) {
       await execute(join(this.shelf, '..', 'native', 'scans'), [original, converted], {
         timeout: 180000,
+        signal,
       })
       info.format = 'pdf'
       info.contentSize = (await stat(converted)).size
     } else if (info.format === 'image' && ['heif', 'heic'].includes(info.extension)) {
       await execute('/usr/bin/sips', ['-s', 'format', 'png', original, '--out', converted], {
         timeout: 45000,
+        signal,
       })
     } else if (info.format === 'calibre') {
       const converter = [
@@ -267,6 +275,7 @@ export class Storage {
         )
       await execute(converter, [original, converted + '.epub'], {
         timeout: 180000,
+        signal,
         maxBuffer: 8 * 1024 * 1024,
       })
       await rename(converted + '.epub', converted)
@@ -277,21 +286,25 @@ export class Storage {
     path: string,
     name = basename(path),
     scope?: ImportScope,
+    signal?: AbortSignal,
   ): Promise<ImportResult> {
     const format = identify(name)
     if (!format) return { name, error: 'Unsupported file type. Try EPUB, PDF, or a text edition.' }
     const dir = join(this.staging, randomUUID())
     try {
+      signal?.throwIfAborted()
       const data = await stat(path)
       if (!data.isFile() || data.size === 0) throw new Error('This file is empty or unreadable.')
       const extension = extensionOf(name)
       const temp = join(dir, 'original.' + extension)
       await mkdir(dir, { mode: 0o700 })
       await copyFile(path, temp)
+      signal?.throwIfAborted()
       const converted = join(dir, 'converted')
       const packed =
-        format === 'markdown' && scope && (await packMarkdown(path, temp, converted, scope))
-      const id = await hashFile(packed ? converted : temp)
+        format === 'markdown' && scope && (await packMarkdown(path, temp, converted, scope, signal))
+      const id = await hashFile(packed ? converted : temp, signal)
+      signal?.throwIfAborted()
       const duplicate = this.library.books.find((b) => b.id === id)
       if (duplicate) return { name, duplicate }
       if (this.pending.has(id)) return { name, pendingId: id }
@@ -300,7 +313,8 @@ export class Storage {
         info.packed = true
         info.contentSize = (await stat(converted)).size
       }
-      await this.convert(info, dir)
+      await this.convert(info, dir, signal)
+      signal?.throwIfAborted()
       if (this.pending.has(id)) return { name, pendingId: id }
       const existing = this.library.books.find((b) => b.id === id)
       if (existing) return { name, duplicate: existing }
@@ -320,12 +334,18 @@ export class Storage {
     }
   }
 
-  async import(paths: string[]) {
+  async import(paths: string[], signal?: AbortSignal, progress?: (count: number) => void) {
     const results: ImportResult[] = []
     const usedImages = new Set<string>()
     const loosePictures: string[] = []
+    let count = 0
+    const stage = (path: string, name = basename(path), scope?: ImportScope) => {
+      progress?.(++count)
+      return this.stage(path, name, scope, signal)
+    }
     const visit = async (path: string, depth = 0, root?: string): Promise<void> => {
       try {
+        if (signal?.aborted) return
         const data = await stat(path)
         if (data.isDirectory()) {
           if (
@@ -338,11 +358,12 @@ export class Storage {
             (existsSync(join(path, 'mimetype')) &&
               existsSync(join(path, 'META-INF', 'container.xml')))
           ) {
-            results.push(await packEpub(path, this.staging, (p, n) => this.stage(p, n)))
+            results.push(await packEpub(path, this.staging, stage, signal))
             return
           }
           const entries = await readdir(path, { withFileTypes: true })
           for (const item of entries) {
+            if (signal?.aborted) break
             if (item.name.startsWith('.') || item.isSymbolicLink()) continue
             if (item.isDirectory() || identify(item.name))
               await visit(join(path, item.name), depth + 1, root ?? path)
@@ -354,20 +375,29 @@ export class Storage {
           }
           const bundle =
             extensionOf(path) === 'zip'
-              ? await unpackCollection(path, this.staging, (p, n) => this.stage(p, n))
+              ? await unpackCollection(path, this.staging, stage, signal)
               : null
           if (bundle) results.push(...bundle)
-          else results.push(await this.stage(path, basename(path), { root, usedImages }))
+          else results.push(await stage(path, basename(path), { root, usedImages }))
         }
       } catch (e) {
         results.push({ name: basename(path), error: errorMessage(e) })
       }
     }
-    for (const path of paths) await visit(path)
+    for (const path of paths) {
+      if (signal?.aborted) break
+      await visit(path)
+    }
     // A folder may include both a Markdown book and its illustration folder.
     // Avoid adding the illustrations a second time as separate shelf entries.
-    for (const image of loosePictures)
-      if (!usedImages.has(resolve(image))) results.push(await this.stage(image))
+    for (const image of loosePictures) {
+      if (signal?.aborted) break
+      if (!usedImages.has(resolve(image))) results.push(await stage(image))
+    }
+    if (signal?.aborted) {
+      await this.abandonPending(results.flatMap((item) => (item.info ? [item.info.id] : [])))
+      return []
+    }
     if (paths.length && !results.length)
       results.push({ name: 'No books found', error: 'The folder contains no supported books.' })
     return results
@@ -435,6 +465,11 @@ export class Storage {
     assertId(id)
     if (!this.pending.delete(id)) return
     await rm(join(this.staging, id), { recursive: true, force: true })
+  }
+
+  async abandonPending(ids = [...this.pending.keys()]) {
+    for (let i = 0; i < ids.length; i += 24)
+      await Promise.all(ids.slice(i, i + 24).map((id) => this.abandon(id)))
   }
 
   async editDetails(id: string, meta: Meta) {

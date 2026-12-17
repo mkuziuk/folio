@@ -28,6 +28,37 @@ async function add() {
 }
 
 describe('library storage', () => {
+  it('stops folder and archive imports without deleting previous staging or original files', async () => {
+    const [existing] = await db.import([source])
+    const folder = join(temp, 'Dropped')
+    await mkdir(folder)
+    const entries = Object.fromEntries(
+      Array.from({ length: 10 }, (_, i) => [`Paper ${i}.pdf`, strToU8('A different paper ' + i)]),
+    )
+    for (const [file, bytes] of Object.entries(entries)) await writeFile(join(folder, file), bytes)
+    const zip = join(temp, 'Dropped.zip')
+    await writeFile(zip, zipSync(entries))
+    for (const input of [folder, zip]) {
+      const cancel = new AbortController()
+      const events: number[] = []
+      const results = await db.import([input], cancel.signal, (count) => {
+        events.push(count)
+        if (count === 3) cancel.abort()
+      })
+      expect(events).toEqual([1, 2, 3])
+      expect(results).toEqual([])
+      expect(await readdir(join(temp, 'profile', 'Imports'))).toEqual([existing.info!.id])
+    }
+    expect(await readdir(folder)).toHaveLength(10)
+    expect(await readFile(join(folder, 'Paper 0.pdf'), 'utf8')).toBe('A different paper 0')
+    const book = await db.finish(existing.info!.id, { title: 'The River', author: '' }, null)
+    expect(db.book(book.id).title).toBe('The River')
+    const retry = await db.import([folder])
+    expect(retry.every((r) => r.info && !r.pendingId)).toBe(true)
+    await db.abandonPending()
+    expect(await readdir(join(temp, 'profile', 'Imports'))).toEqual([])
+    expect(await readFile(db.file(book.id, 'original'), 'utf8')).toContain('copper')
+  })
   it('keeps original files, deduplicates by content and preserves state across launches', async () => {
     const b = await add()
     expect(b.title).toBe('The River')

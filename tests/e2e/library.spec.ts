@@ -1,6 +1,53 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { test, expect } from './app'
 import { otherFormats } from '../fixtures/books'
+
+test('stops a large folder, keeps completed books and respects the next Finder request', async ({
+  reader: r,
+}) => {
+  const folder = r.path('Archive')
+  await mkdir(folder)
+  const count = 550
+  for (let n = 0; n < count; n += 25)
+    await Promise.all(
+      Array.from({ length: 25 }, (_, j) =>
+        writeFile(
+          r.path('Archive', `Issue ${n + j}.txt`),
+          'Issue ' + (n + j) + '\n\n' + 'Seasonal tide reports. '.repeat(400),
+        ),
+      ),
+    )
+  const next = await r.newDocument('A new Finder request.', 'Fresh.txt')
+  await r.picker([folder])
+  await r.button('Add books').first().click()
+  await r.page
+    .locator('.import-job')
+    .getByText(/Preparing file/)
+    .waitFor()
+  await r.button('Stop import').click()
+  await expect(r.page.locator('.toast')).toContainText('Import stopped')
+  await expect(r.page.locator('.import-job')).toBeHidden()
+  expect((await r.shelf()).books).toHaveLength(10)
+  expect(await readdir(r.path('data', 'Imports'))).toEqual([])
+  await r.button('Add books').first().click()
+  await r.page.locator('.book-card').nth(10).waitFor({ state: 'attached' })
+  await r.app.evaluate(
+    ({ app }, file) => app.emit('open-file', { preventDefault() {} }, file),
+    next,
+  )
+  await r.button('Stop import').click()
+  await r.page.locator('.flow-host[data-ready=true]').waitFor()
+  await expect(r.page.locator('.flow-host')).toContainText('A new Finder request.')
+  const stored = (await r.shelf()).books.filter((b) => !b.starter)
+  expect(stored.length).toBeGreaterThan(1)
+  expect(stored.length).toBeLessThan(count + 1)
+  expect(await readdir(r.path('data', 'Imports'))).toEqual([])
+  expect(await readdir(r.path('data', 'Books'))).toHaveLength(stored.length)
+  expect(await readdir(folder)).toHaveLength(count)
+  await r.restart()
+  expect((await r.shelf()).books).toHaveLength(10 + stored.length)
+  await expect(r.button('Open Fresh')).toBeVisible()
+})
 
 test('organize a shelf, undo a move, select several books, and relaunch', async ({ reader: r }) => {
   const p = r.page

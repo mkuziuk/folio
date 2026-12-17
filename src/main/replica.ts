@@ -37,6 +37,7 @@ export async function kindleDocument(
   converted: string,
   size: number,
   replica: boolean,
+  signal?: AbortSignal,
 ) {
   const input = await open(original, 'r')
   try {
@@ -73,6 +74,7 @@ export async function kindleDocument(
     const target = await open(converted, 'wx', 0o600)
     try {
       for (let base = 1; base <= records; base += 128) {
+        signal?.throwIfAborted()
         const limit = Math.min(records + 1, base + 128)
         const first = offset(base)
         const next = offset(limit)

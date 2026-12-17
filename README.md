@@ -8,7 +8,7 @@ Open **Folio** from your Applications folder. The packaged copy is also in [rele
 
 ## Start reading
 
-1. **Add a book.** Click **Add books** or drag files or a folder from Finder. For a single document, Finder’s **Open With → Folio** imports it and opens the reader. Folio works with a local copy. Moving the original later will not affect your place.
+1. **Add a book.** Click **Add books** or drag files or a folder from Finder. For a single document, Finder’s **Open With → Folio** imports it and opens the reader. Folio works with a local copy. Moving the original later will not affect your place. During a folder import, **Stop** keeps books already added and discards unfinished copies.
 2. **Arrange your shelf.** Drag a cover between books to reorder it. Drop it on a folder, the new-folder icon, or **Favorites**. Drop on **All books** to move it out of its folder. Hold **⌘** or **Shift** to select several. Right-click a cover to change the title, author or artwork, save a copy, mark it finished or remove it.
 3. **Click a cover.** Use the arrow keys, the outer margins or the controls at the bottom. Click the page number to jump. Open the contents panel for chapters, bookmarks, notes or document thumbnails.
 4. **Make the page yours.** In **Aa**, try Single page, Two pages or Scroll. Choose a paper color, brightness, typeface, spacing or width. Turn on **Customize for this book** first to keep its settings separate. A narrow window automatically fits one page.

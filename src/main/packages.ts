@@ -10,12 +10,13 @@ type Stage = (path: string, name: string) => Promise<ImportResult>
 // On macOS an EPUB can be a package (a directory Finder displays as a book).
 // Keep the directory untouched. Store a portable EPUB with the mimetype first.
 // Stable ordering and timestamps make importing the same package idempotent.
-export async function packEpub(dir: string, staging: string, stage: Stage) {
+export async function packEpub(dir: string, staging: string, stage: Stage, signal?: AbortSignal) {
   const files: string[] = []
   const visit = async (sub: string, depth: number): Promise<void> => {
     if (depth > 32) throw new Error('The EPUB has too many nested folders.')
     const list = await readdir(join(dir, sub), { withFileTypes: true })
     for (const entry of list) {
+      signal?.throwIfAborted()
       if (entry.isSymbolicLink() || entry.name.startsWith('.') || entry.name === '__MACOSX')
         continue
       const rel = sub ? sub + '/' + entry.name : entry.name
@@ -34,6 +35,7 @@ export async function packEpub(dir: string, staging: string, stage: Stage) {
       temp,
       files.sort().map((name) => ({ name, path: join(dir, name) })),
       'application/epub+zip',
+      signal,
     )
     const name = basename(dir)
     return await stage(temp, /\.(epub|ibooks|kepub)$/i.test(name) ? name : name + '.epub')
@@ -46,6 +48,7 @@ export async function packFiles(
   target: string,
   entries: { name: string; path: string }[],
   mime?: string,
+  signal?: AbortSignal,
 ) {
   const options = {
     level: 0,
@@ -62,9 +65,13 @@ export async function packFiles(
     )
     if (mime) await writer.add('mimetype', new TextReader(mime))
     for (const { name, path } of entries) {
+      signal?.throwIfAborted()
       if (!(await lstat(path)).isFile())
         throw new Error('A book resource changed while it was being copied.')
-      await writer.add(name, new BlobReader(await openAsBlob(path)), { dataDescriptor: true })
+      await writer.add(name, new BlobReader(await openAsBlob(path)), {
+        dataDescriptor: true,
+        signal,
+      })
     }
     await writer.close()
   } finally {
