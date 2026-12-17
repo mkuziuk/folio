@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+trap 'echo "Linux install test failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 [[ "$RUNNER_ENVIRONMENT" == github-hosted && $EUID -ne 0 ]]
 sudo apt-get update -qq
@@ -36,6 +37,8 @@ if sudo ./install.sh; then echo 'Damaged archive installed' >&2; exit 1; fi
 test ! -e /opt/folio-reader
 mv original-helper chrome-sandbox
 sudo ./install.sh
+stat -c '%a:%u:%g %n' chrome-sandbox /opt/folio-reader{,/Folio,/chrome-sandbox}
+ls -l /usr/local/bin/folio-reader /usr/local/share/applications/folio-reader.desktop
 test ! -u chrome-sandbox
 test "$(stat -c '%a:%u:%g' /opt/folio-reader/chrome-sandbox)" = 4755:0:0
 test -z "$(find /opt/folio-reader \( ! -user root -o -perm /022 \) -print -quit)"
