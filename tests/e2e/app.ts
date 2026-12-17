@@ -145,9 +145,11 @@ export class ReaderApp {
     return file
   }
   async open(title: string) {
+    // On cold CI machines the offscreen compositor can take more than ten
+    // seconds to deliver the stable frames Playwright needs for the first click.
     await this.button('Open ' + title)
       .first()
-      .click()
+      .click({ timeout: process.env.CI ? 30000 : 10000 })
     await this.page
       .locator('.flow-host[data-ready=true],.fixed-sheet:not(:has(.sheet-loading))')
       .first()
