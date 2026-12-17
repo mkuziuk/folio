@@ -34,3 +34,5 @@ swift scripts/install-mac.swift --replace
 codesign --verify --deep --strict "$HOME/Applications/Folio.app"
 cmp "$HOME/Applications/Folio.app/Contents/Resources/app.asar" "$copy/Contents/Resources/app.asar"
 swift tests/fixtures/launch-mac.swift
+# Editor terminals can set this flag even when the user has not configured it.
+ELECTRON_RUN_AS_NODE=1 swift tests/fixtures/launch-mac.swift

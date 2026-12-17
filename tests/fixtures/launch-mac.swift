@@ -3,6 +3,10 @@
 import AppKit
 import Foundation
 
+// Integrated terminals can inherit this flag from their host. Launch Services
+// would then run the Electron executable as Node instead of opening the reader.
+unsetenv("ELECTRON_RUN_AS_NODE")
+
 let files = FileManager.default
 let bundle = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Folio.app")
 let profile = files.temporaryDirectory.appendingPathComponent("Folio-\(UUID().uuidString)")
@@ -36,6 +40,10 @@ func launch() throws -> Bool {
         return false
     }
     try files.createDirectory(at: profile, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    var instance: NSRunningApplication?
+    defer {
+        if instance?.isTerminated != false { try? files.removeItem(at: profile) }
+    }
     let config = NSWorkspace.OpenConfiguration()
     config.activates = false
     config.hides = true
@@ -47,7 +55,6 @@ func launch() throws -> Bool {
         "FOLIO_TEST_HIDDEN": "1", "FOLIO_USER_DATA": profile.path,
         "FOLIO_CODEX": profile.appendingPathComponent("offline").path
     ]
-    var instance: NSRunningApplication?
     var finished = false
     workspace.openApplication(at: bundle, configuration: config) { app, error in
         if let message = error?.localizedDescription { print(message) }
@@ -60,8 +67,11 @@ func launch() throws -> Bool {
     }
     let db = profile.appendingPathComponent("Folio.sqlite3")
     let ready = wait(30) { files.fileExists(atPath: db.path) || app.isTerminated }
-    guard !app.isTerminated, app.terminate(), wait(15, until: { app.isTerminated }) else { return false }
-    defer { try? files.removeItem(at: profile) }
+    if app.isTerminated {
+        print("Folio exited before the launch check could finish.")
+        return false
+    }
+    guard app.terminate(), wait(15, until: { app.isTerminated }) else { return false }
     guard ready, files.fileExists(atPath: profile.appendingPathComponent("window.json").path) else { return false }
     let query = Process()
     query.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")

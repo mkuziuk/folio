@@ -10,7 +10,7 @@
   "type": "module",
   "main": "dist/main/index.cjs",
   "scripts": {
-    "start": "npm run build && electron .",
+    "start": "node scripts/dev.mjs --once",
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/build.mjs",
