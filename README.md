@@ -62,17 +62,24 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 
 ## Ask about a book
 
-![A page of Moby Dick with the Codex panel open](docs/reading.png)
-
-- In **Ask Codex**, choose a model, reasoning effort and speed.
+- In [**Ask Codex**](docs/reading.png), choose a model, reasoning effort and speed.
 - Attach pages, passages, images or notes with **+**.
 - Click a citation to check the source. Save a reply as an editable note.
-
-On page 3 of the [Harbor Almanac](output/pdf/Harbor-Almanac.pdf), select the diagram and ask [“Which marker is tallest?”](docs/example.png)
 
 **[What gets shared?](docs/guide.md#what-gets-shared)** Codex receives your question, book title, author, reading position, recent chat and attachments.
 
 **Book access** controls page lookups. **Avoid spoilers** limits them to pages you’ve reached.
+
+### Capture an area
+
+On page 3 of the [Harbor Almanac](output/pdf/Harbor-Almanac.pdf), click **Select area**, drag around the markers and choose **Ask Codex**.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/select-area.png">
+  <img src="docs/select-area.gif" width="900" alt="Folio captures three tide markers on a scanned page and previews the cropped diagram in the Codex panel.">
+</picture>
+
+Check the crop, then ask [“Which marker is tallest?”](docs/example.png)
 
 ## Supported files
 
