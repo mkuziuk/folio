@@ -528,9 +528,11 @@ function installHandlers() {
     checkSource(e)
     codex.answer(id, result)
   })
-  ipcMain.on('folio:dark', (e, dark) => {
+  ipcMain.on('folio:appearance', (e, dark, reading) => {
     checkSource(e)
     win?.setBackgroundColor(dark ? '#1e1e1c' : '#faf9f7')
+    // Center the native buttons in the 44 px reader and 56 px shelf headers.
+    if (isMac) win?.setWindowButtonPosition({ x: 21, y: reading ? 15 : 21 })
   })
   ipcMain.on('folio:ready', (e) => {
     checkSource(e)

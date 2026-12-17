@@ -1,7 +1,10 @@
+:root {
+  --reader-header: 44px;
+}
 .opening-head {
   position: absolute;
   inset: 0 0 auto;
-  height: 56px;
+  height: var(--reader-header);
   padding-left: 100px;
   display: flex;
   align-items: center;
@@ -29,7 +32,7 @@
   container-type: inline-size;
 }
 .reader-bar {
-  height: 57px;
+  height: var(--reader-header);
   flex: none;
   display: flex;
   align-items: center;
@@ -130,8 +133,7 @@
   justify-content: center;
   flex: none;
   gap: 3px;
-  height: 52px;
-  padding-bottom: 5px;
+  height: 36px;
   color: var(--ink-sub);
 }
 .page-number {
@@ -346,13 +348,11 @@
 .fixed-reader .reader-stage {
   background: color-mix(in srgb, var(--paper), var(--ink) 3%);
 }
-.fixed-reader .reader-bar {
+:is(.fixed-reader, .scroll-reader) .reader-bar {
   border-bottom: 1px solid var(--ink-line);
 }
-.fixed-reader .reader-bottom {
+:is(.fixed-reader, .scroll-reader) .reader-bottom {
   border-top: 1px solid var(--ink-line);
-  height: 46px;
-  padding-bottom: 0;
 }
 .chat-loading {
   width: var(--chat-width, 370px);

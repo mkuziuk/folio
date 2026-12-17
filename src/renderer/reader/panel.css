@@ -1,6 +1,6 @@
 .panel-dismiss {
   position: absolute;
-  inset: 56px 0 0;
+  inset: var(--reader-header) 0 0;
   z-index: 39;
 }
 .book-panel {
@@ -10,7 +10,7 @@
   flex-direction: column;
   left: 12px;
   width: min(340px, calc(100% - 24px));
-  top: 55px;
+  top: var(--reader-header);
   bottom: 13px;
   border-radius: 17px;
   animation: open-panel 0.18s ease-out;

@@ -48,7 +48,7 @@ function Alerts({ notice, close }: { notice?: Notice; close: () => void }) {
     </div>
   )
 }
-function useAppearance(settings?: Settings) {
+function useAppearance(settings: Settings | undefined, reading: boolean) {
   const [systemDark, setSystemDark] = useState(
     () => matchMedia('(prefers-color-scheme: dark)').matches,
   )
@@ -61,8 +61,8 @@ function useAppearance(settings?: Settings) {
   const dark = settings?.appearance === 'system' ? systemDark : settings?.appearance === 'dark'
   useEffect(() => {
     document.documentElement.dataset.dark = String(dark)
-    window.folio.setDark(dark)
-  }, [dark])
+    window.folio.setWindowAppearance(dark, reading)
+  }, [dark, reading])
 }
 
 // Keep the scroll position and current library filter while reading, without
@@ -106,7 +106,7 @@ function Application() {
   const noticeId = useRef(0)
   const libraryRef = useCurrent(library)
   const opened = library?.books.find((b) => b.id === openId)
-  useAppearance(library?.settings)
+  useAppearance(library?.settings, !!opened)
   const alert = useCallback(
     (value: string | AlertInfo) =>
       setNotice({

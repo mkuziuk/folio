@@ -58,3 +58,50 @@ test('opens files forwarded to an existing desktop instance', async ({ reader: r
   }, file)
   await expect(r.page.locator('.flow-host')).toContainText('A new desktop request.')
 })
+
+test('keeps the compact controls aligned and gives scrolling text the entire space between them', async ({
+  reader: r,
+}) => {
+  const page = r.page
+  const path = await r.newDocument(
+    '# Scroll test\n\n' + 'A line of text with $x^2$.\n\n'.repeat(60),
+    'Scroll test.md',
+  )
+  await r.import(path)
+  await r.open('Scroll test')
+  await r.button('Reading settings').click()
+  await r.button('Scroll').click()
+  await page.keyboard.press('Escape')
+  const clip = page.locator('.flow-host[data-mode="scroll"] .flow-clip')
+  await expect(clip).toBeVisible()
+  await r.button('Ask Codex').click()
+  await expect(page.locator('.chat-top')).toBeVisible()
+  for (const [width, height] of [
+    [1280, 875],
+    [860, 570],
+  ]) {
+    await r.size(width, height)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const bounds = (selector: string) =>
+            document.querySelector(selector)!.getBoundingClientRect()
+          const top = bounds('.reader-bar')
+          const bottom = bounds('.reader-bottom')
+          const text = bounds('.flow-clip')
+          return {
+            aligned: top.height === bounds('.chat-top').height,
+            header: top.height,
+            footer: bottom.height,
+            gapAbove: text.top - top.bottom,
+            gapBelow: bottom.top - text.bottom,
+          }
+        }),
+      )
+      .toEqual({ aligned: true, header: 44, footer: 36, gapAbove: 0, gapBelow: 0 })
+  }
+  await clip.evaluate((el) => {
+    el.scrollTop = 137
+  })
+  await expect.poll(() => clip.evaluate((el) => el.scrollTop)).toBeGreaterThan(100)
+})

@@ -73,7 +73,7 @@ export interface Folio {
   onRecognitionPreview: Watch<{ id: string; page: number; lines: OCRLine[] }>
   defineSelection(): Promise<void>
   openLink(url: string): Promise<void>
-  setDark(dark: boolean): void
+  setWindowAppearance(dark: boolean, reading: boolean): void
   ready(): void
   onFiles: Watch<void>
   onImportProgress: Watch<number>

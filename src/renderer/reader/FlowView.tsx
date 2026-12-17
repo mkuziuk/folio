@@ -107,7 +107,9 @@ class FlowLayout implements ViewPort {
     const body = this.source.content
     const spread = mode === 'spread' && host.clientWidth >= 580 ? 2 : 1
     const margin = clamp(Math.round(host.clientWidth * 0.068), 24, 75)
-    const vpad = clamp(Math.round(host.clientHeight * 0.048), 14, 44)
+    // In scroll mode the viewport runs right up to the controls. Only
+    // discrete pages need a little space around the first and last lines.
+    const vpad = mode === 'scroll' ? 0 : clamp(Math.round(host.clientHeight * 0.012), 6, 12)
     const gap = spread > 1 ? clamp(Math.round(host.clientWidth * 0.068), 40, 110) : 64
     const pageHeight = Math.max(80, host.clientHeight - 2 * vpad)
     const pageWidth = Math.min(

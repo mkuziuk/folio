@@ -534,7 +534,13 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const finalPage = reading && reading.position.page + reading.spread > reading.position.pages
   return (
     <main
-      className={cx('reader', hidden && 'focus-mode', fixed && 'fixed-reader', chat && 'chat-open')}
+      className={cx(
+        'reader',
+        hidden && 'focus-mode',
+        fixed && 'fixed-reader',
+        settings.mode === 'scroll' && 'scroll-reader',
+        chat && 'chat-open',
+      )}
       style={
         { '--paper': paper.bg, '--ink': paper.ink, '--ink-accent': paper.accent } as CSSProperties
       }
@@ -544,7 +550,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         className="reading-pane"
         ref={pane}
         onPointerMove={(e) => {
-          if (hidden && (e.clientY < 56 || innerHeight - e.clientY < 48)) setHideUI(false)
+          if (hidden && (e.clientY < 44 || innerHeight - e.clientY < 36)) setHideUI(false)
         }}
       >
         <header className="reader-bar drag-region">
