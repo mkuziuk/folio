@@ -11,7 +11,7 @@ test "$(stat -c '%a:%u:%g' /opt/folio/chrome-sandbox)" = 4755:0:0
 test -z "$(find /opt/folio -not -type l -perm /022 -print -quit)"
 FOLIO_TEST_APP=/opt/folio xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
 
-# Test the extracted archive without relying on the DEB's privileged helper.
+# Test the archive independently of the DEB's privileged helper.
 portable="$RUNNER_TEMP/Portable app"
 mkdir "$portable"
 tar --no-same-owner -xzf release/files/*.tar.gz -C "$portable"
@@ -21,4 +21,29 @@ test ! -u "$portable/Folio/chrome-sandbox"
 sudo apt-get remove -y folio-reader
 test ! -e /opt/folio/Folio
 test ! -L /usr/bin/folio-reader
-FOLIO_TEST_APP="$portable/Folio" xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
+
+if unshare --user --map-root-user --pid --fork true 2>/dev/null; then
+  FOLIO_TEST_APP="$portable/Folio" xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
+else
+  echo 'This runner restricts unprivileged namespaces. Testing the system install path.'
+fi
+
+# Fail closed on a corrupted helper, including when a user extracts over an old folder.
+cd "$portable/Folio"
+mv chrome-sandbox original-helper
+printf 'invalid\n' > chrome-sandbox
+if sudo ./install.sh; then echo 'Damaged archive installed' >&2; exit 1; fi
+test ! -e /opt/folio-reader
+mv original-helper chrome-sandbox
+sudo ./install.sh
+test ! -u chrome-sandbox
+test "$(stat -c '%a:%u:%g' /opt/folio-reader/chrome-sandbox)" = 4755:0:0
+test -z "$(find /opt/folio-reader \( ! -user root -o -perm /022 \) -print -quit)"
+test "$(readlink -f /usr/local/bin/folio-reader)" = /opt/folio-reader/Folio
+desktop-file-validate /usr/local/share/applications/folio-reader.desktop
+cd "$GITHUB_WORKSPACE"
+FOLIO_TEST_APP=/opt/folio-reader xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
+sudo /opt/folio-reader/install.sh --uninstall
+test ! -e /opt/folio-reader
+test ! -L /usr/local/bin/folio-reader
+test ! -L /usr/local/share/applications/folio-reader.desktop

@@ -18,6 +18,7 @@
     "test:e2e": "npm run build && playwright test",
     "package": "npm run typecheck && npm run build && node scripts/package.mjs",
     "install:mac": "npm run package && swift scripts/install-mac.swift",
+    "dist:store": "npm run package && node scripts/windows-store.mjs",
     "dist": "npm run package && node scripts/distribute.mjs",
     "test:package": "node scripts/test-package.mjs"
   },

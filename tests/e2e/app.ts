@@ -30,7 +30,7 @@ export class ReaderApp {
       args: packaged ? [] : ['.'],
       // Playwright otherwise adds --no-sandbox on Linux, masking broken installs.
       chromiumSandbox: true,
-      timeout: 20000,
+      timeout: process.env.CI ? 45000 : 20000,
       env: {
         ...process.env,
         FOLIO_TEST_HIDDEN: '1',
@@ -40,7 +40,7 @@ export class ReaderApp {
         FOLIO_TEST_SIGNED_OUT: this.signedOut ? 'yes' : '',
       },
     })
-    this.page = await this.app.firstWindow({ timeout: 15000 })
+    this.page = await this.app.firstWindow({ timeout: process.env.CI ? 30000 : 15000 })
     this.page.setDefaultTimeout(10000)
     this.page.on('pageerror', (error) => this.failures.push(error.message))
     this.page.on('request', (req) => {
@@ -151,7 +151,7 @@ export class ReaderApp {
     await this.page
       .locator('.flow-host[data-ready=true],.fixed-sheet:not(:has(.sheet-loading))')
       .first()
-      .waitFor({ timeout: 17000 })
+      .waitFor({ timeout: process.env.CI ? 60000 : 17000 })
   }
   sheet(n: number) {
     return this.page.locator('.fixed-sheet[data-page="' + n + '"]:not(:has(.sheet-loading))')

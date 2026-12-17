@@ -4,6 +4,8 @@ import { expect, test } from './app'
 test('opens the bundled EPUB, an imported Markdown book and a persisted page note', async ({
   reader: r,
 }) => {
+  // Cold-starting a complete EPUB and restarting Electron can be slow on hosted Intel Macs.
+  if (process.env.CI) test.setTimeout(150000)
   if (process.platform === 'linux') {
     const pid = await r.app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].webContents.getOSProcessId(),

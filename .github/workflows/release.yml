@@ -50,9 +50,25 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./tests/fixtures/install-windows.ps1
+      - name: Validate Microsoft Store packaging with a test identity
+        if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
+        env:
+          FOLIO_STORE_IDENTITY: Folio.PackageTest
+          FOLIO_STORE_PUBLISHER: CN=FolioTest
+          FOLIO_STORE_PUBLISHER_NAME: Folio Test
+          FOLIO_STORE_DISPLAY_NAME: Folio Test
+        run: node scripts/windows-store.mjs
       - name: Test Linux DEB and tar.gz with Chromium sandboxing
         if: runner.os == 'Linux'
         run: bash tests/fixtures/install-linux.sh
+      - name: Keep failed package test traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Failure-${{ matrix.name }}-${{ matrix.arch }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Folio-${{ matrix.name }}-${{ matrix.arch }}

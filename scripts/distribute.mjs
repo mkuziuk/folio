@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   chmod,
   copyFile,
@@ -111,7 +112,27 @@ async function linux() {
   )
   run('dpkg-deb', '--root-owner-group', '-Zxz', '-z5', '--build', staging, name + '.deb')
   run('dpkg-deb', '--info', name + '.deb')
-  await copyFile('resources/packaging/install-linux.txt', join(app, 'INSTALL.txt'))
+  // Keep the unpacked program unprivileged. The optional system installer
+  // verifies the helper again after copying it to a private, root-owned stage.
+  const portable = join(staging, 'Folio')
+  await cp(app, portable, { recursive: true })
+  await chmod(portable, 0o755)
+  await chmod(join(portable, 'chrome-sandbox'), 0o755)
+  const helper = createHash('sha256')
+    .update(await readFile(join(portable, 'chrome-sandbox')))
+    .digest('hex')
+  const script = await readFile('resources/packaging/install-linux.sh', 'utf8')
+  await writeFile(join(portable, 'install.sh'), script.replace('@SANDBOX_SHA256@', helper), {
+    mode: 0o755,
+  })
+  const menu = await readFile('resources/packaging/folio-reader.desktop', 'utf8')
+  await writeFile(
+    join(portable, 'folio-reader.desktop'),
+    menu
+      .replace('/opt/folio/', '/opt/folio-reader/')
+      .replace('Icon=folio-reader', 'Icon=/opt/folio-reader/resources/Folio.png'),
+  )
+  await copyFile('resources/packaging/install-linux.txt', join(portable, 'INSTALL.txt'))
   run(
     'tar',
     '--owner=0',
@@ -120,7 +141,7 @@ async function linux() {
     '-czf',
     name + '.tar.gz',
     '-C',
-    'release',
+    staging,
     'Folio',
   )
   run('tar', '-tzf', name + '.tar.gz', 'Folio/Folio')

@@ -3,9 +3,10 @@ Folio for Linux
 Keep the extracted files together. From the directory containing this
 file, run ./Folio as your normal desktop user.
 
-The portable build requires unprivileged user namespaces for Chromium.
-On Debian or Ubuntu, use the DEB to install the sandbox helper and
-desktop launcher. Do not disable sandboxing.
+If the desktop restricts user namespaces, use the DEB on Debian or
+Ubuntu. For other distributions, verify the archive first, then use
+sudo ./install.sh for a system install with a desktop launcher.
+Run folio-reader as a normal user. Keep sandboxing enabled.
 
 Verification and installation
 https://github.com/mkuziuk/folio/blob/main/docs/install.md#linux
