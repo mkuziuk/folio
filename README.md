@@ -1,8 +1,8 @@
 # Folio
 
-A desktop reader for books, PDFs and Markdown. Organize a shelf, annotate pages and ask questions about passages or diagrams alongside the book.
+Read books, PDFs and Markdown offline. Take math notes or ask Codex about text and diagrams.
 
-**Ask Codex requires [Codex CLI](https://developers.openai.com/codex/cli/).** Install it on the same computer, then run `codex` once to sign in. Books, highlights and notes work offline without Codex.
+**For chat**, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` once to sign in.
 
 ## Download
 
@@ -12,31 +12,38 @@ A desktop reader for books, PDFs and Markdown. Organize a shelf, annotate pages 
 | Windows | [Setup](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64-Setup.exe) · [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64.zip) | [Setup](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64-Setup.exe) · [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64.zip) |
 | Linux | [DEB](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.deb) · [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.tar.gz) | [DEB](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.deb) · [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.tar.gz) |
 
-- **Mac** — Open the disk image and drag Folio into Applications.
-- **Windows** — Run Setup or extract the entire ZIP and open `Folio.exe`.
-- **Linux** — Install the DEB on Debian or Ubuntu. On other distributions, extract the archive and run `./Folio/Folio`. The archive needs a system that allows Chromium’s user namespace sandbox.
+[All releases](https://github.com/mkuziuk/folio/releases) · [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS)
 
-The Mac build has an ad hoc signature and is unnotarized. Windows builds are unsigned. Your system may show a security warning. [All releases](https://github.com/mkuziuk/folio/releases) include [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS).
+<details>
+<summary>Installation and security warnings</summary>
+
+- **Mac** — Open the DMG and drag Folio into Applications.
+- **Windows** — Run Setup or extract the ZIP and open `Folio.exe`.
+- **Linux** — Install the DEB or extract the archive and run `./Folio/Folio`.
+
+The Linux archive requires Chromium’s user namespace sandbox.
+
+The Mac app is ad hoc signed and unnotarized. Windows builds are unsigned. Both systems may show warnings.
+
+</details>
 
 ![Folio’s library with ten complete books](docs/library.png)
 
 ## Start reading
 
-Click **Add books** or drag files or a folder onto the shelf. Folio keeps a local copy, so moving the original won’t affect your place. Drag covers to reorder them or drop them into folders. Drop a cover on **All books** to move it out of a folder. Right-click to change its details or artwork.
-
-Click a cover to open the book. Use the arrows to turn pages and click the page number to jump. In [**Aa**](docs/settings.png), choose a single page, two pages or continuous scrolling. Adjust the paper, type, margins and spacing for one book or your entire library.
-
-The ten starter books are complete editions. You can remove or restore them in Settings.
+- Drag files onto the shelf. Rearrange covers or drop them into folders.
+- Click a cover to read. Turn pages with ← and →.
+- Open [**Aa**](docs/settings.png) for fonts, colors, margins and page layouts.
 
 ## Highlights, notes and math
 
-Select text or right-click a paragraph to highlight it, add a note or ask a question. For a diagram, click the image or use **Select area** to draw a box. **Recognize text** makes scanned pages searchable offline with Apple Vision on macOS and English and Russian Tesseract models on Windows and Linux.
-
-Notes, chat and Markdown books render equations. Export notes or chats as Markdown, including pictures.
+- Select text to highlight it, add a note or **Ask Codex**.
+- Use **Select area** for diagrams and **Recognize text** for scans.
+- Export notes and chats as Markdown, including pictures.
 
 ### Try a math note
 
-Open the [sample calculus page](output/pdf/Area-between-curves.pdf) in Folio. Right-click the question in **Exercise 5.3**, choose **Add note** and try this solution.
+On the [sample calculus page](output/pdf/Area-between-curves.pdf), right-click the question in **Exercise 5.3** and choose **Add note**.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/math-notes.png">
@@ -49,41 +56,42 @@ Each vertical strip has height $x-x^2$.
 $$A = \int_0^1 (x-x^2)\,dx = \frac{1}{6}$$
 ```
 
-Folio previews inline math (`$…$`) and display math (`$$…$$`) just below what you type. Click a formula to edit it. Choose **Read** to check the whole note, then **Save**. Click the highlight to reopen your solution beside the graph.
+Folio previews inline math (`$…$`) and display math (`$$…$$`) as you type.
+
+Click a formula to edit it. Save the note, then click the highlight to reopen it.
 
 ## Ask about a book
 
 ![A page of Moby Dick with the Codex panel open](docs/reading.png)
 
-Open **Ask Codex** and choose a model, reasoning effort and speed. Attach passages, pages, images or notes with **+**. Pin a reference to keep it while turning pages. Click a citation to check the source or save a reply as an editable note.
+- In **Ask Codex**, choose a model, reasoning effort and speed.
+- Attach pages, passages, images or notes with **+**.
+- Click a citation to check the source. Save a reply as an editable note.
 
-Try the [Harbor Almanac](output/pdf/Harbor-Almanac.pdf). On page 3, select the three markers and ask which is tallest. Then ask when the keeper lit the lamp on page 4. [See the example](docs/example.png).
+On page 3 of the [Harbor Almanac](output/pdf/Harbor-Almanac.pdf), select the diagram and ask [“Which marker is tallest?”](docs/example.png)
 
-**What gets shared?** Sending a question uses your signed-in Codex account. It includes the book title, author, current location, recent conversation and attached material. **Book access** controls whether Codex can look up more pages. **Avoid spoilers** limits lookups to pages you’ve reached. If chat cannot connect, run `codex login status` in a terminal and choose **Reconnect**.
+**[What gets shared?](docs/guide.md#what-gets-shared)** Codex receives your question, book title, author, reading position, recent chat and attachments.
+
+**Book access** controls page lookups. **Avoid spoilers** limits them to pages you’ve reached.
 
 ## Supported files
 
-Folio opens DRM-free EPUB, PDF, Markdown, MOBI, AZW3, FB2, FB3, DjVu, comic archives, DOCX, HTML, text, multi-page TIFF and other formats. Markdown headings become chapters. Include the parent folder to import linked local images.
+[Supported formats](docs/guide.md#books-documents-and-scans) include EPUB, PDF, Markdown, MOBI, AZW3, DjVu, DOCX and comics. Use DRM-free files.
 
-Some legacy formats require [calibre](https://calibre-ebook.com/), including RTF and ODT on Windows and Linux. macOS can also convert DOC, WordML, WebArchive, HEIC and HEIF. See the [full format list and reading guide](docs/guide.md#books-documents-and-scans).
+- For Markdown with local images, import the parent folder.
+- Some older formats need [calibre](https://calibre-ebook.com/).
 
 ## Shortcuts and backup
 
-| Action | Mac | Windows / Linux |
-| --- | --- | --- |
-| Add books | ⌘O | Ctrl+O |
-| Find in book | ⌘F | Ctrl+F |
-| Add a note | ⌘N | Ctrl+N |
-| Ask Codex | ⌘J | Ctrl+J |
-| Select an area | ⇧⌘X | Ctrl+Shift+X |
-| Back to library | ⌘L | Ctrl+L |
-| All shortcuts | ⌘/ | Ctrl+/ |
+Press **⌘/** on Mac or **Ctrl+/** on Windows and Linux for [keyboard shortcuts](docs/guide.md#keyboard-shortcuts).
 
-To back up your books, progress, notes and chats, quit Folio and copy the entire [library folder](docs/guide.md#keep-your-library). Keep the backup private. Removing a book also deletes its local annotations and conversations.
+To back up your books and notes, quit Folio and copy the entire [library folder](docs/guide.md#keep-your-library).
+
+**Removing a book also deletes its notes and chats.**
 
 ## Development
 
-Use Node.js 26 and npm. Build on the target OS and CPU. macOS needs Xcode Command Line Tools, Windows needs Inno Setup 6 for the installer, and Linux needs `dpkg-deb` and GNU tar.
+Build on the target OS and CPU with Node.js 26 and npm. Packages go to `release/files`.
 
 ```sh
 npm ci
@@ -92,8 +100,24 @@ npm run dist
 npm run test:package
 ```
 
-Downloads are written to `release/files`. Package tests use an offscreen window, a temporary library and a Codex fixture. On Linux, run them with a display or `xvfb-run -a`. The full `npm run test:e2e` suite uses Mac tools. `npm run dev` opens a visible window. Use `FOLIO_USER_DATA` to isolate a development library and `FOLIO_CODEX` for an absolute CLI path.
+<details>
+<summary>Build requirements, testing and releases</summary>
 
-A manual [Release workflow](https://github.com/mkuziuk/folio/actions/workflows/release.yml) run tests all six targets without publishing. For a release, update the npm version and [release notes](docs/release.md), then push the matching `vX.Y.Z` tag.
+- **macOS** — Xcode Command Line Tools
+- **Windows** — Inno Setup 6 for the installer
+- **Linux** — `dpkg-deb` and GNU tar
+
+Package tests run offscreen with a temporary library and a simulated Codex CLI.
+
+- On headless Linux, run `xvfb-run -a npm run test:package`.
+- `npm run test:e2e` requires macOS tools.
+- `npm run dev` opens a visible window.
+- `FOLIO_USER_DATA` sets the library folder. `FOLIO_CODEX` sets the absolute CLI path.
+
+Run the [Release workflow](https://github.com/mkuziuk/folio/actions/workflows/release.yml) manually to test all six targets without publishing.
+
+To publish, update the npm version and [release notes](docs/release.md), then push the matching `vX.Y.Z` tag.
+
+</details>
 
 [Reading guide](docs/guide.md) · [Credits and sources](docs/credits.md) · [Shelf artwork](docs/cover-art.md)
