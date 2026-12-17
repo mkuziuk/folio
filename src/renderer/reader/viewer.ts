@@ -47,6 +47,7 @@ export interface ViewPort {
   locationFor(page: number): Location
   pageAt(x: number, y: number): Location
   getPage(page: number, withImage?: boolean): Promise<Clip>
+  passage(hit: Hit, lastPage: number): Promise<Clip | undefined>
   pageRotation?(page: number): number
   captureArea?(bounds: DOMRect): Promise<Pick<Clip, 'image' | 'boxes' | 'page'> | undefined>
   search(query: string, options?: FindOptions): Promise<Hit[]>

@@ -43,6 +43,7 @@ export interface ChatProps {
   setClips: Dispatch<SetStateAction<Clip[]>>
   go: (target: Location) => void
   selectArea: () => void
+  findPassage: () => void
   zoom: (clip: Clip) => void
   marks: Mark[]
   saveAnswer: (answer: Message, question?: Message) => void

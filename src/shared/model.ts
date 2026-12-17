@@ -156,6 +156,7 @@ export type TextSpan = { start: number; end: number }
 export interface Clip extends Location {
   pinned?: boolean
   endOffset?: number
+  query?: string
   kind: 'text' | 'page' | 'image' | 'area'
   label: string
   text: string

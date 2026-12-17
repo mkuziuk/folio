@@ -8,7 +8,7 @@ import {
   restoreSettings,
   sortBooks,
 } from '../src/shared/library'
-import { findInText } from '../src/renderer/reader/text'
+import { findInText, passageExcerpt } from '../src/renderer/reader/text'
 
 function book(id: string, properties: Partial<Book> = {}): Book {
   return {
@@ -159,4 +159,15 @@ describe('search anchors in typeset text', () => {
     expect([...findInText(source, 'figures')][0]?.match).toBe('ﬁgures')
     expect([...findInText('non‑fiction', 'non-fiction')]).toHaveLength(1)
   })
+})
+
+it('cuts search excerpts at paragraph and spoiler boundaries without losing the match', () => {
+  const text = 'First section\nThe boat floats here. Next comes the secret.\nLast note'
+  const start = text.indexOf('boat')
+  const match = { start, end: start + 4 }
+  const limit = text.indexOf(' Next')
+  expect(passageExcerpt(text, match)?.text).toBe('The boat floats here. Next comes the secret.')
+  expect(passageExcerpt(text, match, limit)?.text).toBe('The boat floats here.')
+  expect(passageExcerpt(text, match, start + 2)).toBeUndefined()
+  expect(passageExcerpt(text, match, text.length, true)?.text).toContain('First section')
 })

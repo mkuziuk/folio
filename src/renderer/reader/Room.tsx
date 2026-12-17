@@ -800,6 +800,10 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             setClips={setAttachments}
             go={go}
             selectArea={togglePick}
+            findPassage={() => {
+              closeSelection()
+              setPanel('search')
+            }}
             zoom={setLightbox}
             marks={annotations.marks}
             saveAnswer={saveAnswer}

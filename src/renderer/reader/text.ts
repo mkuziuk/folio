@@ -2,6 +2,35 @@ import { clamp, clean } from '../../shared/model'
 import type { TextSpan } from '../../shared/model'
 import type { Hit } from './viewer'
 
+// Keep a search reference short and bounded to the pages the reader can share.
+// In a PDF a line break is often a line of type, so include nearby lines too.
+export function passageExcerpt(text: string, match: TextSpan, limit = text.length, fixed = false) {
+  if (match.start < 0 || match.end > limit || match.end > text.length || match.start >= match.end)
+    return
+  const floor = Math.max(0, match.start - 620)
+  const ceiling = Math.min(limit, match.end + 820, text.length)
+  let start = match.start,
+    end = match.end
+  for (let n = 0; n < (fixed ? 3 : 1); n++) {
+    if (start > floor) start = Math.max(floor, text.lastIndexOf('\n', start - 1 - (n ? 1 : 0)) + 1)
+    if (end < ceiling) {
+      const next = text.indexOf('\n', end + (n ? 1 : 0))
+      end = next === -1 ? ceiling : Math.min(next, ceiling)
+    }
+  }
+  // Avoid splitting a word when capping the size of an unusually long block.
+  if (start > 0 && start === floor && !/\s/.test(text[start - 1])) {
+    const next = text.slice(start, match.start).search(/\s/)
+    if (next !== -1) start += next + 1
+  }
+  if (end === ceiling && end < text.length && end > match.end && !/\s/.test(text[end])) {
+    const previous = text.slice(match.end, end).search(/\s\S*$/)
+    if (previous !== -1) end = match.end + previous
+  }
+  const excerpt = text.slice(start, end).replaceAll('\ufffc', ' ').trim()
+  return excerpt ? { text: excerpt, endOffset: end } : undefined
+}
+
 const block = new Set(
   'article section div header footer p blockquote h1 h2 h3 h4 h5 h6 hgroup figure figcaption li tr dl dt dd aside table pre address'.split(
     ' ',

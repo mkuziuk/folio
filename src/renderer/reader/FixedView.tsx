@@ -15,7 +15,7 @@ import { rotateBox, rotatedSize } from '../../shared/geometry'
 import { fixedImage, paintTextLines, rotationStyle } from '../books/media'
 import type { FixedSource, PageSize } from '../books/types'
 import { useCurrent } from '../components/UI'
-import { addHighlight, findInText, TextIndex } from './text'
+import { addHighlight, findInText, passageExcerpt, TextIndex } from './text'
 import type { FindOptions, Hit, ScanProgress, ViewPort, ViewProps } from './viewer'
 import {
   scrollEdges,
@@ -568,6 +568,22 @@ class FixedLayout implements ViewPort {
     }
     check()
     return { page: total, total, found }
+  }
+  async passage(hit: Hit, lastPage: number): Promise<Clip | undefined> {
+    const { page, span } = hit
+    if (page > lastPage) return
+    const text = await this.text(page)
+    const excerpt = passageExcerpt(text, span, text.length, true)
+    if (!excerpt) return
+    return {
+      kind: 'text',
+      label: 'Passage · p. ' + page,
+      text: excerpt.text,
+      page,
+      span,
+      query: hit.match,
+      chapter: chapterAt(this.source.chapters, hit),
+    }
   }
   async search(query: string, options: FindOptions = {}) {
     const hits: Hit[] = []

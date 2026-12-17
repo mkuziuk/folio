@@ -213,6 +213,30 @@
   font-family: var(--serif);
   font-size: 15px;
 }
+.search-match {
+  position: relative;
+}
+.search-match .ask-match {
+  position: absolute;
+  right: 10px;
+  top: 7px;
+  padding: 5px 4px;
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+}
+.search-match:hover .ask-match,
+.search-match:focus-within .ask-match,
+.reader.chat-open .ask-match {
+  opacity: 1;
+  pointer-events: auto;
+}
+.search-match:has(.ask-match:hover) .search-hit {
+  background: var(--hover);
+}
+.search-match .ask-match:hover {
+  text-decoration: underline;
+}
 .hit-label {
   font-family: -apple-system, system-ui, sans-serif;
 }

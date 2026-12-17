@@ -111,8 +111,38 @@ function ScanControl({ job }: { job: ScanJob }) {
     </button>
   )
 }
-function SearchResults({ find, pick, port, scan }: Pick<Props, 'find' | 'pick' | 'port' | 'scan'>) {
+function SearchResults({
+  find,
+  pick,
+  port,
+  scan,
+  reading,
+  ask,
+}: Pick<Props, 'find' | 'pick' | 'port' | 'scan' | 'reading' | 'ask'>) {
   const { hits: results, query, busy, index } = find
+  const {
+    library: { settings },
+    error,
+    alert,
+  } = useApp()
+  const last = settings.preventSpoilers
+    ? Math.min(reading.position.page + reading.spread - 1, reading.position.pages)
+    : reading.position.pages
+  const attach = async (hit: Hit) => {
+    try {
+      const clip = await port.passage(hit, last)
+      if (clip) ask(clip)
+      else
+        alert({
+          message: settings.preventSpoilers
+            ? 'Avoid spoilers is on. Open the passage before attaching it.'
+            : 'This passage is no longer available. Try searching again.',
+          error: true,
+        })
+    } catch (e) {
+      error(e)
+    }
+  }
   const active = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     active.current?.scrollIntoView({ block: 'center', inline: 'nearest' })
@@ -141,19 +171,29 @@ function SearchResults({ find, pick, port, scan }: Pick<Props, 'find' | 'pick' |
         {results.length === 1 ? 'match' : 'matches'}
       </div>
       {results.map((hit, i) => (
-        <button
-          className={cx('search-hit', index === i && 'current')}
-          ref={index === i ? active : null}
-          key={i}
-          onClick={() => pick(i)}
-        >
-          <span className="hit-label">Page {hit.page}</span>
-          <span>
-            {hit.before && '…' + hit.before + ' '}
-            <mark>{hit.match}</mark>
-            {hit.after && ' ' + hit.after + '…'}
-          </span>
-        </button>
+        <div key={i} className="search-match">
+          <button
+            className={cx('search-hit', index === i && 'current')}
+            ref={index === i ? active : null}
+            onClick={() => pick(i)}
+          >
+            <span className="hit-label">Page {hit.page}</span>
+            <span>
+              {hit.before && '…' + hit.before + ' '}
+              <mark>{hit.match}</mark>
+              {hit.after && ' ' + hit.after + '…'}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="ask-match text-btn"
+            aria-label={'Ask Codex about match ' + (i + 1)}
+            title="Attach this passage without leaving your page"
+            onClick={() => void attach(hit)}
+          >
+            <Sparkles size={12} /> Ask Codex
+          </button>
+        </div>
       ))}
     </div>
   )

@@ -24,6 +24,7 @@ Press **⌘J**. The three menus below the question box select the **model**, **r
 
 - **Ask about the page.** Click its chip to preview the context. Pin it to refer back while turning pages. The **×** removes a reference.
 - **Ask about a passage.** Select it and choose **Ask Codex**. Explicit references replace automatic current-page context. Use **+** to add the current page alongside them.
+- **Compare passages without losing your place.** Choose **+ → Find a passage…** or press **⌘F**. Use **Ask Codex** beside a match to attach its surrounding text. Click the reference to preview it before sending.
 - **Compare pages.** Choose **+ → Add pages…** and enter a number or range such as `12–14`. You can attach up to eight references, including saved notes and bookmarks.
 - **Inspect a figure.** Click an illustration or use **⇧⌘X** to draw a box over a diagram or scan. Enlarge it and move around to ask about a detail. Use **Include page image** for the whole page. Choose a model with image support.
 - **Check the answer.** Click a page reference to return to the supporting passage. The book lookup menu under an answer shows which searches or pages were used. The bookmark button saves the answer as an editable note.

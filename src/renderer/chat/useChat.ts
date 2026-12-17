@@ -312,6 +312,7 @@ export function useChat(
           offset: clip.offset,
           span: clip.span,
           boxes: clip.boxes,
+          query: clip.query,
         })
       if (!turn.anchors.has(page)) turn.anchors.set(page, pages.locationFor(page))
       const context = retry

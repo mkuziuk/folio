@@ -13,6 +13,7 @@ import {
   NotebookPen,
   Plus,
   Scan,
+  Search,
   ShieldCheck,
   Square,
   X,
@@ -160,6 +161,15 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
           <button onClick={() => setTab('pages')}>
             <FilePlus2 size={16} />
             Add pages…
+          </button>
+          <button
+            onClick={() => {
+              setOpen(false)
+              props.findPassage()
+            }}
+          >
+            <Search size={16} />
+            Find a passage…
           </button>
           <button
             onClick={() => void addPages([page], true)}

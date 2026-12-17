@@ -604,3 +604,60 @@ test('drops late page images when switching chats before the image is ready', as
   await r.ask('Read from this page')
   expect((await r.audit()).filter((e) => e.type === 'question').at(-1)).toMatchObject({ images: 0 })
 })
+
+test('attaches a search result without leaving the current page and highlights its citation', async ({
+  reader: r,
+}) => {
+  const p = r.page
+  await r.pdf()
+  await r.button('Ask Codex').click()
+  await r.label('Question for Codex').fill('Inspect second')
+  await r.button('Add a reference').click()
+  await r.button('Find a passage…').click()
+  await expect(r.label('Search in book')).toBeFocused()
+  await r.label('Search in book').fill('turquoise')
+  await r.button('Ask Codex about match 1').click()
+  await expect(r.sheet(1)).toBeVisible()
+  await expect(r.label('Question for Codex')).toHaveValue('Inspect second')
+  await expect(r.button('Preview Passage · p. 2')).toBeVisible()
+  await r.button('Send question').click()
+  await expect(p.locator('.chat-answer')).toContainText('Seventeen seals')
+  const events = await r.audit()
+  expect(events[1].openPage).toBe(1)
+  expect(events[1].references).toMatchObject([
+    { page: 2, text: expect.stringContaining('turquoise pennant') },
+  ])
+  await r.button('Go to cited page 2').click()
+  await expect(r.sheet(2)).toBeVisible()
+  await expect
+    .poll(() => p.evaluate(() => [...(CSS.highlights.get('folio-find') ?? [])][0]?.toString()))
+    .toBe('turquoise')
+})
+
+test('keeps pages after the spoiler boundary out of search attachments', async ({ reader: r }) => {
+  const path = await r.newDocument(
+    'A green lantern was lit. ' +
+      'Wind along the shore. '.repeat(190) +
+      'There was a secret in the last letter.',
+    'Letters.txt',
+  )
+  await r.import(path)
+  await r.size(805, 586)
+  await r.open('Letters')
+  await r.button('Ask Codex').click()
+  await r.button('Book access').click()
+  await r.page.getByRole('switch', { name: 'Avoid spoilers' }).click()
+  await r.page.keyboard.press('Escape')
+  await r.button('Search book').click()
+  await r.label('Search in book').fill('secret')
+  await r.button('Ask Codex about match 1').click()
+  await expect(r.page.locator('.toast')).toContainText('Avoid spoilers')
+  await r.label('Search in book').fill('lantern')
+  await r.button('Ask Codex about match 1').click()
+  await expect(r.button('Preview Passage · p. 1')).toBeVisible()
+  await r.ask('About the passage')
+  const evt = (await r.audit()).find((e) => e.type === 'question')
+  expect(evt.references[0].text).toContain('green lantern')
+  expect(evt.references[0].text).not.toContain('secret')
+  expect(evt.references[0].text.length).toBeLessThan(800)
+})
