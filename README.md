@@ -12,18 +12,16 @@ Read books, PDFs and Markdown offline. Take math notes or ask Codex about text a
 | Windows | [Setup](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64-Setup.exe) · [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64.zip) | [Setup](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64-Setup.exe) · [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64.zip) |
 | Linux | [DEB](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.deb) · [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.tar.gz) | [DEB](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.deb) · [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.tar.gz) |
 
-[All releases](https://github.com/mkuziuk/folio/releases) · [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS)
+[Installation help](docs/install.md) · [All releases](https://github.com/mkuziuk/folio/releases) · [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS)
+
+macOS and Windows may block the first launch. [Verify your download](docs/install.md#verify-a-download) before opening it.
 
 <details>
-<summary>Installation and security warnings</summary>
+<summary>First launch and security warnings</summary>
 
-- **Mac** — Open the DMG and drag Folio into Applications.
-- **Windows** — Run Setup or extract the ZIP and open `Folio.exe`.
-- **Linux** — Install the DEB or extract the archive and run `./Folio/Folio`.
-
-The Linux archive requires Chromium’s user namespace sandbox.
-
-The Mac app is ad hoc signed and unnotarized. Windows builds are unsigned. Both systems may show warnings.
+- **Mac** — Drag Folio into Applications. The app isn’t notarized. [First launch or local build](docs/install.md#macos)
+- **Windows** — Run Setup or extract the ZIP and open `Folio.exe`. [Both downloads are unsigned](docs/install.md#windows).
+- **Linux** — Use the DEB on Debian and Ubuntu. Other desktops can use the [tarball](docs/install.md#linux).
 
 </details>
 
@@ -122,6 +120,8 @@ Package tests run offscreen with a temporary library and a simulated Codex CLI.
 - `FOLIO_USER_DATA` sets the library folder. `FOLIO_CODEX` sets the absolute CLI path.
 
 Run the [Release workflow](https://github.com/mkuziuk/folio/actions/workflows/release.yml) manually to test all six targets without publishing.
+
+For a Microsoft Store submission, see [Windows packaging](docs/distribution.md#windows).
 
 To publish, update the npm version and [release notes](docs/release.md), then push the matching `vX.Y.Z` tag.
 

@@ -1,0 +1,46 @@
+# Distributing Folio
+
+For regular installs, see the [installation guide](install.md).
+
+The [release workflow](../.github/workflows/release.yml) tests x64 and Arm64 packages on native hosts. A manual run builds without publishing. A matching version tag also publishes checksums and [GitHub build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
+
+## macOS
+
+The current build uses an ad hoc signature. The release checks verify its integrity, test a copy from the DMG and launch a locally installed build with Launch Services.
+
+For distribution with Apple’s approval, use a [Developer ID Application certificate](https://developer.apple.com/macos/distribution/), sign the app and nested executables with the hardened runtime, then [notarize and staple the distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/).
+
+Test a fresh browser download on a separate Mac. Check the copied bundle with `syspolicy_check distribution /Applications/Folio.app` on macOS 14 or later. A passing `codesign --verify` alone doesn’t establish Gatekeeper approval.
+
+## Windows
+
+The direct Setup and ZIP downloads are unsigned. CI tests per-user installation, reinstall, removal and the extracted ZIP. These tests don’t measure [SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+
+### Microsoft Store
+
+Microsoft [signs MSIX packages after certification](https://learn.microsoft.com/en-us/windows/apps/publish/get-started). You can prepare a submission without buying a certificate.
+
+1. Reserve the app name in Partner Center. Copy the following values from **Product identity**.
+2. On each target Windows architecture, install Node.js 26 and the Windows 11 SDK with MakeAppx.
+3. Set these environment variables in PowerShell, replacing the sample values with your account’s exact values.
+
+```powershell
+$env:FOLIO_STORE_IDENTITY = 'Your.PackageName'
+$env:FOLIO_STORE_PUBLISHER = 'CN=YourPublisherID'
+$env:FOLIO_STORE_PUBLISHER_NAME = 'Your publisher display name'
+$env:FOLIO_STORE_DISPLAY_NAME = 'Your reserved app name'
+npm ci
+npm run dist:store
+```
+
+The build packs and unpacks the MSIX, then checks the executable and app payload. The unsigned files in `release/store` are for submission only. Keep them out of GitHub downloads.
+
+Run the [Store readiness checks](https://learn.microsoft.com/en-us/windows/apps/publish/store-readiness-checklist) before submitting. Explain `runFullTrust` during certification. Folio is an Electron desktop app that reads local files and starts the optional Codex CLI.
+
+The manual release workflow uses a test identity for packaging checks. It never submits an app or uses a Store account.
+
+## Linux
+
+The DEB installs the app under `/opt/folio`. The separate tarball supports direct launch where user namespaces are available, or a system install under `/opt/folio-reader`.
+
+The release tests check ownership, desktop entries, removal and a sandboxed renderer. They also verify that the archive installer rejects a damaged Chromium helper.
