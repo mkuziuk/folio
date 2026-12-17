@@ -59,11 +59,16 @@ await Promise.all([
 await writeFile('dist/shelf/catalog.json', JSON.stringify(catalog))
 if (process.platform === 'darwin') {
   await mkdir('dist/native', { recursive: true })
+  // Match Electron's deployment target, even on a newer GitHub runner.
+  const target = (process.arch === 'arm64' ? 'arm64' : 'x86_64') + '-apple-macosx13.0'
   for (const name of ['recognize', 'scans']) {
     const src = 'src/native/' + name + '.swift',
       out = 'dist/native/' + name
-    if (!existsSync(out) || statSync(out).mtimeMs < statSync(src).mtimeMs)
-      execFileSync('swiftc', ['-O', src, '-o', out], { stdio: 'inherit' })
+    if (
+      !existsSync(out) ||
+      statSync(out).mtimeMs < Math.max(statSync(src).mtimeMs, statSync('scripts/build.mjs').mtimeMs)
+    )
+      execFileSync('swiftc', ['-target', target, '-O', src, '-o', out], { stdio: 'inherit' })
   }
 } else {
   await import('./ocr.mjs')

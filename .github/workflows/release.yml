@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
   package:
@@ -66,6 +66,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends xvfb xauth fonts-liberation ./release/files/*.deb
+          stat -c '%a %U:%G %n' /opt/folio /opt/folio/Folio /opt/folio/chrome-sandbox
+          test -x /opt/folio/Folio
           test -u /opt/folio/chrome-sandbox
           FOLIO_TEST_APP=/opt/folio xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

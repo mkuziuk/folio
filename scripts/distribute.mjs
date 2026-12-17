@@ -78,7 +78,12 @@ async function linux() {
   const desktop = join(staging, 'usr/share/applications')
   const icon = join(staging, 'usr/share/icons/hicolor/512x512/apps')
   for (const dir of [control, bin, desktop, icon]) await mkdir(dir, { recursive: true })
+  // Both packager and mkdtemp start with private directories. Once dpkg
+  // assigns them to root a normal desktop user still needs traversal rights.
+  await chmod(staging, 0o755)
+  await chmod(app, 0o755)
   await cp(app, target, { recursive: true })
+  await chmod(target, 0o755)
   await chmod(join(target, 'chrome-sandbox'), 0o4755)
   await symlink('/opt/folio/Folio', join(bin, 'folio-reader'))
   await copyFile('resources/packaging/folio-reader.desktop', join(desktop, 'folio-reader.desktop'))
