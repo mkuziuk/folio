@@ -16,7 +16,9 @@
     "build": "node scripts/build.mjs",
     "test": "vitest run",
     "test:e2e": "npm run build && playwright test",
-    "package": "npm run typecheck && npm run build && node scripts/package.mjs"
+    "package": "npm run typecheck && npm run build && node scripts/package.mjs",
+    "dist": "npm run package && node scripts/distribute.mjs",
+    "test:package": "node scripts/test-package.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",

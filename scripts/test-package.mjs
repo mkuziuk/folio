@@ -1,0 +1,14 @@
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
+
+const packaged =
+  process.env.FOLIO_TEST_APP ||
+  resolve('release', process.platform === 'darwin' ? 'Folio.app' : 'Folio')
+execFileSync(
+  process.execPath,
+  ['node_modules/@playwright/test/cli.js', 'test', 'distribution.spec.ts'],
+  {
+    env: { ...process.env, FOLIO_TEST_APP: packaged },
+    stdio: 'inherit',
+  },
+)

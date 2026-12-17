@@ -1,3 +1,6 @@
+// Electron downloads its runtime lazily on a clean npm install. Resolve it
+// before reading the license files and before packaging on CI.
+import 'electron'
 import { readFile, readdir, mkdir, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'

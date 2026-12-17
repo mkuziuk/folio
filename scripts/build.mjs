@@ -67,5 +67,6 @@ if (process.platform === 'darwin') {
   }
 } else {
   await import('./ocr.mjs')
+  if (process.platform === 'linux') await import('./icon.mjs')
 }
 console.log('Folio is ready.')

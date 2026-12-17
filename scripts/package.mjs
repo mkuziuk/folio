@@ -6,11 +6,14 @@ import { join, resolve } from 'node:path'
 import './icon.mjs'
 import './notices.mjs'
 
-if (process.platform !== 'darwin')
-  throw new Error('Package Folio from a Mac with the Command Line Tools installed.')
+const { platform, arch } = process
+const mac = platform === 'darwin'
+const windows = platform === 'win32'
+if (!['linux', 'darwin', 'win32'].includes(platform) || !['x64', 'arm64'].includes(arch))
+  throw new Error('Folio packages support macOS, Windows and Linux on x64 or arm64.')
 const root = resolve('dist/package')
 const out = resolve('dist/packaged')
-const release = resolve('release/Folio.app')
+const release = resolve('release', mac ? 'Folio.app' : 'Folio')
 const pkg = JSON.parse(await readFile('package.json', 'utf8'))
 const { name, version, productName, main, author, description } = pkg
 const id = 'app.folio.reader'
@@ -63,6 +66,7 @@ const contentTypes = [
   ...types.map((t) => t[0]),
 ]
 const resources = ['shelf', 'native'].map((f) => resolve('dist', f))
+if (platform === 'linux') resources.push(resolve('dist/Folio.png'))
 resources.push(
   resolve('dist/Notices.txt'),
   resolve('node_modules/electron/dist/LICENSES.chromium.html'),
@@ -70,8 +74,8 @@ resources.push(
 const [folder] = await packager({
   dir: root,
   out,
-  platform: 'darwin',
-  arch: process.arch,
+  platform,
+  arch,
   overwrite: true,
   name: productName,
   appVersion: version,
@@ -80,7 +84,10 @@ const [folder] = await packager({
   electronVersion: pkg.devDependencies.electron,
   prune: false,
   asar: true,
-  icon: resolve('dist/Folio.icns'),
+  icon: mac ? resolve('dist/Folio.icns') : windows ? resolve('dist/Folio.ico') : undefined,
+  win32metadata: windows
+    ? { FileDescription: 'Folio book reader', ProductName: productName }
+    : undefined,
   extraResource: resources,
   osxSign: false,
   extendInfo: {
@@ -98,35 +105,54 @@ const [folder] = await packager({
     UTImportedTypeDeclarations: imported,
   },
 })
-const app = join(folder, 'Folio.app')
-const plist = join(app, 'Contents/Info.plist')
-const keys = run('/usr/bin/plutil', '-p', plist)
-for (const key of [
-  'NSAudioCaptureUsageDescription',
-  'NSBluetoothAlwaysUsageDescription',
-  'NSBluetoothPeripheralUsageDescription',
-  'NSCameraUsageDescription',
-  'NSMicrophoneUsageDescription',
-  'NSAppTransportSecurity',
-]) {
-  if (keys.includes('"' + key + '"')) run('/usr/bin/plutil', '-remove', key, plist)
+const app = mac ? join(folder, 'Folio.app') : folder
+if (mac) {
+  const plist = join(app, 'Contents/Info.plist')
+  const keys = run('/usr/bin/plutil', '-p', plist)
+  for (const key of [
+    'NSAudioCaptureUsageDescription',
+    'NSBluetoothAlwaysUsageDescription',
+    'NSBluetoothPeripheralUsageDescription',
+    'NSCameraUsageDescription',
+    'NSMicrophoneUsageDescription',
+    'NSAppTransportSecurity',
+  ]) {
+    if (keys.includes('"' + key + '"')) run('/usr/bin/plutil', '-remove', key, plist)
+  }
+  // A local ad hoc signature keeps the app runnable on this Mac without
+  // a Developer ID or a notarization service.
+  for (const tool of ['recognize', 'scans'])
+    run('/usr/bin/codesign', '--force', '--sign', '-', join(app, 'Contents/Resources/native', tool))
+  run('/usr/bin/codesign', '--force', '--deep', '--sign', '-', app)
+  run('/usr/bin/codesign', '--verify', '--deep', '--strict', app)
 }
-// A local ad hoc signature keeps the app runnable on this Mac without
-// a Developer ID, a notarization service or distribution credentials.
-for (const tool of ['recognize', 'scans'])
-  run('/usr/bin/codesign', '--force', '--sign', '-', join(app, 'Contents/Resources/native', tool))
-run('/usr/bin/codesign', '--force', '--deep', '--sign', '-', app)
-run('/usr/bin/codesign', '--verify', '--deep', '--strict', app)
+const resourceDir = mac ? 'Contents/Resources' : 'resources'
+for (const required of [
+  mac ? 'Contents/MacOS/Folio' : windows ? 'Folio.exe' : 'Folio',
+  join(resourceDir, 'app.asar'),
+  join(resourceDir, 'shelf/catalog.json'),
+  join(resourceDir, 'Notices.txt'),
+  join(resourceDir, 'native', mac ? 'recognize' : 'recognize.cjs'),
+]) {
+  if (!existsSync(join(app, required))) throw new Error('Missing package file: ' + required)
+}
 await mkdir(resolve('release'), { recursive: true })
 if (existsSync(release)) {
-  const existing = run(
-    '/usr/bin/plutil',
-    '-extract',
-    'CFBundleIdentifier',
-    'raw',
-    join(release, 'Contents/Info.plist'),
-  )
-  if (existing !== id) throw new Error('An unrelated application already exists at ' + release)
+  if (mac) {
+    const existing = run(
+      '/usr/bin/plutil',
+      '-extract',
+      'CFBundleIdentifier',
+      'raw',
+      join(release, 'Contents/Info.plist'),
+    )
+    if (existing !== id) throw new Error('An unrelated application already exists at ' + release)
+  } else if (
+    !existsSync(join(release, 'resources/app.asar')) ||
+    !existsSync(join(release, windows ? 'Folio.exe' : 'Folio'))
+  ) {
+    throw new Error('Refusing to overwrite an unrelated folder at ' + release)
+  }
   await rm(release, { recursive: true })
 }
 await rename(app, release)

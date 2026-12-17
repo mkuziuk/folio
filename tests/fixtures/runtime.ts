@@ -8,7 +8,9 @@ import { resolve, join } from 'node:path'
 // The developer's Electron, the release and the installed app stay untouched.
 export function testExecutable(packaged?: string) {
   if (process.platform !== 'darwin')
-    return packaged ? resolve(packaged, 'Contents/MacOS/Folio') : undefined
+    return packaged
+      ? resolve(packaged, process.platform === 'win32' ? 'Folio.exe' : 'Folio')
+      : undefined
   const source = resolve(packaged || 'node_modules/electron/dist/Electron.app')
   const payload = packaged
     ? join(source, 'Contents/Resources/app.asar')

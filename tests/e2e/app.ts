@@ -23,7 +23,7 @@ export class ReaderApp {
   }
   async start() {
     const cli = resolve('tests/fixtures/cli.mjs')
-    await access(cli, constants.X_OK)
+    await access(cli, constants.R_OK)
     const packaged = process.env.FOLIO_TEST_APP
     this.app = await electron.launch({
       executablePath: testExecutable(packaged),
@@ -47,7 +47,12 @@ export class ReaderApp {
     await this.page.waitForSelector('.shelf-inner')
     await this.app.evaluate(({ BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0]
-      if (w.isVisible() || w.isFocused() || w.isFocusable() || !w.webContents.isOffscreen())
+      if (
+        w.isVisible() ||
+        w.isFocused() ||
+        (process.platform !== 'linux' && w.isFocusable()) ||
+        !w.webContents.isOffscreen()
+      )
         throw new Error('Tests require an invisible offscreen window.')
       w.on('show', () => {
         throw new Error('An automated window became visible.')
@@ -85,7 +90,7 @@ export class ReaderApp {
       expect(this.external).toEqual([])
     } finally {
       if (this.app) await this.app.close().catch(() => {})
-      await rm(this.folder, { force: true, recursive: true })
+      await rm(this.folder, { force: true, recursive: true, maxRetries: 5 })
     }
   }
   button(name: string) {
