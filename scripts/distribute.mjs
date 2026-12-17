@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import {
   chmod,
   copyFile,
   cp,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   symlink,
   writeFile,
 } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, relative, resolve } from 'node:path'
 
 const { arch, platform, env } = process
 const { version, homepage } = JSON.parse(await readFile('package.json', 'utf8'))
@@ -113,18 +113,11 @@ async function linux() {
   run('dpkg-deb', '--root-owner-group', '-Zxz', '-z5', '--build', staging, name + '.deb')
   run('dpkg-deb', '--info', name + '.deb')
   // Keep the unpacked program unprivileged. The optional system installer
-  // verifies the helper again after copying it to a private, root-owned stage.
+  // verifies the files again after copying them to a private, root-owned stage.
   const portable = join(staging, 'Folio')
   await cp(app, portable, { recursive: true })
   await chmod(portable, 0o755)
   await chmod(join(portable, 'chrome-sandbox'), 0o755)
-  const helper = createHash('sha256')
-    .update(await readFile(join(portable, 'chrome-sandbox')))
-    .digest('hex')
-  const script = await readFile('resources/packaging/install-linux.sh', 'utf8')
-  await writeFile(join(portable, 'install.sh'), script.replace('@SANDBOX_SHA256@', helper), {
-    mode: 0o755,
-  })
   const menu = await readFile('resources/packaging/folio-reader.desktop', 'utf8')
   await writeFile(
     join(portable, 'folio-reader.desktop'),
@@ -133,6 +126,26 @@ async function linux() {
       .replace('Icon=folio-reader', 'Icon=/opt/folio-reader/resources/Folio.png'),
   )
   await copyFile('resources/packaging/install-linux.txt', join(portable, 'INSTALL.txt'))
+  await copyFile('resources/packaging/uninstall-linux.sh', join(portable, 'uninstall.sh'))
+  const entries = await readdir(portable, { recursive: true, withFileTypes: true })
+  const paths = entries
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => {
+      const file = relative(portable, join(entry.parentPath, entry.name))
+      assert(
+        entry.isFile() && /^[a-zA-Z0-9._+ /-]+$/.test(file),
+        'Unexpected archive entry: ' + file,
+      )
+      return file
+    })
+  const sums = execFileSync('sha256sum', ['--', ...paths.sort()], {
+    cwd: portable,
+    encoding: 'utf8',
+  })
+  const script = await readFile('resources/packaging/install-linux.sh', 'utf8')
+  await writeFile(join(portable, 'install.sh'), script.replace('@FOLIO_FILES@', sums.trimEnd()), {
+    mode: 0o755,
+  })
   run(
     'tar',
     '--owner=0',

@@ -36,7 +36,20 @@ printf 'invalid\n' > chrome-sandbox
 if sudo ./install.sh; then echo 'Damaged archive installed' >&2; exit 1; fi
 test ! -e /opt/folio-reader
 mv original-helper chrome-sandbox
+mv uninstall.sh original-uninstaller
+ln -s original-uninstaller uninstall.sh
+if sudo ./install.sh; then echo 'Linked uninstaller accepted' >&2; exit 1; fi
+test ! -e /opt/folio-reader
+test ! -L /usr/local/bin/folio-reader
+test ! -L /usr/local/share/applications/folio-reader.desktop
+unlink uninstall.sh
+mv original-uninstaller uninstall.sh
+printf 'Do not install this\n' > personal-notes.txt
 sudo ./install.sh
+cmp uninstall.sh /opt/folio-reader/uninstall.sh
+test ! -e /opt/folio-reader/personal-notes.txt
+test -s personal-notes.txt
+if sudo ./install.sh; then echo 'Existing install overwritten' >&2; exit 1; fi
 stat -c '%a:%u:%g %n' chrome-sandbox /opt/folio-reader{,/Folio,/chrome-sandbox,/.folio-install}
 ls -l /usr/local/bin/folio-reader /usr/local/share/applications/folio-reader.desktop
 test ! -u chrome-sandbox
@@ -46,7 +59,7 @@ test "$(readlink -f /usr/local/bin/folio-reader)" = /opt/folio-reader/Folio
 desktop-file-validate /usr/local/share/applications/folio-reader.desktop
 cd "$GITHUB_WORKSPACE"
 FOLIO_TEST_APP=/opt/folio-reader xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
-sudo /opt/folio-reader/install.sh --uninstall
+sudo /opt/folio-reader/uninstall.sh
 test ! -e /opt/folio-reader
 test ! -L /usr/local/bin/folio-reader
 test ! -L /usr/local/share/applications/folio-reader.desktop

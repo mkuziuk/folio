@@ -42,17 +42,8 @@ func install() throws {
     let version = try verify(source)
     try files.createDirectory(at: applications, withIntermediateDirectories: true)
     let existing = files.fileExists(atPath: target.path)
-    if existing {
-        guard arguments == ["--replace"] else {
-            throw Failure("Folio is already installed. To update, quit Folio and run npm run install:mac -- --replace.")
-        }
-        let prior = try verify(target)
-        guard prior.compare(version, options: .numeric) != .orderedDescending else {
-            throw Failure("Folio \(prior) is newer than \(version). Keeping the installed app.")
-        }
-        guard NSRunningApplication.runningApplications(withBundleIdentifier: "app.folio.reader").isEmpty else {
-            throw Failure("Quit Folio before updating.")
-        }
+    if existing && arguments != ["--replace"] {
+        throw Failure("Folio is already installed. To update, quit Folio and run npm run install:mac -- --replace.")
     }
 
     // Keep staging on the target volume. Only swap a fully copied and verified app into place.
@@ -62,6 +53,15 @@ func install() throws {
     let copy = staging.appendingPathComponent("Folio.app")
     try run("/usr/bin/ditto", [source.path, copy.path])
     guard try verify(copy) == version else { throw Failure("The copied version changed.") }
+    if existing {
+        let prior = try verify(target)
+        guard prior.compare(version, options: .numeric) != .orderedDescending else {
+            throw Failure("Folio \(prior) is newer than \(version). Keeping the installed app.")
+        }
+        guard NSRunningApplication.runningApplications(withBundleIdentifier: "app.folio.reader").isEmpty else {
+            throw Failure("Quit Folio before updating.")
+        }
+    }
     let mode = UInt32(existing ? RENAME_SWAP : RENAME_EXCL)
     guard renamex_np(copy.path, target.path, mode) == 0 else {
         throw Failure("Could not install Folio: \(String(cString: strerror(errno))).")

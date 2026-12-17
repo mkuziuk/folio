@@ -11,20 +11,7 @@ desktop=/usr/local/share/applications/folio-reader.desktop
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || fail 'Use sudo for a system installation. Run the reader as a normal user.'
-if [ "${1:-}" = --uninstall ]; then
-    [ ! -L "$target" ] && [ -f "$target/.folio-install" ] &&
-        [ "$(stat -c '%u:%a' "$target")" = 0:755 ] &&
-        [ "$(stat -c '%u:%a' "$target/.folio-install")" = 0:644 ] &&
-        [ "$(cat "$target/.folio-install")" = app.folio.reader ] ||
-        fail 'No Folio archive installation found.'
-    if [ "$(readlink "$launcher" || true)" = "$target/Folio" ]; then rm -- "$launcher"; fi
-    if [ "$(readlink "$desktop" || true)" = "$target/folio-reader.desktop" ]; then rm -- "$desktop"; fi
-    rm -rf -- "$target"
-    echo 'Removed the Folio application. Personal libraries are unchanged.'
-    exit 0
-fi
-
-[ "$#" = 0 ] || fail 'Usage: install.sh [--uninstall]'
+[ "$#" = 0 ] || fail 'Usage: install.sh'
 for item in "$target" "$launcher" "$desktop" /opt/folio /usr/bin/folio-reader; do
     if [ -e "$item" ] || [ -L "$item" ]; then
         fail "Existing installation or file at $item. Remove it with its original installer first."
@@ -34,23 +21,48 @@ done
 cd -P -- "$(dirname -- "$0")"
 mkdir -p /opt /usr/local/bin /usr/local/share/applications
 stage=$(mktemp -d /opt/.folio-XXXXXXXX)
-trap 'rm -rf -- "$stage"' EXIT
+made_launcher=no
+made_desktop=no
+cleanup() {
+    # A successful rename removes the staging directory's app entry.
+    if [ -d "$stage/app" ]; then
+        if [ "$made_launcher" = yes ] && [ "$(readlink "$launcher" || true)" = "$target/Folio" ]; then
+            rm -- "$launcher"
+        fi
+        if [ "$made_desktop" = yes ] && [ "$(readlink "$desktop" || true)" = "$target/folio-reader.desktop" ]; then
+            rm -- "$desktop"
+        fi
+    fi
+    rm -rf -- "$stage"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
 mkdir "$stage/app"
-cp -R --no-preserve=mode,ownership -- . "$stage/app"
+# Copy only the files shipped in this build. Extra files beside the application
+# may belong to the person installing it and must never be published under /opt.
+cat > "$stage/checksums" <<'FOLIO_FILES'
+@FOLIO_FILES@
+FOLIO_FILES
+while IFS= read -r line; do
+    file=${line#*  }
+    [ -f "$file" ] && [ ! -L "$file" ] || fail "Missing or unexpected file: $file"
+    install -D -m 0644 -- "$file" "$stage/app/$file"
+done < "$stage/checksums"
 cd "$stage/app"
-[ -z "$(find . ! -type d ! -type f -print -quit)" ] || fail 'Unexpected file type in the archive.'
-[ -s Folio ] && [ -s resources/app.asar ] && [ -s folio-reader.desktop ] || fail 'Incomplete archive.'
-printf '%s  chrome-sandbox\n' '@SANDBOX_SHA256@' | sha256sum --check --strict -
+sha256sum --check --strict --quiet "$stage/checksums"
 # A parent directory may supply default ACLs that take precedence over umask.
 printf 'app.folio.reader\n' > .folio-install
 chown -R root:root .
 find . -type d -exec chmod 0755 {} +
 find . -type f -exec chmod 0644 {} +
-chmod 0755 Folio chrome_crashpad_handler install.sh
+chmod 0755 Folio chrome_crashpad_handler uninstall.sh
 unsafe=$(find . \( ! -user root -o ! -group root -o -perm /022 \) -print -quit)
 [ -z "$unsafe" ] || fail "Could not secure $unsafe. Installation stopped."
 chmod 4755 chrome-sandbox
-mv -T -- "$stage/app" "$target"
 ln -sT "$target/Folio" "$launcher"
+made_launcher=yes
 ln -sT "$target/folio-reader.desktop" "$desktop"
+made_desktop=yes
+mv -nT -- "$stage/app" "$target"
+[ ! -d "$stage/app" ] || fail "Destination changed during installation."
 echo 'Installed Folio. Open it from the applications menu or run folio-reader as a normal user.'
