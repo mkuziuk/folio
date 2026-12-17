@@ -16,6 +16,15 @@ Open **Folio** from your personal Applications folder (`~/Applications/Folio.app
 
 The ten starter books are complete editions. You can remove or restore them from **Settings**. Removing a book also deletes its local progress, notes and conversations. Your original files stay in place.
 
+## Markdown notes and formulas
+
+Press **⌘N** to write a page note, or select a passage and choose **Add note**. Use the toolbar to format a selection. The **Σ** button wraps an expression in dollar signs.
+
+- Type `$x^2$` for inline math or `$$x^2$$` for a display equation. You can also put the two `$$` fences on separate lines. The result appears under the expression as you edit it. Move away to see the typeset formula in the text, then click it to edit again.
+- **Read** shows the full note with tables, lists, links, code blocks and equations. **⌘E** switches between Read and Edit. Save from either view with **⌘Return**. Notes and exports keep the Markdown source.
+- In **Notes**, click the note text to read it. Click its page or excerpt to return to the book. A saved Codex answer is an editable copy independent of the conversation.
+- Chat, notes and Markdown books also accept `\(…\)` and `\[…\]`. In chat or Read, click a display equation to enlarge it or copy its LaTeX. Long formulas scroll horizontally.
+
 ## Ask about the book
 
 ![A page of Moby Dick with the Codex panel open](docs/reading.png)
@@ -82,6 +91,8 @@ Folio starts the CLI through its local app server with an ephemeral, read-only s
 | Show or hide reader controls           | F                     |
 | Bookmark this page                     | ⌘D                    |
 | Add a note                             | ⌘N                    |
+| Switch note view                       | ⌘E                    |
+| Save a note                            | ⌘Return               |
 | Notes and highlights                   | ⇧⌘H                   |
 | Select an area                         | ⇧⌘X                   |
 | Ask Codex                              | ⌘J                    |

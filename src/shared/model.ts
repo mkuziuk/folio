@@ -174,6 +174,7 @@ export interface Mark extends Location {
   quote: string
   note: string
   answerId?: string
+  citations?: Citation[]
   question?: string
   chapter: string
   span?: TextSpan

@@ -2,6 +2,7 @@ import { unified } from 'unified'
 import remarkParse from 'remark-parse'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
+import { remarkTex } from './tex'
 import remarkFrontmatter from 'remark-frontmatter'
 import { visit } from 'unist-util-visit'
 import type { PhrasingContent, Root } from 'mdast'
@@ -10,11 +11,12 @@ const markdown = unified()
   .use(remarkParse)
   .use(remarkGfm)
   .use(remarkMath)
+  .use(remarkTex)
   .use(remarkFrontmatter, ['yaml'])
   .freeze()
 
 export function parseMarkdown(value: string): Root {
-  const tree = markdown.parse(value)
+  const tree = markdown.runSync(markdown.parse(value), value)
   // Obsidian's inline image syntax is common in personal notes. Operate on
   // text nodes only so examples in inline code and fenced blocks stay literal.
   if (value.includes('![['))

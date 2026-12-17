@@ -233,6 +233,8 @@ export function Modal({
   subtitle,
   initial,
   hideClose,
+  headingActions,
+  onKeyDown,
 }: {
   title: string
   children: ReactNode
@@ -241,6 +243,8 @@ export function Modal({
   subtitle?: ReactNode
   initial?: React.RefObject<HTMLElement | null>
   hideClose?: boolean
+  headingActions?: ReactNode
+  onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>
 }) {
   return (
     <Dialog.Root
@@ -255,6 +259,7 @@ export function Modal({
           data-folio-overlay=""
           className={cx('panel modal', className)}
           aria-describedby={undefined}
+          onKeyDown={onKeyDown}
           onOpenAutoFocus={(e) => {
             if (initial?.current) {
               e.preventDefault()
@@ -264,6 +269,7 @@ export function Modal({
         >
           <div className="modal-heading">
             <Dialog.Title>{title}</Dialog.Title>
+            {headingActions}
             {!hideClose && (
               <Dialog.Close asChild>
                 <IconButton label="Close" tip={false}>

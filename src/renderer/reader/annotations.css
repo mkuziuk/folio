@@ -68,60 +68,6 @@
   color: var(--accent-bold);
   background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
-.note-preview {
-  max-width: 332px;
-  text-align: left;
-  white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  padding: 7px 10px 0;
-  margin-bottom: 8px;
-  line-height: 1.45;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.note-preview:hover {
-  color: var(--accent);
-}
-.note-editor {
-  width: min(475px, 90vw);
-}
-.note-editor blockquote {
-  font-family: var(--serif);
-  font-size: 16px;
-  border-left: 3px solid;
-  margin-bottom: 6px;
-  padding: 1px 0 1px 12px;
-  max-height: 132px;
-  color: var(--sub);
-  overflow: auto;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.note-editor > img {
-  max-width: 100%;
-  max-height: 160px;
-  display: block;
-  margin: 0 auto 10px;
-  border-radius: 6px;
-}
-.note-meta {
-  color: var(--muted);
-  font-size: 12px;
-  margin-bottom: 17px;
-}
-.note-editor textarea {
-  min-height: 110px;
-  max-height: 34vh;
-  resize: vertical;
-  line-height: 1.45;
-}
-.note-editor .actions {
-  margin-top: 16px;
-}
 .area-picker {
   position: absolute;
   inset: 0;

@@ -30,6 +30,7 @@ import type { FindState } from './Find'
 import type { ScanJob } from './useRecognition'
 import type { Annotations } from './Annotations'
 import { markClip } from './Annotations'
+import { NotePreview, type NoteMode } from './NoteEditor'
 import { exportMarkdown } from '../notes'
 import './panel.css'
 
@@ -46,7 +47,7 @@ type Props = {
   close: () => void
   go: (location: Location, hit?: Hit, query?: string) => void
   ask: (clip: Clip) => void
-  edit: (mark: Mark) => void
+  edit: (mark: Mark, mode?: NoteMode) => void
   addNote: () => void
   zoom: (clip: Clip) => void
   find: FindState
@@ -433,8 +434,15 @@ function Notes({
                 </blockquote>
               )
             )}
-            {mark.note && <span className="saved-note">{mark.note}</span>}
           </button>
+          {mark.note && (
+            <NotePreview
+              className="saved-note"
+              mark={mark}
+              page={page}
+              onRead={() => edit({ ...mark, page }, 'read')}
+            />
+          )}
           <Menu
             trigger={
               <IconButton className="small" label="Annotation options" tip={false}>
@@ -447,6 +455,14 @@ function Notes({
                 <MenuItem icon={<Sparkles size={15} />} onClick={() => ask(markClip(mark, page))}>
                   Ask Codex
                 </MenuItem>
+                {mark.note && (
+                  <MenuItem
+                    icon={<BookOpen size={15} />}
+                    onClick={() => edit({ ...mark, page }, 'read')}
+                  >
+                    Read note
+                  </MenuItem>
+                )}
                 <MenuItem
                   icon={mark.note ? <Pencil size={15} /> : <NotebookPen size={15} />}
                   onClick={() => edit({ ...mark, page })}

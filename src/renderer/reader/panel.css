@@ -307,10 +307,11 @@
   border-radius: 5px;
   align-self: flex-start;
 }
-.saved-note {
-  font-size: 13.5px;
-  white-space: pre-wrap;
-  color: var(--sub);
+.saved-item:has(.saved-note) .saved-main {
+  padding-bottom: 5px;
+}
+.saved-main:hover .mark-page {
+  color: var(--accent);
 }
 .saved-item .icon-btn {
   position: absolute;
@@ -320,12 +321,6 @@
 .answer-question {
   font-weight: 550;
   font-size: 13px;
-}
-.answer-question ~ .saved-note {
-  display: -webkit-box;
-  -webkit-line-clamp: 8;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
 }
 .scan-control {
   display: flex;

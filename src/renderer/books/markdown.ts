@@ -7,13 +7,14 @@ import rehypeKatex from 'rehype-katex'
 import rehypeStringify from 'rehype-stringify'
 import { parseDocument } from 'yaml'
 import { parseMarkdown } from '../../shared/markdown'
+import { mathOptions } from '../../shared/tex'
 import { clean } from '../../shared/model'
 
 const format = unified()
   .use(remarkRehype, { allowDangerousHtml: true, footnoteLabel: 'Notes' })
   .use(rehypeRaw)
   .use(rehypeSlug)
-  .use(rehypeKatex, { output: 'mathml', strict: false, trust: false, maxSize: 20, maxExpand: 700 })
+  .use(rehypeKatex, { output: 'mathml', ...mathOptions })
   .use(rehypeHighlight, {
     detect: false,
     plainText: ['text', 'txt', 'plain', 'plaintext', 'mermaid'],

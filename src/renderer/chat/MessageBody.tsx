@@ -1,11 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { labeledPage } from '../../shared/pageLabels'
 import type { ReactNode } from 'react'
-import Markdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-import remarkMath from 'remark-math'
-import rehypeKatex from 'rehype-katex'
-import type { Root, RootContent, Text } from 'mdast'
+import { MarkdownView } from '../components/MarkdownView'
 import {
   ArrowUpRight,
   BookOpen,
@@ -22,47 +18,9 @@ import {
   X,
 } from 'lucide-react'
 import type { BookLookup, Clip, Location, Message } from '../../shared/model'
-import { Busy, cx, IconButton, Pop, Tip } from '../components/UI'
+import { Busy, cx, IconButton, Pop } from '../components/UI'
 import { useApp } from '../state'
-import { pageReferences } from './context'
 import type { ViewPort } from '../reader/viewer'
-import 'katex/dist/katex.min.css'
-
-function linkedText(text: Text): RootContent[] {
-  const parts: RootContent[] = []
-  let start = 0
-  for (const { index, end, pages } of pageReferences(text.value)) {
-    if (start < index) parts.push({ type: 'text', value: text.value.slice(start, index) })
-    for (const { page, separator } of pages) {
-      if (separator) parts.push({ type: 'text', value: separator })
-      parts.push({
-        type: 'link',
-        url: '#folio-page-' + page,
-        children: [{ type: 'text', value: 'p. ' + page }],
-      })
-    }
-    start = end
-  }
-  if (!start) return [text]
-  if (start < text.value.length) parts.push({ type: 'text', value: text.value.slice(start) })
-  return parts
-}
-
-// Only link prose. A page label in a code block or existing link stays literal.
-function pageLinks() {
-  return (root: Root) => {
-    function visit(node: Root | RootContent) {
-      if (!('children' in node) || node.type === 'link' || node.type === 'linkReference') return
-      node.children = node.children.flatMap((item): RootContent[] => {
-        if (item.type === 'text') return linkedText(item)
-        visit(item)
-        return [item]
-      }) as typeof node.children
-    }
-    visit(root)
-  }
-}
-
 export type ReferenceActions = { go: (location: Location) => void; zoom: (clip: Clip) => void }
 
 export function ClipIcon({ clip }: { clip: Clip }) {
@@ -350,7 +308,7 @@ export const UserMessage = memo(function UserMessage({
           ))}
         </div>
       )}
-      <div>{message.text}</div>
+      <MarkdownView text={message.text} />
     </article>
   )
 })
@@ -447,75 +405,6 @@ export function BookLookups({
   )
 }
 
-// Keep completed answers stable while a new question is being typed. Saving
-// a note can change the footer without re-parsing every Markdown reply.
-const AnswerText = memo(function AnswerText({
-  message,
-  go,
-  error,
-}: {
-  message: Pick<Message, 'text' | 'citations'>
-  go: ReferenceActions['go']
-  error: (e: unknown) => void
-}) {
-  return (
-    <div className="chat-markdown">
-      <Markdown
-        skipHtml
-        remarkPlugins={[remarkGfm, remarkMath, pageLinks]}
-        rehypePlugins={[
-          [rehypeKatex, { strict: false, trust: false, maxSize: 20, maxExpand: 700 }],
-        ]}
-        components={{
-          a: ({ children, href }) => {
-            if (href?.startsWith('#folio-page-')) {
-              const page = Number(href.slice(12))
-              const location = message.citations?.find((c) => c.page === page)
-              return location ? (
-                <Tip label={'Open cited passage from page ' + page}>
-                  <button
-                    type="button"
-                    className="page-link"
-                    aria-label={'Go to cited page ' + page}
-                    onClick={() => go(location)}
-                  >
-                    {children}
-                  </button>
-                </Tip>
-              ) : (
-                <span>[{children}]</span>
-              )
-            }
-            return href && /^https?:\/\//i.test(href) ? (
-              <a
-                href={href}
-                title={href}
-                onClick={(e) => {
-                  e.preventDefault()
-                  void window.folio.openLink(href).catch(error)
-                }}
-              >
-                {children}
-              </a>
-            ) : (
-              <>{children}</>
-            )
-          },
-          img: ({ alt }) => <span>{alt}</span>,
-          table: ({ children }) => (
-            <div className="answer-table">
-              <table>{children}</table>
-            </div>
-          ),
-          input: ({ checked }) => <input type="checkbox" checked={!!checked} readOnly disabled />,
-        }}
-      >
-        {message.text}
-      </Markdown>
-    </div>
-  )
-})
-
 export const Answer = memo(function Answer({
   message,
   go,
@@ -525,10 +414,14 @@ export const Answer = memo(function Answer({
   go: ReferenceActions['go']
   footer?: ReactNode
 }) {
-  const { error } = useApp()
   return (
     <article className="chat-answer" aria-label="Codex reply">
-      <AnswerText message={message} go={go} error={error} />
+      <MarkdownView
+        className="chat-markdown"
+        text={message.text}
+        citations={message.citations}
+        go={go}
+      />
       {message.model && (
         <div className="answer-actions">
           <CopyAnswer text={message.text} />

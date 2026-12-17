@@ -79,6 +79,8 @@ const shortcuts = [
   ['Bookmark a page', '⌘ D'],
   ['Add note', '⌘ N'],
   ['Notes and highlights', '⇧ ⌘ H'],
+  ['Switch between editing and reading a note', '⌘ E'],
+  ['Save a note', '⌘ ↩'],
   ['Select an area', '⇧ ⌘ X'],
   ['Ask Codex', '⌘ J'],
   ['Hide or show reader controls', 'F'],
@@ -99,6 +101,11 @@ export function Guide({ onClose }: { onClose: () => void }) {
       <p>
         Use the Aa menu to adjust the page. Turn on Customize for this book before making changes
         you want to keep just for this title. Turn it off to return to your shared settings.
+      </p>
+      <p>
+        Notes use Markdown. Type $x^2$ for inline math or $$x^2$$ for a display equation. The
+        formula updates below your cursor. Click it later to edit it again, or choose Read for a
+        full preview. In chat and Read mode, click a display equation to enlarge it.
       </p>
       <h3>Keyboard shortcuts</h3>
       <div className="key-list">

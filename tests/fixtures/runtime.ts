@@ -62,7 +62,14 @@ export function testExecutable(packaged?: string) {
         if (field in info) run('/usr/bin/plutil', '-remove', field, plist)
       }
       run('/usr/bin/codesign', '--force', '--sign', '-', scratch)
-      if (!existsSync(copy)) renameSync(scratch, copy)
+      // Workers can finish building the same signed host at the same time.
+      // Publishing the directory is atomic. Reuse the winner of the race.
+      try {
+        renameSync(scratch, copy)
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code
+        if ((code !== 'ENOTEMPTY' && code !== 'EEXIST') || !existsSync(executable)) throw error
+      }
     } finally {
       rmSync(scratch, { force: true, recursive: true })
     }

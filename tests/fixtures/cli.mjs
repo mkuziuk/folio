@@ -139,6 +139,42 @@ createInterface({ input: process.stdin })
         )
         return
       }
+      if (question === 'Refine the partitions') {
+        finish(String.raw`**Step 2. Show that refinement preserves volume**
+
+Consider any original box
+\[
+B=I_1\times\cdots\times I_d.
+\]
+For each \(j\), let
+\[
+\mathcal S_j=\{J\in\mathcal J_j:J\subseteq I_j\}.
+\]
+By elementary additivity of lengths,
+\[
+|I_j|=\sum_{J\in\mathcal S_j}|J|.
+\]
+Consequently, by the distributive law,
+\[
+\begin{aligned}
+|B| &=\prod_{j=1}^{d}|I_j|\\
+&=\prod_{j=1}^{d}\left(\sum_{J\in\mathcal S_j}|J|\right)\\
+&=\sum_{\substack{J_1\in\mathcal S_1\\\vdots\\J_d\in\mathcal S_d}}|J_1|\cdots|J_d|\\
+&=\sum_{\substack{R\in\mathcal R\\R\subseteq B}}|R|.
+\end{aligned}
+\]
+
+**Step 3. Conclude**
+
+Since the refined boxes partition each original box,
+\[\boxed{\sum_{i=1}^{k}|B_i|=\sum_{R\in\mathcal R}|R|=\sum_{i=1}^{k'}|B'_i|}.\]
+Hence the measure is independent of the partition. \(\square\) [p. 2]
+
+A wider identity for comparison:
+
+$$\underbrace{a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{11} + a_{12}}_{12\text{ terms}} = \sum_{i=1}^{12} a_i$$`)
+        return
+      }
       if (question === 'Math sample') {
         finish(
           'Here is **math** $x^2 + y^2 = z^2$ [p. 1].\n\n![image](https://invalid.invalid/file.png)',

@@ -1,0 +1,76 @@
+import { test, expect } from './app'
+
+test('previews inline and display math under the active line while typing, including edits to saved notes', async ({
+  reader: r,
+}) => {
+  const p = r.page
+  await r.pdf()
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Add page note').click()
+  const note = r.label('Note')
+  await expect(note).toBeFocused()
+  await p.keyboard.insertText('## Lengths')
+  await p.keyboard.press('Enter')
+  const live = note.locator('.active-formula')
+  await p.keyboard.insertText('Let $x^2')
+  await expect(live).toHaveAttribute('data-tex', 'x^2')
+  await p.keyboard.insertText('$')
+  await expect(live.locator('math')).toHaveCount(1)
+  await expect(live).toHaveAttribute('data-tex', 'x^2')
+  await p.keyboard.press('ArrowLeft')
+  await p.keyboard.press('Backspace')
+  await p.keyboard.insertText('3')
+  await expect(live).toHaveAttribute('data-tex', 'x^3')
+  await p.keyboard.press('End')
+  await p.keyboard.press('Enter')
+  await p.keyboard.insertText('$$\\sum_{j=1}^n j$$')
+  await expect(live.locator('.katex-display')).toHaveCount(1)
+  await expect(note.locator('.live-formula')).toHaveCount(2)
+  await r.button('Read').click()
+  await expect(p.locator('.note-reading math')).toHaveCount(2)
+  await r.button('Save').click()
+  await r.button('Read note on page 1').click()
+  await r.button('Edit').click()
+  const equation = note.locator('.live-formula').first()
+  await equation.click()
+  await expect(live).toHaveAttribute('data-tex', 'x^3')
+  await p.keyboard.insertText('2')
+  await expect(live).toHaveAttribute('data-tex', '2x^3')
+  await p.keyboard.press('Meta+Enter')
+  await expect(p.locator('.note-editor')).toHaveCount(0)
+  const book = (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!
+  expect((await r.marks(book.id))[0].note).toBe('## Lengths\nLet $2x^3$\n$$\\sum_{j=1}^n j$$')
+})
+
+test('types a multiline display in a long note, keeps its preview visible and preserves literal code', async ({
+  reader: r,
+}) => {
+  const p = r.page
+  await r.size(810, 560)
+  await r.pdf()
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Add page note').click()
+  const note = r.label('Note')
+  const intro = 'A plain line of text.\n'.repeat(28) + 'Literal `$cost$` and $5 and $10.\n'
+  await p.keyboard.insertText(intro)
+  await p.keyboard.type('$$')
+  await p.keyboard.press('Enter')
+  await p.keyboard.type('x^2 = 9')
+  await p.keyboard.press('Enter')
+  await p.keyboard.type('$$')
+  const live = note.locator('.active-formula')
+  await expect(live).toHaveAttribute('data-tex', 'x^2 = 9')
+  await expect(live).toBeInViewport({ ratio: 0.9 })
+  await p.keyboard.press('Enter')
+  await expect(note.locator('.live-formula')).toHaveCount(1)
+  await p.keyboard.insertText('Following line.')
+  await note.locator('.live-formula').click()
+  await p.keyboard.insertText('2')
+  await expect(live).toHaveAttribute('data-tex', '2x^2 = 9')
+  await r.button('Save').click()
+  await expect(p.locator('.note-editor')).toHaveCount(0)
+  const book = (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!
+  expect((await r.marks(book.id))[0].note).toBe(intro + '$$\n2x^2 = 9\n$$\nFollowing line.')
+})

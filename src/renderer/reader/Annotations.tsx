@@ -1,10 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, PointerEvent } from 'react'
+import type { PointerEvent } from 'react'
 import {
   ArrowUpRight,
   BookA,
   BookmarkPlus,
-  Check,
   Copy,
   Maximize2,
   NotebookPen,
@@ -14,13 +13,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { clamp, highlightColors } from '../../shared/model'
+import { clamp } from '../../shared/model'
 import type { Book, Clip, HighlightColor, Location, Mark, Position } from '../../shared/model'
 import { loadImage } from '../books/media'
-import { cx, IconButton, Modal, Tip, useCurrent } from '../components/UI'
+import { cx, IconButton, useCurrent } from '../components/UI'
 import { useApp } from '../state'
 import type { SelectionInfo, ViewPort } from './viewer'
 import { emptySelection } from './viewer'
+import { Colors, NotePreview, type NoteMode } from './NoteEditor'
 import './annotations.css'
 
 export function useMarks(book: Book) {
@@ -46,8 +46,10 @@ export function useMarks(book: Book) {
     try {
       await window.folio.putMark(mark)
       setMarks((existing) => [mark, ...existing.filter((m) => m.id !== mark.id)])
+      return true
     } catch (e) {
       error(e)
+      return false
     }
   }
   const remove = async (mark: Mark, undo = true) => {
@@ -134,32 +136,6 @@ export function markClip(mark: Mark, page: number): Clip {
   }
 }
 
-function Colors({
-  current,
-  choose,
-}: {
-  current?: HighlightColor
-  choose: (color: HighlightColor) => void
-}) {
-  return (
-    <div className="highlight-options" role="group" aria-label="Highlight color">
-      {highlightColors.map((c) => (
-        <Tip label={'Highlight ' + c} key={c}>
-          <button
-            type="button"
-            className="highlighter"
-            aria-label={'Highlight ' + c}
-            aria-pressed={current === c}
-            style={{ '--swatch': 'var(--mark-' + c + ')' } as CSSProperties}
-            onClick={() => choose(c)}
-          >
-            {current === c && <Check size={14} />}
-          </button>
-        </Tip>
-      ))}
-    </div>
-  )
-}
 async function copyClip(clip: Clip) {
   if (!clip.image) {
     await navigator.clipboard.writeText(clip.text)
@@ -191,7 +167,7 @@ export function SelectionMenu({
   annotations: Annotations
   close: () => void
   ask: (clip: Clip) => void
-  note: (mark: Mark) => void
+  note: (mark: Mark, mode?: NoteMode) => void
   zoom: (clip: Clip) => void
   go: (location: Location) => void
 }) {
@@ -289,9 +265,12 @@ export function SelectionMenu({
       style={{ left: placement.left, top: placement.top }}
     >
       {mark?.note && (
-        <button type="button" className="note-preview" onClick={() => note(mark)}>
-          {mark.note}
-        </button>
+        <NotePreview
+          className="note-preview"
+          mark={mark}
+          page={clip.page}
+          onRead={() => note(mark, 'read')}
+        />
       )}
       <div className="selection-tools">
         {clip.image ? (
@@ -359,108 +338,6 @@ export function SelectionMenu({
         </button>
       </div>
     </div>
-  )
-}
-
-export function NoteEditor({
-  initial,
-  existing,
-  onSave,
-  onRemove,
-  onClose,
-}: {
-  initial: Mark
-  existing: boolean
-  onSave: (mark: Mark) => void
-  onRemove: () => void
-  onClose: () => void
-}) {
-  const [note, setNote] = useState(initial.note)
-  const [color, setColor] = useState(initial.color)
-  const input = useRef<HTMLTextAreaElement>(null)
-  const plainNote = !initial.image && !initial.quote && !initial.boxes?.length && !initial.span
-  const canSave = !plainNote || !!note.trim()
-  function save() {
-    if (!canSave) return
-    const text = note.trim()
-    onSave({
-      ...initial,
-      note: text,
-      color,
-      type: initial.image ? 'clip' : text ? 'note' : 'highlight',
-    })
-    onClose()
-  }
-  return (
-    <Modal
-      title={
-        existing
-          ? 'Edit note'
-          : initial.answerId
-            ? 'Save answer to Notes'
-            : plainNote
-              ? 'Add page note'
-              : 'Add note'
-      }
-      onClose={onClose}
-      initial={input}
-      className="note-editor"
-    >
-      {initial.image ? (
-        <img src={initial.image} alt="Selected area" />
-      ) : (
-        (initial.question || initial.quote) && (
-          <blockquote style={{ borderColor: 'var(--mark-' + color + ')' }}>
-            {initial.question || initial.quote}
-          </blockquote>
-        )
-      )}
-      <div className="note-meta">
-        {initial.chapter && initial.chapter + ' · '}Page {initial.page}
-      </div>
-      <textarea
-        ref={input}
-        className="field"
-        placeholder="Write a note…"
-        aria-label="Note"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        onKeyDown={(e) => {
-          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-            e.preventDefault()
-            save()
-          }
-        }}
-        maxLength={30000}
-      />
-      <div className="actions">
-        {!initial.image && !initial.answerId && <Colors choose={setColor} current={color} />}
-        <span className="grow" />
-        {existing && (
-          <IconButton
-            label={
-              initial.answerId
-                ? 'Delete saved answer'
-                : plainNote
-                  ? 'Delete note'
-                  : 'Delete note and highlight'
-            }
-            onClick={() => {
-              onRemove()
-              onClose()
-            }}
-          >
-            <Trash2 size={17} />
-          </IconButton>
-        )}
-        <button className="btn toned" onClick={onClose}>
-          Cancel
-        </button>
-        <button className="btn primary" disabled={!canSave} onClick={save}>
-          Save
-        </button>
-      </div>
-    </Modal>
   )
 }
 

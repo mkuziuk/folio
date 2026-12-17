@@ -180,7 +180,7 @@ test('pins a preview, reuses it on another page and saves an answer with its sou
   await r.ask('About the first evening')
   expect((await r.audit()).at(-1)).toMatchObject({ openPage: 2, references: [{ page: 1 }] })
   await r.button('Save answer to Notes').click()
-  await expect(r.label('Note')).toHaveValue(/The answer is/)
+  await expect(r.label('Note')).toContainText('The answer is')
   await r.button('Save').click()
   await expect(r.button('Edit saved answer')).toBeVisible()
   await r.button('Table of contents').click()

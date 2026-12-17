@@ -1,0 +1,172 @@
+.rich-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  cursor: text;
+  user-select: text;
+}
+.rich-text a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rich-text .page-link {
+  display: inline-flex;
+  vertical-align: 1px;
+  font-size: 0.81em;
+  padding: 2px 5px;
+  background: var(--accent-tint);
+  color: var(--accent-bold);
+  line-height: 1.28;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  border-radius: 5px;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+.rich-text .page-link:hover {
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+.rich-text
+  :where(p, ol, ul, blockquote, pre, table, .answer-table, h1, h2, h3, h4, h5, h6, hr)
+  + * {
+  margin-top: 0.73em;
+}
+.rich-text :where(h1, h2, h3, h4, h5, h6) {
+  margin-bottom: 0.55em;
+  font-size: 1.04em;
+  line-height: 1.35;
+  font-weight: 610;
+}
+.rich-text :where(h1, h2) {
+  font-size: 1.15em;
+}
+.rich-text strong {
+  font-weight: 625;
+}
+.rich-text hr {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  margin: 1em 0;
+}
+.rich-text :where(ol, ul) {
+  padding-left: 1.35em;
+}
+.rich-text li + li {
+  margin-top: 0.4em;
+}
+.rich-text blockquote {
+  border-left: 2px solid color-mix(in srgb, var(--accent) 63%, var(--surface));
+  padding-left: 12px;
+  font: 1.08em/1.52 var(--serif);
+  color: var(--sub);
+}
+.rich-text pre {
+  background: var(--hover);
+  padding: 10px;
+  border-radius: 8px;
+  overflow: auto;
+}
+.rich-text code {
+  font:
+    12px/1.5 Menlo,
+    monospace;
+}
+.rich-text :not(pre) > code {
+  background: var(--hover);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.rich-text .katex-display,
+.rich-text .answer-table {
+  max-width: 100%;
+  overflow: auto;
+}
+.rich-text .katex-display {
+  padding: 0.3em 0.2em;
+  margin: 0.6em 0;
+  overscroll-behavior-x: contain;
+}
+/* Center when there is room. For wider proofs the scrollable area has to
+   start at the first glyph, including the left edge of an aligned block. */
+.rich-text .katex-display > .katex {
+  width: max-content;
+  min-width: 100%;
+}
+.rich-text .katex-error {
+  color: inherit !important;
+  white-space: pre-wrap;
+  font:
+    0.94em/1.5 Menlo,
+    monospace;
+}
+.rich-text .task-list-item {
+  list-style: none;
+}
+.rich-text .task-list-item > input {
+  margin: 0 0.3em 0 -1.32em;
+  accent-color: var(--accent);
+}
+.rich-text[inert] {
+  pointer-events: none;
+  user-select: none;
+}
+.rich-text[inert] :is(.answer-table, pre, .katex-display) {
+  overflow: hidden;
+}
+.rich-text table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.rich-text :where(th, td) {
+  border: 1px solid var(--line);
+  padding: 4px 7px;
+  min-width: 5em;
+  text-align: left;
+}
+.equation-block {
+  display: block;
+  position: relative;
+}
+.equation-block .katex-display {
+  cursor: zoom-in;
+}
+.equation-block > .icon-btn {
+  position: absolute;
+  right: 1px;
+  top: 0;
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: 0 0 0 1px var(--line);
+  opacity: 0;
+}
+.equation-block:hover > .icon-btn,
+.equation-block > .icon-btn:focus-visible {
+  opacity: 1;
+}
+.equation-block > .icon-btn:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--accent);
+}
+.modal.equation-view {
+  width: max-content;
+  max-width: 92vw;
+  min-width: min(415px, 85vw);
+}
+.equation-view .modal-heading {
+  margin-bottom: 12px;
+}
+.equation-view .text-btn {
+  margin-left: auto;
+  font-size: 13px;
+  gap: 6px;
+}
+.equation-view .rich-text {
+  font-size: clamp(18px, 2vw, 26px);
+}
+.equation-view .katex-display {
+  margin: 0;
+  padding: 1em 0.6em;
+}
+.equation-view .katex-display:focus-visible {
+  outline: 1px solid var(--accent);
+  border-radius: 8px;
+}

@@ -1,0 +1,335 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
+import {
+  ArrowUpRight,
+  Bold,
+  BookOpen,
+  Check,
+  Code,
+  Heading2,
+  Italic,
+  Link2,
+  List,
+  ListChecks,
+  Pencil,
+  Quote,
+  Sigma,
+  Trash2,
+} from 'lucide-react'
+import { highlightColors } from '../../shared/model'
+import type { Citation, HighlightColor, Mark } from '../../shared/model'
+import { MarkdownView } from '../components/MarkdownView'
+import { Confirm, IconButton, Modal, Segment, Tip } from '../components/UI'
+import type { EditorView } from '@codemirror/view'
+import { createNoteEditor, formatNote } from './liveNotes'
+import type { NoteFormat } from './noteFormat'
+import './notes.css'
+
+export type NoteMode = 'read' | 'edit'
+
+const formats = [
+  { kind: 'heading', label: 'Heading', icon: Heading2 },
+  { kind: 'bold', label: 'Bold', icon: Bold, key: 'b' },
+  { kind: 'italic', label: 'Italic', icon: Italic, key: 'i' },
+  { kind: 'quote', label: 'Quote', icon: Quote },
+  { kind: 'list', label: 'Bulleted list', icon: List },
+  { kind: 'task', label: 'Checklist', icon: ListChecks },
+  { kind: 'link', label: 'Link', icon: Link2, key: 'k' },
+  { kind: 'code', label: 'Code', icon: Code },
+  { kind: 'math', label: 'Formula', icon: Sigma },
+] satisfies { kind: NoteFormat; label: string; icon: typeof Bold; key?: string }[]
+
+export function NotePreview({
+  className,
+  mark,
+  page,
+  onRead,
+}: {
+  className: string
+  mark: Mark
+  page: number
+  onRead: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={'Read note on page ' + page}
+      onClick={onRead}
+    >
+      <MarkdownView preview text={mark.note} />
+      <BookOpen size={15} aria-hidden />
+    </button>
+  )
+}
+
+export function Colors({
+  current,
+  choose,
+}: {
+  current?: HighlightColor
+  choose: (color: HighlightColor) => void
+}) {
+  return (
+    <div className="highlight-options" role="group" aria-label="Highlight color">
+      {highlightColors.map((c) => (
+        <Tip label={'Highlight ' + c} key={c}>
+          <button
+            type="button"
+            className="highlighter"
+            aria-label={'Highlight ' + c}
+            aria-pressed={current === c}
+            style={{ '--swatch': 'var(--mark-' + c + ')' } as CSSProperties}
+            onClick={() => choose(c)}
+          >
+            {current === c && <Check size={14} />}
+          </button>
+        </Tip>
+      ))}
+    </div>
+  )
+}
+
+export function NoteEditor({
+  initial,
+  initialMode,
+  existing,
+  onSave,
+  onRemove,
+  onGo,
+  onClose,
+}: {
+  initial: Mark
+  initialMode: NoteMode
+  existing: boolean
+  onSave: (mark: Mark) => Promise<boolean>
+  onRemove: () => void
+  onGo: (location: Citation) => void
+  onClose: () => void
+}) {
+  const [mode, setMode] = useState(initialMode)
+  const [note, setNote] = useState(initial.note)
+  const [color, setColor] = useState(initial.color)
+  const [confirm, setConfirm] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const view = useRef<EditorView | null>(null)
+  const focus = useRef<HTMLElement | null>(null)
+  const preview = useRef<HTMLDivElement>(null)
+  const editing = mode === 'edit'
+  const plainNote = !initial.image && !initial.quote && !initial.boxes?.length && !initial.span
+  const canSave = !saving && (!plainNote || !!note.trim())
+  const changed = note !== initial.note || color !== initial.color
+  const saved = existing && !changed
+  const scroll = useRef({ edit: 0, read: 0 })
+
+  function switchMode(next: NoteMode) {
+    const current = editing ? view.current?.scrollDOM : preview.current
+    if (current) scroll.current[mode] = current.scrollTop
+    setMode(next)
+  }
+  const input = useCallback(
+    (container: HTMLDivElement | null) => {
+      if (!container) return
+      const editor = createNoteEditor(container, initial.note, setNote)
+      focus.current = editor.contentDOM
+      view.current = editor
+      return () => {
+        editor.destroy()
+        view.current = null
+        focus.current = null
+      }
+    },
+    [initial.note],
+  )
+  useLayoutEffect(() => {
+    if (mode === 'edit' && view.current) {
+      view.current.requestMeasure()
+      view.current.focus()
+      view.current.scrollDOM.scrollTop = scroll.current.edit
+    } else if (preview.current) {
+      preview.current.focus({ preventScroll: true })
+      preview.current.scrollTop = scroll.current.read
+    }
+  }, [mode])
+
+  function close() {
+    if (saving) return
+    if (changed) setConfirm(true)
+    else onClose()
+  }
+  function go(location: Citation) {
+    onClose()
+    onGo(location)
+  }
+  async function save() {
+    if (!canSave) return
+    setSaving(true)
+    // Keep Markdown indentation and hard line breaks exactly as written.
+    const text = note.trim() ? note : ''
+    const success = await onSave({
+      ...initial,
+      note: text,
+      color,
+      type: initial.image ? 'clip' : text ? 'note' : 'highlight',
+    })
+    if (success) onClose()
+    else setSaving(false)
+  }
+
+  function format(kind: NoteFormat) {
+    if (view.current && editing) formatNote(view.current, kind)
+  }
+  function shortcut(e: KeyboardEvent) {
+    if (e.nativeEvent.isComposing || confirm || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey)
+      return
+    const key = e.key.toLowerCase()
+    const style = formats.find((option) => option.key === key)
+    if (key === 'e') switchMode(editing ? 'read' : 'edit')
+    else if (key === 'enter' || key === 's') void save()
+    else if (style && editing) format(style.kind)
+    else return
+    e.preventDefault()
+  }
+  const title = initial.answerId
+    ? existing
+      ? 'Saved answer'
+      : 'Save answer to Notes'
+    : plainNote
+      ? existing
+        ? 'Page note'
+        : 'Add page note'
+      : existing && initial.note
+        ? 'Note'
+        : 'Add note'
+  return (
+    <Modal
+      title={title}
+      onClose={close}
+      initial={editing ? focus : preview}
+      className="note-editor"
+      onKeyDown={shortcut}
+      headingActions={
+        <Segment<NoteMode>
+          label="Note mode"
+          value={mode}
+          options={[
+            { label: 'Read', value: 'read', icon: <BookOpen size={14} /> },
+            { label: 'Edit', value: 'edit', icon: <Pencil size={13} /> },
+          ]}
+          onChange={switchMode}
+        />
+      }
+    >
+      <div className="note-meta">
+        {saved ? (
+          <button type="button" onClick={() => go(initial)} aria-label="Go to note source">
+            Page {initial.page}
+            <ArrowUpRight size={13} />
+          </button>
+        ) : (
+          <span>Page {initial.page}</span>
+        )}
+        {initial.chapter && <span className="ellipsis">{initial.chapter}</span>}
+      </div>
+      {initial.image ? (
+        <img src={initial.image} alt="Selected area" />
+      ) : (
+        (initial.question || initial.quote) && (
+          <blockquote className="note-source" style={{ borderColor: 'var(--mark-' + color + ')' }}>
+            {initial.question ? <MarkdownView text={initial.question} /> : initial.quote}
+          </blockquote>
+        )
+      )}
+      <div className="note-writing" hidden={!editing}>
+        <div className="note-format" role="group" aria-label="Markdown formatting">
+          {formats.map(({ kind, label, icon: Icon, key }) => (
+            <IconButton
+              key={kind}
+              label={label}
+              shortcut={key && '⌘' + key.toUpperCase()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => format(kind)}
+            >
+              <Icon size={16} />
+            </IconButton>
+          ))}
+          <span className="grow" />
+          <span className="markdown-label">Markdown</span>
+        </div>
+        <div ref={input} className="live-note rich-text" />
+      </div>
+      <div
+        ref={preview}
+        className="note-reading"
+        hidden={editing}
+        role="region"
+        aria-label="Note preview"
+        tabIndex={0}
+      >
+        {!editing &&
+          (note.trim() ? (
+            <MarkdownView
+              text={note}
+              citations={initial.citations}
+              go={saved && initial.answerId ? go : undefined}
+            />
+          ) : (
+            <button className="text-btn" onClick={() => switchMode('edit')}>
+              <Pencil size={15} />
+              Write a note
+            </button>
+          ))}
+      </div>
+      <div className="actions">
+        {editing && !initial.image && !initial.answerId && (
+          <Colors choose={setColor} current={color} />
+        )}
+        {existing && (
+          <IconButton
+            label={
+              initial.answerId
+                ? 'Delete saved answer'
+                : plainNote
+                  ? 'Delete note'
+                  : 'Delete note and highlight'
+            }
+            disabled={saving}
+            onClick={() => {
+              onRemove()
+              onClose()
+            }}
+          >
+            <Trash2 size={16} />
+          </IconButton>
+        )}
+        <span className="grow" />
+        {!editing && saved ? (
+          <button className="btn primary" onClick={onClose}>
+            Done
+          </button>
+        ) : (
+          <>
+            <button className="btn toned" disabled={saving} onClick={close}>
+              Cancel
+            </button>
+            <Tip label="Save note" shortcut="⌘↩">
+              <button className="btn primary" disabled={!canSave} onClick={() => void save()}>
+                Save
+              </button>
+            </Tip>
+          </>
+        )}
+      </div>
+      {confirm && (
+        <Confirm
+          title="Discard changes?"
+          description="Your edits to this note haven’t been saved."
+          ok="Discard changes"
+          danger
+          onConfirm={onClose}
+          onClose={() => setConfirm(false)}
+        />
+      )}
+    </Modal>
+  )
+}

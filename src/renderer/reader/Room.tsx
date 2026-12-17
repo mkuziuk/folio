@@ -46,7 +46,8 @@ import { FindBar, useFind } from './Find'
 import { BookPanel, type Panel } from './BookPanel'
 import type { Hit, SelectionInfo, ViewPort, ViewProps } from './viewer'
 import { chapterAt, emptySelection, scrollEdges, scrollMotion } from './viewer'
-import { AreaPicker, NoteEditor, SelectionMenu, useMarks } from './Annotations'
+import { AreaPicker, SelectionMenu, useMarks } from './Annotations'
+import { NoteEditor, type NoteMode } from './NoteEditor'
 import { Lightbox } from './Lightbox'
 import { useReading } from './useReading'
 import { useRecognition } from './useRecognition'
@@ -73,7 +74,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const annotations = useMarks(book)
   const [panel, setPanel] = useState<Panel>()
   const [selection, setSelection] = useState<SelectionInfo>()
-  const [editor, setEditor] = useState<Mark>()
+  const [editor, setEditor] = useState<{ mark: Mark; mode: NoteMode }>()
   const [lightbox, setLightbox] = useState<Clip>()
   const [picking, setPicking] = useState(false)
   const [view, setView] = useState<DocumentView>(book.document ?? { zoom: 1, rotations: {} })
@@ -212,9 +213,9 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     if (chat && !selection) setChat(false)
     else ask()
   }
-  const edit = (mark: Mark) => {
+  const edit = (mark: Mark, mode: NoteMode = 'edit') => {
     closeSelection()
-    setEditor(mark)
+    setEditor({ mark, mode })
   }
   const addNote = () => {
     if (!position) return
@@ -253,6 +254,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       note: answer.text,
       question: question?.text,
       answerId: answer.id,
+      citations: answer.citations,
       page,
       offset: location.offset,
       chapter: chapterAt(reading.chapters, { page, offset: location.offset }),
@@ -772,10 +774,12 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         )}
         {editor && (
           <NoteEditor
-            initial={editor}
-            existing={annotations.marks.some((m) => m.id === editor.id)}
-            onSave={(mark) => void annotations.put(mark)}
-            onRemove={() => void annotations.remove(editor)}
+            initial={editor.mark}
+            initialMode={editor.mode}
+            existing={annotations.marks.some((m) => m.id === editor.mark.id)}
+            onSave={annotations.put}
+            onRemove={() => void annotations.remove(editor.mark)}
+            onGo={go}
             onClose={() => setEditor(undefined)}
           />
         )}
