@@ -1,4 +1,5 @@
 import { memo, useEffect, useState } from 'react'
+import { labeledPage } from '../../shared/pageLabels'
 import type { ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -91,6 +92,7 @@ function ReferenceBody({ clip, show }: { clip: Clip; show: (clip: Clip) => void 
 
 export function CurrentPages({
   page,
+  pageLabels,
   end,
   port,
   zoom,
@@ -99,6 +101,7 @@ export function CurrentPages({
   scan,
 }: {
   page: number
+  pageLabels?: string[]
   end: number
   port: ViewPort
   zoom: (clip: Clip) => void
@@ -108,7 +111,7 @@ export function CurrentPages({
 }) {
   const [open, setOpen] = useState(false)
   const [pages, setPages] = useState<Clip[]>([])
-  const label = end === page ? 'Page ' + page : 'Pages ' + page + '–' + end
+  const label = end === page ? labeledPage(page, pageLabels) : 'Pages ' + page + '–' + end
   const { error } = useApp()
   useEffect(() => {
     if (!open) return
@@ -146,7 +149,7 @@ export function CurrentPages({
             aria-label="Preview current page"
           >
             {scan ? <Image size={13} /> : <FileText size={13} />}
-            {label}
+            <span className="ellipsis">{label}</span>
           </button>
         }
       >

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { clamp, clean } from '../../shared/model'
+import { labeledPage } from '../../shared/pageLabels'
 import type {
   Box,
   Citation,
@@ -395,6 +396,7 @@ class FixedLayout implements ViewPort {
         scroll: this.anchor,
       },
       chapters: this.source.chapters,
+      pageLabels: this.source.pageLabels,
       spread: this.spread,
       noText,
       scrolling,
@@ -498,7 +500,7 @@ class FixedLayout implements ViewPort {
         : undefined
     return {
       kind: 'page',
-      label: pageLabel(page),
+      label: labeledPage(page, this.source.pageLabels),
       text,
       image,
       page,

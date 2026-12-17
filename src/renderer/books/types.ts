@@ -30,6 +30,7 @@ export interface FixedSource {
   kind: 'fixed'
   flavor: 'pdf' | 'image' | 'djvu'
   pages: number
+  pageLabels?: string[]
   coverPage?: number
   chapters: Chapter[]
   meta: Meta

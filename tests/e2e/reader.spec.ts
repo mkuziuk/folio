@@ -4,6 +4,46 @@ import { test, expect } from './app'
 import type { ReaderApp } from './app'
 import { makePdf } from '../fixtures/books'
 
+test('jumps to PDF page labels and sends the corresponding file positions in chat', async ({
+  reader: r,
+}) => {
+  const file = await makePdf(r.path('Labeled.pdf'), false, true)
+  await r.finder(file)
+  await expect(r.sheet(1)).toBeVisible()
+  await expect(r.button('Go to page')).toContainText('1 of 5 · i')
+  await r.button('Go to page').click()
+  await r.button('Page labels').click()
+  const label = r.label('Page label')
+  await label.fill('xi')
+  await expect(r.button('Go')).toBeDisabled()
+  await expect(r.page.locator('.number-error')).toContainText('No matching')
+  await label.fill('II')
+  await label.press('Enter')
+  await expect(r.sheet(2)).toBeVisible()
+  await r.button('Go to page').click()
+  await r.button('Page labels').click()
+  await label.fill('2')
+  await expect(r.page.locator('.page-entry')).toContainText('PDF 4')
+  await r.button('Go').click()
+  await expect(r.sheet(4)).toBeVisible()
+  await r.button('Ask Codex').click()
+  await expect(r.button('Preview current page')).toContainText('Page 4 · 2')
+  await r.button('Add a reference').click()
+  await r.button('Add pages…').click()
+  await r.button('Page labels').click()
+  await r.label('Label or range').fill('i–ii')
+  await expect(r.page.locator('.number-match')).toHaveText('PDF pages 1–2')
+  await r.button('Add to question').click()
+  await expect(r.button('Preview Page 2 · ii')).toBeVisible()
+  await r.ask('Inspect second')
+  const events = await r.audit()
+  expect(events[1].contents).toContain('3–5 = "1–3"')
+  expect(events[1].references.map((c: { page: number }) => c.page)).toEqual([1, 2])
+  await r.button('Go to cited page 2').click()
+  await expect(r.sheet(2)).toBeVisible()
+  await expect(r.button('Go to page')).toContainText('2 of 5 · ii')
+})
+
 async function crop(r: ReaderApp, page: number) {
   const sheet = (await r.sheet(page).boundingBox())!
   const mouse = r.page.mouse

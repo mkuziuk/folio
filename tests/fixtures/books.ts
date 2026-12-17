@@ -25,7 +25,7 @@ function diagram(number = 1) {
   return new Resvg(svg).render().asPng()
 }
 
-export async function makePdf(path: string, large = false) {
+export async function makePdf(path: string, large = false, labeled = false) {
   const pdf = await PDFDocument.create()
   pdf.setTitle(large ? 'Atlas of Tides' : 'Harbor Almanac')
   pdf.setAuthor('Ada West')
@@ -95,7 +95,7 @@ export async function makePdf(path: string, large = false) {
         })
     }
     sheet.drawText('ADA WEST', { x: 48, y: 46, font: sans, size: 9, color: ink })
-    sheet.drawText(String(i + 1), {
+    sheet.drawText(labeled ? ['i', 'ii', '1', '2', '3'][i] : String(i + 1), {
       x: sheet.getWidth() - 55,
       y: 46,
       font: sans,
@@ -131,6 +131,11 @@ export async function makePdf(path: string, large = false) {
     pdf.context.obj({ Type: 'Outlines', First: items[0], Last: items.at(-1), Count: pages.length }),
   )
   pdf.catalog.set(PDFName.of('Outlines'), root)
+  if (labeled)
+    pdf.catalog.set(
+      PDFName.of('PageLabels'),
+      pdf.context.obj({ Nums: [0, { S: 'r' }, 2, { S: 'D', St: 1 }] }),
+    )
   if (large) {
     // A real unreferenced stream makes this a large, valid range-request fixture.
     pdf.context.register(pdf.context.stream(new Uint8Array(17 * 1024 * 1024)))

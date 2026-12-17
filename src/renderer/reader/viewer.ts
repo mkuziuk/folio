@@ -20,6 +20,7 @@ export type SelectionInfo = {
 }
 export type ReadingState = {
   position: Position
+  pageLabels?: string[]
   chapters: Chapter[]
   spread: number
   noText?: boolean

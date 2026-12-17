@@ -8,6 +8,7 @@ import {
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileInfo } from '../../shared/model'
 import { clean, sourceURL, titleFromName } from '../../shared/model'
+import { distinctLabels } from '../../shared/pageLabels'
 import type { Chapter, FixedSource, PageLink, PasswordRequest, RenderTarget } from './types'
 import { safeScale } from './media'
 
@@ -139,7 +140,9 @@ export async function pdfSource(
         : title,
     author: clean(props?.Author ?? ''),
   }
-  const chapters = metadataOnly ? [] : await outline(pdf)
+  const [chapters, labels] = metadataOnly
+    ? [[], null]
+    : await Promise.all([outline(pdf), pdf.getPageLabels().catch(() => null)])
   const texts = new Map<number, string>()
   const size = async (n: number) => {
     const view = (await pdf.getPage(n)).getViewport({ scale: 1 })
@@ -206,6 +209,7 @@ export async function pdfSource(
     kind: 'fixed',
     flavor: 'pdf',
     pages: pdf.numPages,
+    pageLabels: distinctLabels(labels, pdf.numPages),
     meta,
     chapters,
     size,

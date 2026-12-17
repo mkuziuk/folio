@@ -19,6 +19,8 @@ import {
 } from 'lucide-react'
 import type { Clip, Mark } from '../../shared/model'
 import { markClip } from '../reader/Annotations'
+import { PageNumbering } from '../reader/PageNumbering'
+import { formatLabelRange } from '../../shared/pageLabels'
 import { Busy, IconButton, Pop, Row, Toggle, cx } from '../components/UI'
 import { useApp } from '../state'
 import { clipAt, maxClips, pageRange } from './context'
@@ -45,20 +47,29 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'main' | 'pages' | 'marks'>('main')
   const [range, setRange] = useState('')
+  const [useLabels, setUseLabels] = useState(false)
   const [includeImage, setIncludeImage] = useState(false)
   const busy = !!props.pendingReference
   const field = useRef<HTMLInputElement>(null)
   const page = reading.position.page
-  const parsed = pageRange(range, session.limit, maxClips - clips.length)
+  const parsed = pageRange(
+    range,
+    session.limit,
+    maxClips - clips.length,
+    useLabels ? reading.pageLabels : undefined,
+  )
+  const first = parsed.numbers?.[0] ?? page
+  const last = parsed.numbers?.at(-1) ?? page
 
   useEffect(() => {
     if (tab === 'pages') field.current?.select()
-  }, [tab])
+  }, [tab, useLabels])
 
   function show(value: boolean) {
     setOpen(value)
     if (value) {
       setTab('main')
+      setUseLabels(false)
       setRange(String(page))
       setIncludeImage(false)
     }
@@ -188,8 +199,18 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
           </div>
           {tab === 'pages' ? (
             <div className="attach-pages">
+              {reading.pageLabels && (
+                <PageNumbering
+                  labels={useLabels}
+                  change={(mode) => {
+                    if (mode === useLabels) return
+                    setRange(formatLabelRange(first, last, mode ? reading.pageLabels : undefined))
+                    setUseLabels(mode)
+                  }}
+                />
+              )}
               <label className="field-label" htmlFor="attach-pages">
-                Page or range · up to {session.limit}
+                {useLabels ? 'Label or range' : 'Page or range · up to ' + session.limit}
               </label>
               <input
                 ref={field}
@@ -198,7 +219,7 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
                 placeholder="e.g. 3–5"
                 inputMode="text"
                 value={range}
-                maxLength={25}
+                maxLength={useLabels ? 132 : 25}
                 onChange={(e) => setRange(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' && parsed.numbers && !busy) {
@@ -208,6 +229,12 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
                 }}
               />
               {range && parsed.problem && <p className="error-text">{parsed.problem}</p>}
+              {useLabels && parsed.numbers && (
+                <p className="number-match">
+                  {first === last ? 'PDF page ' : 'PDF pages '}
+                  {formatLabelRange(first, last)}
+                </p>
+              )}
               {session.selection?.model.images && (
                 <Row label="Include page images">
                   <Toggle
@@ -387,6 +414,7 @@ export function Composer(props: Props) {
             {automatic && (
               <CurrentPages
                 page={page}
+                pageLabels={reading.pageLabels}
                 end={session.toPage}
                 scan={!!reading.noText}
                 port={port}

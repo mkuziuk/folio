@@ -188,6 +188,27 @@
   width: 310px;
   padding: 17px;
 }
+.book-page-label {
+  max-width: 76px;
+}
+.segments.numbering {
+  margin-bottom: 13px;
+}
+.segments.numbering button {
+  font-size: 12.5px;
+  padding: 4px 7px;
+}
+.number-match,
+.number-error {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 7px 0 0;
+}
+.number-error {
+  margin: -5px 0 10px;
+  text-align: center;
+  color: var(--danger);
+}
 .page-entry,
 .chapter-preview,
 .jump-chapters {

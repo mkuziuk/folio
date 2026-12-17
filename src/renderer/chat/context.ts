@@ -9,6 +9,7 @@ import type {
   ToolResult,
 } from '../../shared/model'
 import { clean } from '../../shared/model'
+import { labelMap, labelRange } from '../../shared/pageLabels'
 import type { ReadingState, BookPages } from '../reader/viewer'
 
 export const maxClips = 8
@@ -31,11 +32,20 @@ export function clipAt(clip: Clip, page: number): Clip {
   return { ...clip, page, label }
 }
 
-export function pageRange(value: string, pages: number, available: number) {
+export function pageRange(value: string, pages: number, available: number, labels?: string[]) {
+  if (labels) {
+    const result = labelRange(value, labels, pages)
+    if (!result.first || !result.last) return { problem: result.problem || 'Enter a page label.' }
+    if (result.last < result.first) return { problem: 'Enter the labels in reading order.' }
+    return pageNumbers(result.first, result.last, pages, available)
+  }
   const pair = value.trim().match(/^(\d+)\s*(?:[-–—]\s*(\d+))?$/)
   if (!pair) return { problem: 'Enter a page or range, such as 3–5.' }
   const first = Number(pair[1]),
     last = Number(pair[2] || first)
+  return pageNumbers(first, last, pages, available)
+}
+function pageNumbers(first: number, last: number, pages: number, available: number) {
   if (first <= 0 || last > pages || last < first)
     return { problem: 'Choose pages between 1 and ' + pages + '.' }
   if (last - first + 1 > available)
@@ -48,13 +58,14 @@ export function pageRange(value: string, pages: number, available: number) {
 }
 
 export function contentsFor(reading: ReadingState, last: number) {
-  return reading.chapters
+  const chapters = reading.chapters
     .filter((c) => c.page <= last)
     .map(
       ({ page, label, depth }) =>
         '  '.repeat(Math.min(4, Math.max(0, depth ?? 0))) + page + ' · ' + clean(label),
     )
     .join('\n')
+  return [labelMap(reading.pageLabels, last), chapters].filter(Boolean).join('\n')
 }
 
 // A pinned page can become several pages after a change of type size. A
