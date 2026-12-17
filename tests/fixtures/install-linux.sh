@@ -37,11 +37,11 @@ if sudo ./install.sh; then echo 'Damaged archive installed' >&2; exit 1; fi
 test ! -e /opt/folio-reader
 mv original-helper chrome-sandbox
 sudo ./install.sh
-stat -c '%a:%u:%g %n' chrome-sandbox /opt/folio-reader{,/Folio,/chrome-sandbox}
+stat -c '%a:%u:%g %n' chrome-sandbox /opt/folio-reader{,/Folio,/chrome-sandbox,/.folio-install}
 ls -l /usr/local/bin/folio-reader /usr/local/share/applications/folio-reader.desktop
 test ! -u chrome-sandbox
 test "$(stat -c '%a:%u:%g' /opt/folio-reader/chrome-sandbox)" = 4755:0:0
-test -z "$(find /opt/folio-reader \( ! -user root -o -perm /022 \) -print -quit)"
+test -z "$(find /opt/folio-reader \( ! -user root -o ! -group root -o -perm /022 \) -print -quit)"
 test "$(readlink -f /usr/local/bin/folio-reader)" = /opt/folio-reader/Folio
 desktop-file-validate /usr/local/share/applications/folio-reader.desktop
 cd "$GITHUB_WORKSPACE"

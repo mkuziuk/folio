@@ -13,6 +13,8 @@ fail() { printf '%s\n' "$1" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || fail 'Use sudo for a system installation. Run the reader as a normal user.'
 if [ "${1:-}" = --uninstall ]; then
     [ ! -L "$target" ] && [ -f "$target/.folio-install" ] &&
+        [ "$(stat -c '%u:%a' "$target")" = 0:755 ] &&
+        [ "$(stat -c '%u:%a' "$target/.folio-install")" = 0:644 ] &&
         [ "$(cat "$target/.folio-install")" = app.folio.reader ] ||
         fail 'No Folio archive installation found.'
     if [ "$(readlink "$launcher" || true)" = "$target/Folio" ]; then rm -- "$launcher"; fi
@@ -39,11 +41,14 @@ cd "$stage/app"
 [ -z "$(find . ! -type d ! -type f -print -quit)" ] || fail 'Unexpected file type in the archive.'
 [ -s Folio ] && [ -s resources/app.asar ] && [ -s folio-reader.desktop ] || fail 'Incomplete archive.'
 printf '%s  chrome-sandbox\n' '@SANDBOX_SHA256@' | sha256sum --check --strict -
+# A parent directory may supply default ACLs that take precedence over umask.
+printf 'app.folio.reader\n' > .folio-install
 chown -R root:root .
 find . -type d -exec chmod 0755 {} +
 find . -type f -exec chmod 0644 {} +
 chmod 0755 Folio chrome_crashpad_handler install.sh
-printf 'app.folio.reader\n' > .folio-install
+unsafe=$(find . \( ! -user root -o ! -group root -o -perm /022 \) -print -quit)
+[ -z "$unsafe" ] || fail "Could not secure $unsafe. Installation stopped."
 chmod 4755 chrome-sandbox
 mv -T -- "$stage/app" "$target"
 ln -sT "$target/Folio" "$launcher"
