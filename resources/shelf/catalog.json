@@ -1,0 +1,12 @@
+[
+  {"id":"moby-dick","title":"Moby Dick","author":"Herman Melville","folder":"novels","source":"herman-melville_moby-dick"},
+  {"id":"the-great-gatsby","title":"The Great Gatsby","author":"F. Scott Fitzgerald","folder":"novels","source":"f-scott-fitzgerald_the-great-gatsby"},
+  {"id":"meditations","title":"Meditations","author":"Marcus Aurelius","folder":"nonfiction","source":"marcus-aurelius_meditations_george-long"},
+  {"id":"alices-adventures-in-wonderland","title":"Alice’s Adventures in Wonderland","author":"Lewis Carroll","folder":"adventure","source":"lewis-carroll_alices-adventures-in-wonderland_john-tenniel"},
+  {"id":"walden","title":"Walden","author":"Henry David Thoreau","folder":"nonfiction","source":"henry-david-thoreau_walden"},
+  {"id":"the-time-machine","title":"The Time Machine","author":"H. G. Wells","folder":"adventure","source":"h-g-wells_the-time-machine"},
+  {"id":"frankenstein","title":"Frankenstein","author":"Mary Shelley","folder":"novels","source":"mary-shelley_frankenstein"},
+  {"id":"pride-and-prejudice","title":"Pride and Prejudice","author":"Jane Austen","folder":"novels","source":"jane-austen_pride-and-prejudice"},
+  {"id":"the-adventures-of-sherlock-holmes","title":"The Adventures of Sherlock Holmes","author":"Arthur Conan Doyle","folder":"adventure","source":"arthur-conan-doyle_the-adventures-of-sherlock-holmes"},
+  {"id":"the-picture-of-dorian-gray","title":"The Picture of Dorian Gray","author":"Oscar Wilde","folder":"novels","source":"oscar-wilde_the-picture-of-dorian-gray"}
+]

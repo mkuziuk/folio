@@ -1,0 +1,6 @@
+* text=auto
+*.epub binary
+*.jpg binary
+*.png binary
+*.swift text eol=lf
+*.mjs text eol=lf

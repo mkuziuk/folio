@@ -1,0 +1,506 @@
+.flow-host {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  height: 100%;
+  width: 100%;
+  contain: strict;
+  color: var(--ink);
+  opacity: 0;
+}
+.flow-host[data-ready='true'] {
+  opacity: 1;
+}
+.flow-clip {
+  position: relative;
+  overflow: hidden;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+.flow-track {
+  position: relative;
+  margin: 0 auto;
+}
+.flow-book {
+  width: var(--page-w);
+  height: var(--page-h);
+  column-count: 1;
+  column-fill: auto;
+  column-gap: var(--gutter);
+  font-family: var(--book-font);
+  font-size: var(--book-size);
+  line-height: var(--book-leading);
+  letter-spacing: var(--book-spacing);
+  font-kerning: normal;
+  font-variant-ligatures: common-ligatures;
+  text-rendering: optimizeLegibility;
+  user-select: text;
+  cursor: text;
+  text-align: var(--book-justify);
+  -webkit-font-smoothing: auto;
+  hyphens: var(--book-hyphenate);
+  overflow-wrap: anywhere;
+  tab-size: 4;
+}
+.flow-book ::selection {
+  background-color: color-mix(in srgb, #ebb66c 44%, transparent);
+}
+.flow-book * {
+  max-inline-size: 100%;
+}
+.flow-book .flow-section + .flow-section,
+.flow-book [data-break] {
+  break-before: column;
+}
+.flow-book p,
+.flow-book li {
+  orphans: 2;
+  widows: 2;
+}
+.flow-book p {
+  margin: 0 0 var(--book-paragraph);
+}
+.flow-book p:last-child {
+  margin-bottom: 0;
+}
+.flow-book hgroup,
+.flow-book header {
+  margin: 1.55em 0 1.8em;
+  text-align: center;
+  break-after: avoid;
+  break-inside: avoid;
+}
+.flow-book h1,
+.flow-book h2,
+.flow-book h3,
+.flow-book h4,
+.flow-book h5,
+.flow-book h6,
+.flow-book hgroup p[data-semantic~='title'] {
+  text-wrap: balance;
+  font-weight: 550;
+  line-height: 1.22;
+  letter-spacing: -0.03em;
+  hyphens: none;
+  text-align: center;
+  break-after: avoid;
+  break-inside: avoid;
+}
+.flow-book h1,
+.flow-book h2 {
+  font-size: 1.65em;
+  margin: 1.3em 0 1.1em;
+}
+.flow-book h3 {
+  font-size: 1.22em;
+  margin: 1.1em 0 0.75em;
+}
+.flow-book h4,
+.flow-book h5,
+.flow-book h6 {
+  font-size: 1.04em;
+  margin: 1em 0 0.7em;
+}
+.flow-book hgroup > h1,
+.flow-book hgroup > h2,
+.flow-book header > h1 {
+  margin: 0.25em 0;
+}
+.flow-book hgroup p[data-semantic~='title'],
+.flow-book hgroup p:nth-child(2) {
+  font-size: 1.8em;
+  margin: 0.32em 0 0;
+}
+.flow-book hgroup > h2[data-semantic~='z3998\:ordinal'],
+.flow-book hgroup > h2:first-child,
+.flow-book hgroup > h3:first-child {
+  font-size: 0.73em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--ink-sub);
+  margin: 0;
+}
+.flow-book :is(h1, h2, h3) + p {
+  break-before: avoid;
+}
+.flow-book hr {
+  border: 0;
+  height: 1.8em;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  margin: 1rem 0;
+}
+.flow-book hr::before {
+  content: '⁂';
+  font-family: Georgia, serif;
+  color: var(--ink-sub);
+}
+.flow-book blockquote {
+  margin: 1em 1.6em;
+  font-size: 0.95em;
+}
+.flow-book figcaption {
+  font-size: 0.8em;
+  color: var(--ink-sub);
+  text-align: center;
+  line-height: 1.45;
+  margin: 0.8em auto 0;
+}
+.flow-book ul,
+.flow-book ol,
+.flow-book dl {
+  padding-inline-start: 1.6em;
+  margin: 0.8em 0;
+}
+.flow-book li + li {
+  margin-block-start: 0.25em;
+}
+.flow-book td,
+.flow-book th {
+  border: 1px solid var(--ink-line);
+  padding: 0.25em 0.45em;
+}
+.flow-book table {
+  margin: 0.8em auto;
+  font-size: 0.82em;
+  max-width: 100%;
+  border-collapse: collapse;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.flow-book tr,
+.flow-book figure {
+  break-inside: avoid;
+}
+.flow-book figure {
+  margin: 0.6em 0;
+  max-width: 100%;
+}
+.flow-book img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-height: calc(var(--page-h) - 2em);
+  max-width: 100%;
+  margin: 0.65em auto;
+  object-fit: contain;
+  break-inside: avoid;
+  cursor: zoom-in;
+  user-select: none;
+}
+.flow-book img:not([src]) {
+  display: none;
+}
+.flow-book img[data-inline] {
+  display: inline-block;
+  vertical-align: middle;
+  max-height: 1.6em;
+  margin: auto 0.1em;
+}
+.flow-book [data-half] img {
+  max-height: calc(var(--page-h) * 0.46);
+}
+.flow-book .flow-plate img {
+  max-height: var(--page-h);
+  width: 100%;
+  margin: 0 auto;
+}
+[data-paper-dark='true'] .flow-book img[data-ink] {
+  filter: invert(1);
+}
+.flow-book a[href] {
+  color: var(--ink-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  text-decoration-thickness: 1px;
+}
+.flow-book a[data-noteref] {
+  font-size: 0.72em;
+  vertical-align: super;
+  text-decoration: none;
+}
+.flow-book sup,
+.flow-book sub {
+  line-height: 0;
+  font-size: 0.74em;
+}
+.flow-book [data-center='true'],
+.flow-book [data-semantic~='dedication'],
+.flow-book [data-semantic~='halftitlepage'] {
+  text-align: center;
+}
+.flow-book [data-semantic~='dedication'],
+.flow-book [data-semantic~='halftitlepage'] {
+  margin-top: calc(var(--page-h) * 0.27);
+}
+.flow-book pre,
+.flow-book code,
+.flow-book kbd,
+.flow-book samp {
+  font-family: Menlo, monospace;
+  font-size: 0.82em;
+  letter-spacing: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.flow-book pre {
+  padding: 0.8em 1em;
+  color: var(--ink);
+  background: var(--ink-line);
+  line-height: 1.5;
+  border-radius: 10px;
+  margin: 1em 0;
+}
+.flow-book pre code {
+  font-size: inherit;
+}
+.flow-book [data-semantic~='z3998\:verse'] span {
+  display: block;
+}
+.flow-book math {
+  overflow-wrap: anywhere;
+}
+.flow-host[data-mode='scroll'] .flow-clip {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable both-edges;
+}
+.flow-host[data-mode='scroll'] .flow-book {
+  column-count: auto;
+  column-width: auto;
+  height: auto;
+  padding-bottom: 1px;
+  display: flow-root;
+}
+.flow-host[data-mode='scroll'] .flow-section {
+  display: flow-root;
+}
+.flow-host[data-mode='scroll'] .flow-section + .flow-section {
+  margin-top: 3em;
+}
+.flow-host[data-mode='spread']::after {
+  content: '';
+  position: absolute;
+  inset-block: 4%;
+  left: 50%;
+  width: 1px;
+  background: linear-gradient(transparent, var(--ink-line) 15%, var(--ink-line) 85%, transparent);
+  pointer-events: none;
+}
+::highlight(folio-yellow) {
+  background-color: rgb(255 216 72 / 50%);
+}
+::highlight(folio-mint) {
+  background-color: rgb(94 220 145 / 40%);
+}
+::highlight(folio-blue) {
+  background-color: rgb(110 186 255 / 43%);
+}
+::highlight(folio-rose) {
+  background-color: rgb(255 128 157 / 40%);
+}
+::highlight(folio-purple) {
+  background-color: rgb(184 139 255 / 43%);
+}
+::highlight(folio-find) {
+  background-color: rgb(245 151 35 / 52%);
+  text-decoration: underline;
+}
+
+/* Markdown uses the same page geometry and colors as a typeset book. */
+.flow-book[data-markdown] :is(h2, h3, h4, h5, h6) {
+  text-align: start;
+  margin: 1.35em 0 0.58em;
+  letter-spacing: -0.018em;
+  font-weight: 600;
+  line-height: 1.29;
+}
+.flow-book[data-markdown] h2 {
+  font-size: 1.34em;
+}
+.flow-book[data-markdown] h3 {
+  font-size: 1.13em;
+}
+.flow-book[data-markdown] h1:first-child {
+  margin-top: 0.65em;
+}
+.flow-book[data-markdown] :is(h4, h5, h6) {
+  font-size: 1em;
+}
+.flow-book[data-markdown] :is(h5, h6) {
+  font-style: italic;
+}
+.flow-book[data-markdown] blockquote {
+  margin: 1em 0;
+  padding-left: 1em;
+  border-left: 3px solid color-mix(in srgb, var(--ink-accent) 55%, transparent);
+  color: var(--ink-sub);
+}
+.flow-book[data-markdown] :not(pre) > code,
+.flow-book kbd {
+  padding: 0.12em 0.26em;
+  background: var(--ink-line);
+  border-radius: 0.32em;
+  font-size: 0.81em;
+}
+.flow-book[data-markdown] pre {
+  font-size: 0.76em;
+  text-align: left;
+  hyphens: none;
+  tab-size: 2;
+  background: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  border: 1px solid var(--ink-line);
+  box-decoration-break: clone;
+  break-inside: avoid;
+}
+.flow-book[data-markdown] :is(ul, ol):has(> li[data-task-item]):not(:has(> li:nth-child(6))) {
+  break-inside: avoid;
+}
+.flow-book [data-task-item] {
+  list-style: none;
+}
+.flow-book [data-task] {
+  font-family: system-ui, sans-serif;
+  margin-inline-start: -1.3em;
+  color: var(--ink-sub);
+}
+.flow-book [data-task='done'] {
+  color: var(--ink-accent);
+}
+.flow-book[data-markdown] table {
+  width: 100%;
+  font-size: 0.86em;
+  line-height: 1.44;
+}
+.flow-book[data-markdown] :is(th, td) {
+  text-align: left;
+  padding: 0.4em 0.62em;
+}
+.flow-book[data-markdown] th {
+  font-weight: 600;
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
+}
+.flow-book[data-markdown] [data-align='right'] {
+  text-align: right;
+}
+.flow-book[data-markdown] [data-align='center'] {
+  text-align: center;
+}
+.flow-book [data-syntax] {
+  color: inherit;
+}
+.flow-book
+  :is(
+    [data-syntax='keyword'],
+    [data-syntax='selector'],
+    [data-syntax='tag'],
+    [data-syntax='literal'],
+    [data-syntax='operator']
+  ) {
+  color: var(--ink-accent);
+}
+.flow-book
+  :is([data-syntax='string'], [data-syntax='attr'], [data-syntax='regexp'], [data-syntax='meta']) {
+  color: #246550;
+}
+.flow-book
+  :is(
+    [data-syntax='title'],
+    [data-syntax='number'],
+    [data-syntax='built_in'],
+    [data-syntax='type']
+  ) {
+  color: #43579a;
+}
+[data-paper-dark='true']
+  .flow-book
+  :is([data-syntax='string'], [data-syntax='attr'], [data-syntax='regexp'], [data-syntax='meta']) {
+  color: #96ceae;
+}
+[data-paper-dark='true']
+  .flow-book
+  :is(
+    [data-syntax='title'],
+    [data-syntax='number'],
+    [data-syntax='built_in'],
+    [data-syntax='type']
+  ) {
+  color: #a7b9f4;
+}
+.flow-book [data-syntax='comment'] {
+  font-style: italic;
+  color: var(--ink-sub);
+}
+.flow-book math[display='block'] {
+  margin: 0.8em auto;
+  font-size: 1.1em;
+  break-inside: avoid;
+  max-width: 100%;
+}
+
+/* These viewports isolate oversized expressions and tables from adjacent
+   columns. Short math stays on the baseline and ordinary tables can paginate. */
+.flow-book [data-equation] {
+  max-inline-size: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  line-height: 1.15;
+  vertical-align: middle;
+  break-inside: avoid;
+}
+.flow-book [data-equation='inline'] {
+  display: inline-block;
+  max-inline-size: calc(100% - 0.65em);
+}
+.flow-book [data-equation='block'] {
+  display: block;
+  margin: 0.8em 0;
+  padding-block: 0.12em;
+  max-height: calc(var(--page-h) - 2em);
+  overflow-y: auto;
+}
+.flow-book [data-equation] math {
+  max-inline-size: none;
+  inline-size: max-content;
+  white-space: nowrap;
+  margin: 0 auto;
+}
+.flow-book [data-equation='block'] math {
+  padding: 0.12em 0;
+}
+.flow-book [data-columns] {
+  display: contents;
+}
+.flow-book [data-columns][data-wide] {
+  display: block;
+  max-height: calc(var(--page-h) - 2em);
+  overflow: auto;
+  margin: 0.85em auto;
+  break-inside: avoid;
+}
+.flow-book [data-columns][data-wide] > table {
+  margin: 0;
+  width: max-content;
+  min-width: 100%;
+  max-inline-size: none;
+  max-width: none;
+  overflow-wrap: break-word;
+}
+.flow-book [data-columns][data-wide] :is(th, td) {
+  min-inline-size: 6.25em;
+  max-inline-size: 24em;
+  hyphens: none;
+}
+.flow-book :is([data-equation], [data-wide]) {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--ink-sub) 47%, transparent) transparent;
+}
+.flow-book [data-pan]:focus-visible {
+  outline: 2px solid var(--ink-accent);
+  outline-offset: -2px;
+}

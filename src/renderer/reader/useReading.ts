@@ -1,0 +1,37 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import type { Book, Position } from '../../shared/model'
+import { useApp } from '../state'
+import type { ReadingState } from './viewer'
+
+/** One saved text offset per book. Coalesce wheel events but flush on navigation
+ * and on window close so that the last visible passage survives a relaunch. */
+export function useReading(book: Book) {
+  const [reading, setReading] = useState<ReadingState>()
+  const { update } = useApp()
+  const pending = useRef<Position | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const flush = useCallback(() => {
+    clearTimeout(timer.current)
+    if (!pending.current) return
+    const position = pending.current
+    pending.current = null
+    void update({ type: 'edit', ids: [book.id], changes: { position, opened: Date.now() } })
+  }, [update, book.id])
+  const report = useCallback(
+    (state: ReadingState) => {
+      setReading(state)
+      pending.current = state.position
+      clearTimeout(timer.current)
+      timer.current = window.setTimeout(flush, 450)
+    },
+    [flush],
+  )
+  useLayoutEffect(() => {
+    window.addEventListener('beforeunload', flush)
+    return () => {
+      window.removeEventListener('beforeunload', flush)
+      flush()
+    }
+  }, [flush])
+  return { reading, report }
+}

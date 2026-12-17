@@ -1,0 +1,180 @@
+import { BookOpen, ChevronRight, Monitor, Moon, Sun } from 'lucide-react'
+import type { Appearance } from '../../shared/model'
+import { useApp } from '../state'
+import { Modal, Row, Segment, Toggle } from './UI'
+import { useState } from 'react'
+
+export function Preferences({ onClose, onGuide }: { onClose: () => void; onGuide: () => void }) {
+  const {
+    library: { settings },
+    configure,
+  } = useApp()
+  return (
+    <Modal title="Settings" className="preferences" onClose={onClose}>
+      <Row label="App appearance">
+        <Segment<Appearance>
+          label="App appearance"
+          value={settings.appearance}
+          options={[
+            { value: 'light', label: 'Light', icon: <Sun size={15} /> },
+            { value: 'dark', label: 'Dark', icon: <Moon size={15} /> },
+            { value: 'system', label: 'System', icon: <Monitor size={15} /> },
+          ]}
+          onChange={(appearance) => configure({ appearance })}
+        />
+      </Row>
+      <Row
+        label="Show titles and authors"
+        description="Display book details below each cover on the shelf."
+      >
+        <Toggle
+          label="Show titles and authors"
+          checked={settings.showMetadata}
+          onChange={(showMetadata) => configure({ showMetadata })}
+        />
+      </Row>
+      <SampleAction onClose={onClose} />
+      <h3>Reading companion</h3>
+      <Row
+        label="Search the open book"
+        description="Let Codex find relevant passages and look at other pages when you ask a question. Turn off to limit context to book details, attached material, and recent chat history."
+      >
+        <Toggle
+          label="Search the open book"
+          checked={settings.allowBookSearch}
+          onChange={(allowBookSearch) => configure({ allowBookSearch })}
+        />
+      </Row>
+      <Row
+        label="Avoid spoilers"
+        description="Limit lookups to pages you’ve reached and ask Codex to avoid revealing later events."
+      >
+        <Toggle
+          label="Avoid spoilers"
+          checked={settings.preventSpoilers}
+          onChange={(preventSpoilers) => configure({ preventSpoilers })}
+        />
+      </Row>
+      <div className="privacy-note">
+        Books, progress, notes, and conversations are saved on this Mac. Sending a question shares
+        its context through your signed-in Codex CLI. Reading works offline.
+      </div>
+      <button className="help-link" onClick={onGuide}>
+        <BookOpen size={17} /> Guide & keyboard shortcuts <span className="grow" />
+        <ChevronRight size={15} />
+      </button>
+    </Modal>
+  )
+}
+const shortcuts = [
+  ['Add books', '⌘ O'],
+  ['Create a folder', '⇧ ⌘ N'],
+  ['Search library or book', '⌘ F'],
+  ['Back to library', '⌘ L'],
+  ['Turn a page', '←   →'],
+  ['Go to page', '⌘ G'],
+  ['Reading settings', '⇧ ⌘ A'],
+  ['Increase or decrease size', '⌘ +   ⌘ −'],
+  ['Table of contents', '⇧ ⌘ T'],
+  ['Bookmark a page', '⌘ D'],
+  ['Add note', '⌘ N'],
+  ['Notes and highlights', '⇧ ⌘ H'],
+  ['Select an area', '⇧ ⌘ X'],
+  ['Ask Codex', '⌘ J'],
+  ['Hide or show reader controls', 'F'],
+  ['Close panel or selection', 'Esc'],
+]
+export function Guide({ onClose }: { onClose: () => void }) {
+  return (
+    <Modal title="Reading with Folio" className="preferences guide" onClose={onClose}>
+      <p>
+        Drop files or a folder from Finder onto the shelf. Drag a cover to rearrange it or place it
+        in a folder. Drop on All books to move it out. Use ⌘ or Shift to select several books.
+      </p>
+      <p>
+        Click a book to read it. Select words to highlight, add a note, or ask Codex. Right-click a
+        paragraph to select it. Click an illustration or use Select area for a diagram or scan. Zoom
+        in to ask about a detail.
+      </p>
+      <p>
+        Use the Aa menu to adjust the page. Turn on Customize for this book before making changes
+        you want to keep just for this title. Turn it off to return to your shared settings.
+      </p>
+      <h3>Keyboard shortcuts</h3>
+      <div className="key-list">
+        {shortcuts.map(([name, key]) => (
+          <div key={name}>
+            <span>{name}</span>
+            <kbd>{key}</kbd>
+          </div>
+        ))}
+      </div>
+      <h3>Supported files</h3>
+      <p>
+        EPUB, PDF, MOBI, AZW, AZW3, AZW4, FB2, FB3, DjVu, comic archives, PalmDOC, TCR, zipped
+        books, Markdown, HTML, Word, ODT, RTF, plain text, and images including multi-page TIFF.
+        Some older formats need calibre. Books with DRM need an unlocked edition.
+      </p>
+    </Modal>
+  )
+}
+
+function SampleAction({ onClose }: { onClose: () => void }) {
+  const { library, replace, error, alert, opened } = useApp()
+  const count = library.books.filter((b) => b.starter).length
+  const [confirm, setConfirm] = useState(false)
+  const reset = async (show: boolean) => {
+    try {
+      replace(await window.folio.resetSamples(show))
+      alert(show ? 'Starter books restored' : 'Starter books removed')
+      onClose()
+    } catch (e) {
+      error(e)
+    }
+  }
+  return (
+    <div className="setting-row">
+      <div className="grow">
+        <div>Starter books</div>
+        <p>
+          {confirm
+            ? 'Their notes, progress, and chats will also be removed. Your imports will stay.'
+            : count
+              ? count +
+                ' included ' +
+                (count === 1 ? 'classic' : 'classics') +
+                ' from Standard Ebooks.'
+              : 'Add the collection of ten classics to your library.'}
+        </p>
+      </div>
+      {confirm ? (
+        <div className="row">
+          <button className="btn toned" onClick={() => setConfirm(false)}>
+            Cancel
+          </button>
+          <button className="btn destructive" onClick={() => void reset(false)}>
+            Remove
+          </button>
+        </div>
+      ) : (
+        <div className="row">
+          {count < 10 && (
+            <button className="btn toned" onClick={() => void reset(true)}>
+              Restore
+            </button>
+          )}
+          {count > 0 && (
+            <button
+              disabled={!!opened?.starter}
+              title={opened?.starter ? 'Return to the library to remove this book' : undefined}
+              className="btn toned"
+              onClick={() => setConfirm(true)}
+            >
+              Remove
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

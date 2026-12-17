@@ -1,0 +1,811 @@
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
+import {
+  ArrowLeft,
+  Bookmark,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  PanelLeft,
+  Scan,
+  ScanText,
+  Search,
+  Sparkles,
+  Undo2,
+} from 'lucide-react'
+import type {
+  Book,
+  Citation,
+  Clip,
+  DocumentView,
+  Location,
+  Mark,
+  Message,
+  ReaderSettings,
+} from '../../shared/model'
+import { clamp, defaultReader } from '../../shared/model'
+import { quarterTurn } from '../../shared/geometry'
+import type { BookSource } from '../books/types'
+import { useApp } from '../state'
+import {
+  Busy,
+  cx,
+  IconButton,
+  isTyping,
+  overlayOpen,
+  Tip,
+  useCurrent,
+  useMenu,
+} from '../components/UI'
+import { FlowView } from './FlowView'
+import { FixedView } from './FixedView'
+import { papers } from './Paper'
+import { Appearance, ZoomControls } from './Appearance'
+import { PageNav } from './PageNav'
+import { FindBar, useFind } from './Find'
+import { BookPanel, type Panel } from './BookPanel'
+import type { Hit, SelectionInfo, ViewPort, ViewProps } from './viewer'
+import { chapterAt, emptySelection, scrollEdges, scrollMotion } from './viewer'
+import { AreaPicker, NoteEditor, SelectionMenu, useMarks } from './Annotations'
+import { Lightbox } from './Lightbox'
+import { useReading } from './useReading'
+import { useRecognition } from './useRecognition'
+
+const ChatPane = lazy(() => import('../chat/ChatPane'))
+
+export function ReadingRoom({ book, source }: { book: Book; source: BookSource }) {
+  const {
+    closeBook,
+    error,
+    alert,
+    library: { settings: global },
+    opened,
+    configure,
+    update,
+  } = useApp()
+  const personal = opened?.id === book.id ? opened.reader : book.reader
+  const settings = personal ? { ...defaultReader, ...personal } : global.reader
+  const fixed = source.kind === 'fixed'
+  const { reading, report } = useReading(book)
+  const position = reading?.position
+  const port = useRef<ViewPort | null>(null)
+  const pane = useRef<HTMLDivElement>(null)
+  const annotations = useMarks(book)
+  const [panel, setPanel] = useState<Panel>()
+  const [selection, setSelection] = useState<SelectionInfo>()
+  const [editor, setEditor] = useState<Mark>()
+  const [lightbox, setLightbox] = useState<Clip>()
+  const [picking, setPicking] = useState(false)
+  const [view, setView] = useState<DocumentView>(book.document ?? { zoom: 1, rotations: {} })
+  const { zoom, rotations } = view
+  const saveView = (next: DocumentView) => {
+    closeSelection()
+    setView(next)
+    void update({ type: 'edit', ids: [book.id], changes: { document: next } })
+  }
+  const setZoom = (zoom: DocumentView['zoom']) => saveView({ ...view, zoom })
+  const rotate = (degrees: number) => {
+    if (!position) return
+    const updated = { ...rotations }
+    const rotation = quarterTurn((updated[position.page] ?? 0) + degrees)
+    if (rotation) updated[position.page] = rotation
+    else delete updated[position.page]
+    saveView({ ...view, rotations: updated })
+  }
+  const { recognize, recognizing, scan } = useRecognition(port, position?.page)
+  const find = useFind(port.current, panel === 'search', position?.pages ?? 0, scan.version)
+  const [appearance, setAppearance] = useState(false)
+  const [pager, setPager] = useState(false)
+  const [chat, setChat] = useState(false)
+  const [chatAwake, setChatAwake] = useState(false)
+  const [attachments, setAttachments] = useState<Clip[]>([])
+  const [focusRequest, setFocusRequest] = useState(0)
+  const [hideUI, setHideUI] = useState(false)
+  const [back, setBack] = useState<Location[]>([])
+  const [finished, setFinished] = useState(book.finished)
+  const paper = papers[settings.theme]
+  const hidden = hideUI && !panel && !chat && !picking && !selection && !appearance && !pager
+  const setPersonal = (reader: ReaderSettings | null) =>
+    void update({ type: 'edit', ids: [book.id], changes: { reader } })
+  const setSettings = (changes: Partial<ReaderSettings>) => {
+    const reader = { ...settings, ...changes }
+    if (personal) setPersonal(reader)
+    else configure({ reader })
+  }
+  const closeSelection = useCallback(() => {
+    setSelection(undefined)
+    emptySelection()
+  }, [])
+  const activeBookmark =
+    position &&
+    annotations.marks.find(
+      (mark) => mark.type === 'bookmark' && port.current?.pageFor(mark) === position.page,
+    )
+  const bookmark = () => {
+    if (position) annotations.toggleBookmark(position, activeBookmark)
+  }
+  const finish = () => {
+    setFinished(true)
+    void update({ type: 'edit', ids: [book.id], changes: { finished: true } })
+    alert('Marked as finished')
+  }
+  const go = (location: Citation, hit?: Hit, q?: string) => {
+    closeSelection()
+    setPicking(false)
+    setPanel(undefined)
+    setHideUI(false)
+    if (!hit && find.index !== undefined) find.close()
+    if (
+      position &&
+      (!hit || find.index === undefined) &&
+      port.current?.pageFor(location) !== position.page
+    )
+      setBack((prev) => [...prev.slice(-9), { page: position.page, offset: position.offset }])
+    port.current?.go(location, hit?.span ?? location.span, q ?? location.query)
+  }
+  const pick = (index: number) => {
+    const hit = find.hits[index]
+    if (!hit) return
+    find.select(index)
+    go(hit, hit, find.query)
+  }
+  const step = (delta: number) => {
+    const count = find.hits.length
+    if (count) pick(((find.index ?? 0) + delta + count) % count)
+  }
+  const undo = () => {
+    const target = back.at(-1)
+    if (!target) return
+    find.close()
+    setBack((prev) => prev.slice(0, -1))
+    closeSelection()
+    port.current?.go(target)
+  }
+  const turn = (d: number) => {
+    if (!picking) {
+      if (find.index !== undefined) find.close()
+      closeSelection()
+      port.current?.turn(d)
+    }
+  }
+  const showPanel = (which: Panel) => {
+    closeSelection()
+    setPicking(false)
+    setHideUI(false)
+    setAppearance(false)
+    setPager(false)
+    setPanel((prev) => (prev === which ? undefined : which))
+  }
+  const togglePick = () => {
+    closeSelection()
+    setPanel(undefined)
+    setHideUI(false)
+    setPicking((on) => !on)
+  }
+  const ask = (clip?: Clip) => {
+    if ((clip || selection) && attachments.length >= 8) {
+      alert({ message: 'You can attach up to eight references at once.', error: true })
+      return
+    }
+    const selected = clip ?? selection?.clip
+    closeSelection()
+    setPanel(undefined)
+    setPicking(false)
+    setChatAwake(true)
+    setChat(true)
+    setHideUI(false)
+    if (selected) {
+      const same = (it: Clip) =>
+        it.kind === selected.kind &&
+        it.page === selected.page &&
+        it.text === selected.text &&
+        it.image === selected.image &&
+        it.offset === selected.offset
+      setAttachments((old) => (old.some(same) ? old : [...old, selected].slice(0, 8)))
+      // A narrower reading column can move a selection to a different
+      // page. Re-anchor after the sidebar has changed the layout.
+      if (selected.offset !== undefined && !chat) port.current?.keep?.(selected)
+    }
+    setFocusRequest((n) => n + 1)
+  }
+  const toggleChat = () => {
+    if (chat && !selection) setChat(false)
+    else ask()
+  }
+  const edit = (mark: Mark) => {
+    closeSelection()
+    setEditor(mark)
+  }
+  const addNote = () => {
+    if (!position) return
+    if (selection) {
+      edit(selection.mark ?? annotations.create(selection.clip))
+      return
+    }
+    edit({
+      id: crypto.randomUUID(),
+      bookId: book.id,
+      type: 'note',
+      color: global.highlightColor,
+      quote: '',
+      note: '',
+      page: position.page,
+      offset: position.offset,
+      chapter: position.chapter,
+      created: Date.now(),
+    })
+  }
+  const saveAnswer = (answer: Message, question?: Message) => {
+    const existing = annotations.marks.find((mark) => mark.answerId === answer.id)
+    if (existing) {
+      edit(existing)
+      return
+    }
+    if (!reading || !port.current) return
+    const location = answer.citations?.[0] ?? question?.clips?.[0] ?? reading.position
+    const page = port.current.pageFor(location)
+    edit({
+      id: crypto.randomUUID(),
+      bookId: book.id,
+      type: 'note',
+      color: global.highlightColor,
+      quote: '',
+      note: answer.text,
+      question: question?.text,
+      answerId: answer.id,
+      page,
+      offset: location.offset,
+      chapter: chapterAt(reading.chapters, { page, offset: location.offset }),
+      created: Date.now(),
+    })
+  }
+  const showImage = (clip: Clip) => {
+    setLightbox(clip)
+    closeSelection()
+  }
+  const size = (delta: number) => {
+    if (fixed)
+      setZoom(delta === 0 ? 1 : clamp((zoom === 'width' ? 1 : zoom) + delta * 0.25, 0.5, 4))
+    else setSettings({ fontSize: delta === 0 ? 21 : clamp(settings.fontSize + delta, 13, 44) })
+  }
+  useMenu((cmd) => {
+    if (overlayOpen() || editor || lightbox) return
+    switch (cmd) {
+      case 'contents':
+        showPanel('contents')
+        break
+      case 'find':
+        if (panel !== 'search') showPanel('search')
+        else document.querySelector<HTMLInputElement>('.nav-search input')?.select()
+        break
+      case 'chat':
+        toggleChat()
+        break
+      case 'notes':
+        showPanel('notes')
+        break
+      case 'newNote':
+        addNote()
+        break
+      case 'capture':
+        togglePick()
+        break
+      case 'bookmark':
+        bookmark()
+        break
+      case 'bigger':
+        size(1)
+        break
+      case 'smaller':
+        size(-1)
+        break
+      case 'resetZoom':
+        size(0)
+        break
+      case 'next':
+        turn(1)
+        break
+      case 'previous':
+        turn(-1)
+        break
+      case 'readerSettings':
+        setAppearance(true)
+        setHideUI(false)
+        break
+    }
+  })
+  const key = useCurrent((e: KeyboardEvent) => {
+    if (e.defaultPrevented || overlayOpen() || editor || lightbox) return
+    if (e.key === 'Escape') {
+      if (picking) setPicking(false)
+      else if (selection) closeSelection()
+      else if (panel) setPanel(undefined)
+      else if (find.index !== undefined) find.close()
+      else if (hidden) setHideUI(false)
+      else if (chat) setChat(false)
+      else closeBook()
+      e.preventDefault()
+      return
+    }
+    if (
+      e.key === 'Enter' &&
+      find.index !== undefined &&
+      !panel &&
+      !e.metaKey &&
+      !isTyping(e.target) &&
+      !(e.target instanceof Element && e.target.closest('button,.chat-pane'))
+    ) {
+      step(e.shiftKey ? -1 : 1)
+      e.preventDefault()
+      return
+    }
+    if (
+      isTyping(e.target) ||
+      e.shiftKey ||
+      e.altKey ||
+      picking ||
+      (e.target instanceof Element && e.target.closest('.chat-pane,.book-panel,.selection-menu'))
+    )
+      return
+    if (e.metaKey || e.ctrlKey) {
+      if (e.key.toLowerCase() === 'g') {
+        setPager(true)
+        e.preventDefault()
+      }
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        turn(e.key === 'ArrowRight' ? 1 : -1)
+        e.preventDefault()
+      }
+      return
+    }
+    const pan = e.target instanceof Element && e.target.closest<HTMLElement>('[data-pan]')
+    if (pan && e.key.startsWith('Arrow')) {
+      const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+      if (horizontal ? pan.scrollWidth > pan.clientWidth : pan.scrollHeight > pan.clientHeight) {
+        const distance = (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) * 85
+        pan.scrollBy(horizontal ? { left: distance } : { top: distance })
+        e.preventDefault()
+        return
+      }
+    }
+    if (
+      e.key === ' ' &&
+      e.target instanceof HTMLButtonElement &&
+      e.target.matches(':focus-visible')
+    )
+      return
+    // In a magnified PDF, Page Down should finish the sheet before turning.
+    if (fixed && settings.mode !== 'scroll' && ['PageDown', 'PageUp', ' '].includes(e.key)) {
+      const host = pane.current?.querySelector<HTMLElement>('.fixed-host')
+      const d = e.key === 'PageUp' ? -1 : 1
+      if (host && (d === 1 ? scrollEdges(host).canNext : scrollEdges(host).canPrev)) {
+        host.scrollBy({
+          top: d * Math.round(host.clientHeight * 0.9),
+          behavior: scrollMotion(settings),
+        })
+        e.preventDefault()
+        return
+      }
+    }
+    switch (e.key) {
+      case 'ArrowRight':
+      case 'PageDown':
+      case ' ':
+        turn(1)
+        break
+      case 'ArrowLeft':
+      case 'PageUp':
+        turn(-1)
+        break
+      case 'ArrowUp':
+      case 'ArrowDown': {
+        const el = pane.current?.querySelector<HTMLElement>('.fixed-host,.flow-clip')
+        const d = e.key === 'ArrowDown' ? 1 : -1
+        if (el && el.scrollHeight > el.clientHeight + 1) el.scrollBy({ top: d * 80 })
+        else turn(d)
+        break
+      }
+      case 'Home':
+        go({ page: 1 })
+        break
+      case 'End':
+        go({ page: position?.pages ?? 1 })
+        break
+      case 'Backspace':
+        if (back.length) undo()
+        else closeBook()
+        break
+      case 'b':
+        bookmark()
+        break
+      case 'f':
+        setHideUI((on) => !on)
+        break
+      case '/':
+        showPanel('search')
+        break
+      default:
+        return
+    }
+    e.preventDefault()
+  })
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => key.current(e)
+    window.addEventListener('keydown', handler)
+    return () => window.removeEventListener('keydown', handler)
+  }, [key])
+
+  const scroll = useCurrent({ turn, settings, zoom, size, selection, closeSelection, picking })
+  useEffect(() => {
+    const root = pane.current!
+    let total = 0,
+      time = 0,
+      locked = false
+    const wheel = (e: WheelEvent) => {
+      if (
+        !(e.target instanceof Element) ||
+        !e.target.closest('.reader-stage') ||
+        scroll.current.picking
+      )
+        return
+      const { turn, settings, size, selection, closeSelection } = scroll.current
+      if (selection) closeSelection()
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault()
+        if (Math.abs(e.deltaY) > 1 && performance.now() - time > 120) {
+          size(e.deltaY < 0 ? 1 : -1)
+          time = performance.now()
+        }
+        return
+      }
+      if (settings.mode === 'scroll') return
+      const doc = root.querySelector<HTMLElement>('.fixed-host')
+      const horizontal = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      const pan = e.target.closest<HTMLElement>('[data-pan]')
+      if (
+        pan &&
+        (horizontal ? pan.scrollWidth > pan.clientWidth : pan.scrollHeight > pan.clientHeight)
+      )
+        return
+      if (
+        doc &&
+        (horizontal
+          ? doc.scrollWidth > doc.clientWidth + 1
+          : doc.scrollHeight > doc.clientHeight + 1)
+      )
+        return
+      e.preventDefault()
+      const delta = (horizontal ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 24 : 1)
+      const now = performance.now()
+      if (now - time > 160 || (Math.sign(total) !== Math.sign(delta) && Math.abs(delta) > 4)) {
+        total = 0
+        locked = false
+      }
+      time = now
+      total += delta
+      if (!locked && Math.abs(total) > 48) {
+        locked = true
+        turn(total > 0 ? 1 : -1)
+      }
+    }
+    root.addEventListener('wheel', wheel, { passive: false })
+    return () => root.removeEventListener('wheel', wheel)
+  }, [scroll])
+  useEffect(() => {
+    if (!settings.autoHide) {
+      setHideUI(false)
+      return
+    }
+    let id: number
+    const reset = () => {
+      setHideUI(false)
+      clearTimeout(id)
+      id = window.setTimeout(() => setHideUI(true), 3000)
+    }
+    reset()
+    window.addEventListener('pointermove', reset)
+    return () => {
+      clearTimeout(id)
+      window.removeEventListener('pointermove', reset)
+    }
+  }, [settings.autoHide])
+  useLayoutEffect(() => {
+    const old = document.documentElement.dataset.paper
+    document.documentElement.dataset.paper = settings.theme
+    return () => {
+      if (old) document.documentElement.dataset.paper = old
+      else delete document.documentElement.dataset.paper
+    }
+  }, [settings.theme])
+
+  const props: ViewProps = {
+    book,
+    settings,
+    marks: annotations.marks,
+    port,
+    report,
+    select: setSelection,
+    follow: go,
+    focus: () => setHideUI((on) => !on),
+    error,
+  }
+  const finalPage = reading && reading.position.page + reading.spread > reading.position.pages
+  return (
+    <main
+      className={cx('reader', hidden && 'focus-mode', fixed && 'fixed-reader', chat && 'chat-open')}
+      style={
+        { '--paper': paper.bg, '--ink': paper.ink, '--ink-accent': paper.accent } as CSSProperties
+      }
+      data-paper-dark={!!paper.dark}
+    >
+      <div
+        className="reading-pane"
+        ref={pane}
+        onPointerMove={(e) => {
+          if (hidden && (e.clientY < 56 || innerHeight - e.clientY < 48)) setHideUI(false)
+        }}
+      >
+        <header className="reader-bar drag-region">
+          <div className="reader-left">
+            <Tip label="Back to library" side="bottom" shortcut="⌘L">
+              <button
+                type="button"
+                className="go-library"
+                aria-label="Back to library"
+                onClick={closeBook}
+              >
+                <ArrowLeft size={18} />
+                <span>Library</span>
+              </button>
+            </Tip>
+            <div className="reader-line" />
+            <IconButton
+              label="Table of contents"
+              shortcut="⇧⌘T"
+              side="bottom"
+              active={!!panel && panel !== 'search'}
+              onClick={() => showPanel('contents')}
+            >
+              <PanelLeft size={18} />
+            </IconButton>
+            <IconButton
+              label="Search book"
+              side="bottom"
+              shortcut="⌘F"
+              active={panel === 'search'}
+              onClick={() => showPanel('search')}
+            >
+              <Search size={18} />
+            </IconButton>
+          </div>
+          {find.index === undefined && (
+            <div className="reader-title ellipsis" title={book.title}>
+              {book.title}
+            </div>
+          )}
+          <div className="reader-right">
+            <IconButton
+              label="Select area"
+              shortcut="⇧⌘X"
+              side="bottom"
+              active={picking}
+              onClick={togglePick}
+            >
+              <Scan size={18} />
+            </IconButton>
+            <IconButton
+              label={activeBookmark ? 'Remove bookmark' : 'Bookmark page'}
+              shortcut="⌘D"
+              side="bottom"
+              className={cx(!!activeBookmark && 'bookmarked')}
+              onClick={bookmark}
+            >
+              <Bookmark size={18} fill={activeBookmark ? 'currentColor' : 'none'} />
+            </IconButton>
+            <Appearance
+              settings={settings}
+              set={setSettings}
+              personal={!!personal}
+              customize={(enabled) => setPersonal(enabled ? settings : null)}
+              fixed={fixed}
+              open={appearance}
+              onOpenChange={(value) => {
+                setAppearance(value)
+                setPanel(undefined)
+                setPicking(false)
+              }}
+              trigger={
+                <IconButton
+                  label="Reading settings"
+                  shortcut="⇧⌘A"
+                  side="bottom"
+                  className="type-btn"
+                >
+                  <span>A</span>A
+                </IconButton>
+              }
+            />
+            <div className="reader-line" />
+            <Tip side="bottom" label={chat ? 'Close Codex' : 'Ask Codex'} shortcut="⌘J">
+              <button
+                className="ask-toggle"
+                aria-pressed={chat}
+                aria-label={chat ? 'Close Codex' : 'Ask Codex'}
+                onClick={toggleChat}
+              >
+                <Sparkles size={16} />
+                <span>Ask Codex</span>
+              </button>
+            </Tip>
+          </div>
+        </header>
+        <FindBar find={find} step={step} open={() => showPanel('search')} />
+        <section
+          className="reader-stage"
+          style={{
+            filter:
+              settings.brightness < 100 ? 'brightness(' + settings.brightness + '%)' : undefined,
+          }}
+        >
+          {fixed ? (
+            <FixedView {...props} source={source} zoom={zoom} rotations={rotations} />
+          ) : (
+            <FlowView {...props} source={source} />
+          )}
+          {settings.mode !== 'scroll' && !picking && !(fixed && zoom !== 1) && (
+            <div className="edge-turns">
+              <IconButton
+                label="Turn back"
+                disabled={!position || position.page <= 1}
+                tip={false}
+                onClick={() => turn(-1)}
+              >
+                <ChevronLeft size={25} />
+              </IconButton>
+              <IconButton
+                label="Turn forward"
+                disabled={!position || finalPage}
+                tip={false}
+                onClick={() => turn(1)}
+              >
+                <ChevronRight size={25} />
+              </IconButton>
+            </div>
+          )}
+          {picking && port.current && position && (
+            <AreaPicker
+              port={port.current}
+              position={position}
+              close={() => setPicking(false)}
+              done={(selected) => {
+                setPicking(false)
+                setSelection(selected)
+              }}
+            />
+          )}
+        </section>
+        <footer className="reader-bottom">
+          <div className="reader-history">
+            {back.length > 0 && (
+              <Tip label={'Return to page ' + back.at(-1)?.page}>
+                <button aria-label="Return to previous location" onClick={undo}>
+                  <Undo2 size={15} />
+                  <span>Page {back.at(-1)?.page}</span>
+                </button>
+              </Tip>
+            )}
+            {scan.active && (
+              <Tip label="Show text recognition progress">
+                <button
+                  aria-label="Show text recognition progress"
+                  onClick={() => showPanel('search')}
+                >
+                  <Busy size={14} />
+                  <span>
+                    Scanning {scan.progress?.page ?? 1} of {position?.pages}
+                  </span>
+                </button>
+              </Tip>
+            )}
+            {fixed && !scan.active && (reading?.noText || recognizing) && (
+              <Tip label="Recognize text on this page with macOS">
+                <button
+                  onClick={() => void recognize()}
+                  disabled={recognizing}
+                  aria-label="Recognize text"
+                >
+                  {recognizing ? <Busy size={14} /> : <ScanText size={16} />}
+                  <span>
+                    {recognizing
+                      ? reading?.noText
+                        ? 'Recognizing…'
+                        : 'Improving text…'
+                      : 'Recognize text'}
+                  </span>
+                </button>
+              </Tip>
+            )}
+          </div>
+          <PageNav reading={reading} open={pager} setOpen={setPager} turn={turn} jump={go} />
+          {fixed ? (
+            <ZoomControls zoom={zoom} onZoom={setZoom} rotate={rotate} />
+          ) : (
+            finalPage &&
+            !finished && (
+              <button className="finish-book" onClick={finish}>
+                <Check size={15} />
+                Mark as finished
+              </button>
+            )
+          )}
+        </footer>
+        {panel && reading && port.current && (
+          <BookPanel
+            addNote={addNote}
+            scan={scan}
+            book={book}
+            port={port.current}
+            source={source}
+            reading={reading}
+            annotations={annotations}
+            tab={panel}
+            change={setPanel}
+            close={() => setPanel(undefined)}
+            go={go}
+            ask={ask}
+            edit={edit}
+            zoom={showImage}
+            find={find}
+            pick={pick}
+          />
+        )}
+        {selection && (
+          <SelectionMenu
+            go={go}
+            selection={selection}
+            annotations={annotations}
+            ask={ask}
+            close={closeSelection}
+            note={edit}
+            zoom={showImage}
+          />
+        )}
+        {editor && (
+          <NoteEditor
+            initial={editor}
+            existing={annotations.marks.some((m) => m.id === editor.id)}
+            onSave={(mark) => void annotations.put(mark)}
+            onRemove={() => void annotations.remove(editor)}
+            onClose={() => setEditor(undefined)}
+          />
+        )}
+        {lightbox && <Lightbox clip={lightbox} onClose={() => setLightbox(undefined)} ask={ask} />}
+      </div>
+      {chatAwake && reading && port.current && (
+        <Suspense
+          fallback={
+            <div className="chat-loading">
+              <Busy />
+            </div>
+          }
+        >
+          <ChatPane
+            open={chat}
+            close={() => setChat(false)}
+            focusRequest={focusRequest}
+            book={book}
+            port={port.current}
+            reading={reading}
+            clips={attachments}
+            setClips={setAttachments}
+            go={go}
+            selectArea={togglePick}
+            zoom={setLightbox}
+            marks={annotations.marks}
+            saveAnswer={saveAnswer}
+          />
+        </Suspense>
+      )}
+    </main>
+  )
+}

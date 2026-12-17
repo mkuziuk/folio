@@ -1,0 +1,53 @@
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { Folio } from '../shared/api'
+
+type Command = {
+  [K in keyof Folio]: ReturnType<Folio[K]> extends Promise<unknown> ? K : never
+}[keyof Folio]
+const invoke = <K extends Command>(
+  name: K,
+  ...args: K extends 'drop' ? [string[]] : Parameters<Folio[K]>
+) => ipcRenderer.invoke('folio:' + name, ...args) as ReturnType<Folio[K]>
+const watch = <T>(name: string, handler: (item: T) => void) => {
+  const callback = (_event: Electron.IpcRendererEvent, item: T) => handler(item)
+  ipcRenderer.on('folio:' + name, callback)
+  return () => ipcRenderer.removeListener('folio:' + name, callback)
+}
+const api: Folio = {
+  library: () => invoke('library'),
+  update: (action) => invoke('update', action),
+  choose: () => invoke('choose'),
+  drop: (files) => invoke('drop', files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
+  finishImports: (items, folder) => invoke('finishImports', items, folder),
+  abandon: (id) => invoke('abandon', id),
+  resetSamples: (restore) => invoke('resetSamples', restore),
+  chooseCover: () => invoke('chooseCover'),
+  editDetails: (id, details) => invoke('editDetails', id, details),
+  exportOriginal: (id) => invoke('exportOriginal', id),
+  exportNotes: (id, markdown, kind) => invoke('exportNotes', id, markdown, kind),
+  getMarks: (id) => invoke('getMarks', id),
+  putMark: (mark) => invoke('putMark', mark),
+  removeMark: (id) => invoke('removeMark', id),
+  chats: (id) => invoke('chats', id),
+  saveChat: (chat) => invoke('saveChat', chat),
+  history: (id) => invoke('history', id),
+  saveMessage: (message, conversation) => invoke('saveMessage', message, conversation),
+  deleteChat: (id) => invoke('deleteChat', id),
+  models: () => invoke('models'),
+  ask: (request) => invoke('ask', request),
+  stop: (id) => invoke('stop', id),
+  answerTool: (id, result) => ipcRenderer.send('folio:tool-result', id, result),
+  capture: (rect) => invoke('capture', rect),
+  recognized: (id) => invoke('recognized', id),
+  recognize: (id, page, image, rotation) => invoke('recognize', id, page, image, rotation),
+  onRecognitionPreview: (handler) => watch('ocr-preview', handler),
+  defineSelection: () => invoke('defineSelection'),
+  openLink: (url) => invoke('openLink', url),
+  setDark: (dark) => ipcRenderer.send('folio:dark', dark),
+  ready: () => ipcRenderer.send('folio:ready'),
+  onFiles: (handler) => watch('incoming', handler),
+  onMenu: (handler) => watch('menu', handler),
+  onChat: (handler) => watch('chat', handler),
+  onTool: (handler) => watch('tool', handler),
+}
+contextBridge.exposeInMainWorld('folio', api)

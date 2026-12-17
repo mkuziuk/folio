@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest'
+import type { Book, Library } from '../src/shared/model'
+import { defaultSettings, extensionOf, identify, titleFromName } from '../src/shared/model'
+import {
+  percent,
+  reduceLibrary,
+  reorderInScope,
+  restoreSettings,
+  sortBooks,
+} from '../src/shared/library'
+import { findInText } from '../src/renderer/reader/text'
+
+function book(id: string, properties: Partial<Book> = {}): Book {
+  return {
+    id,
+    title: id,
+    author: '',
+    name: id + '.epub',
+    format: 'ebook',
+    extension: 'epub',
+    folder: null,
+    size: 4,
+    added: 1,
+    opened: 0,
+    cover: 0,
+    favorite: false,
+    finished: false,
+    ...properties,
+  }
+}
+const books = [book('A'), book('B'), book('C')]
+const library: Library = {
+  books,
+  folders: [{ id: 'desk', name: 'Desk', color: 'ocean' }],
+  settings: defaultSettings,
+}
+
+describe('shelf', () => {
+  it('moves a group without touching unselected books or changing their order', () => {
+    const result = reduceLibrary(library, { type: 'move', ids: ['A', 'C'], folder: 'desk' })
+    expect(result.books.map((b) => b.folder)).toEqual(['desk', null, 'desk'])
+    expect(result.books[1]).toBe(books[1])
+    expect(library.books.every((b) => b.folder === null)).toBe(true)
+    const emptied = reduceLibrary(result, { type: 'deleteFolder', id: 'desk' })
+    expect(emptied.folders).toEqual([])
+    expect(emptied.books).toEqual(books)
+    expect(() => reduceLibrary(emptied, { type: 'move', ids: ['B'], folder: 'desk' })).toThrow(
+      'no longer exists',
+    )
+  })
+  it('normalizes names and prevents ambiguous folders', () => {
+    const add = (name: string) =>
+      reduceLibrary(library, { type: 'folder', folder: { id: 'another', name, color: 'sage' } })
+    expect(add('  For\nlater  ').folders[1].name).toBe('For later')
+    expect(() => add(' dESk ')).toThrow('already')
+    expect(() => add(' \t ')).toThrow('name')
+  })
+  it('reorders only visible slots in a folder and respects the original selection order', () => {
+    const all = ['a', 'other1', 'b', 'c', 'other2', 'd'],
+      visible = ['a', 'b', 'c', 'd']
+    expect(reorderInScope(all, visible, ['d', 'b'], 'a', false)).toEqual([
+      'b',
+      'other1',
+      'd',
+      'a',
+      'other2',
+      'c',
+    ])
+    expect(reorderInScope(all, visible, ['a'], 'c', true)).toEqual([
+      'b',
+      'other1',
+      'c',
+      'a',
+      'other2',
+      'd',
+    ])
+    expect(reorderInScope(all, visible, ['b', 'a'], 'a', true)).toBe(all)
+    expect(reorderInScope(all, visible, ['a'], 'missing', true)).toBe(all)
+  })
+  it('uses numeric sorting, preserves the manual order, and reports finished status', () => {
+    const a = book('Volume 12', { opened: 9, finished: true }),
+      b = book('Volume 3', {
+        opened: 4,
+        position: { page: 5, pages: 10, fraction: 0.4, chapter: 'Part I' },
+      })
+    const list = [a, b]
+    expect(sortBooks(list, 'title')).toEqual([b, a])
+    expect(sortBooks(list, 'recent')).toEqual([a, b])
+    expect(sortBooks(list, 'progress')).toEqual([a, b])
+    expect(sortBooks(list, 'manual')).toBe(list)
+    expect(percent(a)).toBe('Finished')
+    expect(percent(b)).toBe('40%')
+  })
+  it('keeps new reader defaults when loading a saved partial settings record', () => {
+    expect(
+      restoreSettings({
+        appearance: 'dark',
+        chat: { effort: 'max', model: 'test', speed: 'default' },
+      }),
+    ).toMatchObject({
+      appearance: 'dark',
+      reader: { mode: 'single', fontSize: 21 },
+      chat: { model: 'test', effort: 'max' },
+    })
+  })
+})
+
+describe('book files and text search', () => {
+  it.each([
+    ['Volume.FB2.ZIP', 'ebook'],
+    ['story.EpUb', 'ebook'],
+    ['Kindle.Azw3', 'ebook'],
+    ['essay.DOCX', 'word'],
+    ['scan.DJV', 'djvu'],
+    ['book.zip', 'zip'],
+    ['plate.tiff', 'image'],
+    ['part.CB7', 'comic'],
+    ['paper.PDF', 'pdf'],
+    ['HTML.txt', 'text'],
+    ['novel.unknown', undefined],
+  ])('recognizes %s', (name, kind) => expect(identify(name)).toBe(kind))
+  it('handles multi-part extensions', () => {
+    expect(extensionOf('One.FB2.Zip')).toBe('fb2.zip')
+    expect(titleFromName('The_River.FB2.Zip')).toBe('The River')
+  })
+  it('searches literally with curly quotes, Unicode, and wrapped lines', () => {
+    const text = 'The curator’s [note] said “Привет\n мир!” Next: C++?'
+    const hits = Array.from(findInText(text, "curator's [note]"))
+    expect(hits[0].match).toBe('curator’s [note]')
+    expect(Array.from(findInText(text, 'привет мир'))[0].match).toBe('Привет\n мир')
+    expect(Array.from(findInText(text, 'C++?'))).toHaveLength(1)
+    expect(Array.from(findInText(text, '[.*]'))).toHaveLength(0)
+    expect(Array.from(findInText(text, ' '))).toHaveLength(0)
+    expect(Array.from(findInText('a'.repeat(1000), 'a'.repeat(513)))).toHaveLength(0)
+  })
+})
+
+describe('search anchors in typeset text', () => {
+  it('finds words across optional hyphens, wrapped lines, and ligatures', () => {
+    const source = 'one\u00adtwo can-\n  dle “ma\u2060rine” oﬃce; cafe\u0301. 👋'
+    for (const [query, original] of [
+      ['onetwo', 'one\u00adtwo'],
+      ['two', 'two'],
+      ['one', 'one'],
+      ['candle', 'can-\n  dle'],
+      ['"marine"', '“ma\u2060rine”'],
+      ['office', 'oﬃce'],
+      ['café', 'cafe\u0301'],
+      ['👋', '👋'],
+    ]) {
+      const [hit] = findInText(source, query)
+      expect(hit.match).toBe(original)
+      expect(source.slice(hit.span.start, hit.span.end)).toBe(original)
+    }
+  })
+  it('keeps the original position for both sides of expanded or removed text', () => {
+    const source = 'ﬀ\u00ad\u2060traces and ﬁgures'
+    expect([...findInText(source, 'traces')][0]?.span).toEqual({ start: 3, end: 9 })
+    expect([...findInText(source, 'figures')][0]?.match).toBe('ﬁgures')
+    expect([...findInText('non‑fiction', 'non-fiction')]).toHaveLength(1)
+  })
+})

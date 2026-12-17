@@ -1,0 +1,390 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type {
+  Ask,
+  BookLookup,
+  Chat,
+  ChatEvent,
+  Citation,
+  Clip,
+  CodexStatus,
+  Message,
+} from '../../shared/model'
+import { clean, errorMessage } from '../../shared/model'
+import { useApp } from '../state'
+import { useCurrent } from '../components/UI'
+import type { BookPages, ReadingState, ViewPort } from '../reader/viewer'
+import {
+  citationsFor,
+  clipAt,
+  consultBook,
+  contentsFor,
+  priorTurns,
+  resolveOptions,
+  withinLimit,
+} from './context'
+
+type ActiveTurn = {
+  id: string
+  chatId: string
+  model: string
+  images: boolean
+  anchors: Map<number, Citation>
+  lookups: BookLookup[]
+  limit: number
+  contents: string
+  controller: AbortController
+  port: BookPages
+  sharing: boolean
+  sent: boolean
+  answer: string
+}
+type Working = { status: string; answer: string }
+
+function replyMessage(
+  turn: ActiveTurn,
+  bookId: string,
+  text: string,
+  interrupted: boolean,
+  detached = false,
+): Message {
+  return {
+    role: 'assistant',
+    id: turn.id,
+    chatId: turn.chatId,
+    bookId,
+    text,
+    time: Date.now(),
+    model: turn.model,
+    lookups: turn.lookups.length ? turn.lookups : undefined,
+    interrupted,
+    // At teardown the reading view can already be detached. The question,
+    // page lookups and matches have source anchors captured before that.
+    citations: citationsFor(text, turn.limit, turn.anchors, detached ? undefined : turn.port),
+  }
+}
+
+export function useChat(
+  bookId: string,
+  reading: ReadingState,
+  port: ViewPort,
+  resetDraft: () => void,
+) {
+  const {
+    library: { settings },
+    error,
+    alert,
+  } = useApp()
+  const [service, setService] = useState<CodexStatus>()
+  const selection = resolveOptions(service?.models ?? [], settings.chat)
+  const [chats, setChats] = useState<Chat[]>([])
+  const [chat, setChat] = useState<Chat>()
+  const [messages, setMessages] = useState<Message[]>([])
+  const [switching, setSwitching] = useState(true)
+  const [working, setWorking] = useState<Working>()
+  const [problem, setProblem] = useState('')
+  const active = useRef<ActiveTurn | undefined>(undefined)
+  const connected = !!(service?.connected && selection)
+  const openVersion = useRef(0)
+  const page = reading.position.page
+  const toPage = Math.min(page + reading.spread - 1, reading.position.pages)
+  const limit = settings.preventSpoilers ? toPage : reading.position.pages
+
+  const connect = useCallback(async () => {
+    setService(undefined)
+    try {
+      const status = await window.folio.models()
+      setService(status)
+    } catch (e) {
+      setService({ models: [], connected: false, problem: errorMessage(e) })
+    }
+  }, [])
+
+  const changeChat = useCallback(
+    async (next?: Chat) => {
+      if (active.current) return
+      const version = ++openVersion.current
+      setSwitching(true)
+      try {
+        const history = next ? await window.folio.history(next.id) : []
+        if (version !== openVersion.current) return
+        setChat(next)
+        setMessages(history)
+        const last = history.at(-1)
+        setProblem(last?.role === 'user' || last?.interrupted ? 'Reply stopped.' : '')
+      } catch (e) {
+        error(e)
+      } finally {
+        if (version === openVersion.current) setSwitching(false)
+      }
+    },
+    [error],
+  )
+
+  useEffect(() => {
+    let live = true
+    void connect()
+    window.folio
+      .chats(bookId)
+      .then((list) => {
+        if (!live) return
+        setChats(list)
+        void changeChat(list.at(0))
+      })
+      .catch((e) => {
+        if (live) {
+          error(e)
+          setSwitching(false)
+        }
+      })
+    return () => {
+      live = false
+      openVersion.current++
+    }
+  }, [bookId, changeChat, connect, error])
+
+  async function renameChat(target: Chat, title: string) {
+    const value = clean(title).slice(0, 100)
+    if (!value || active.current) return
+    const next = { ...target, title: value }
+    try {
+      await window.folio.saveChat(next)
+      setChats((list) => list.map((c) => (c.id === next.id ? next : c)))
+      if (chat?.id === next.id) setChat(next)
+    } catch (e) {
+      error(e)
+    }
+  }
+
+  async function removeChat(target: Chat) {
+    if (active.current) return
+    try {
+      await window.folio.deleteChat(target.id)
+      const list = chats.filter((c) => c.id !== target.id)
+      setChats(list)
+      if (target.id === chat?.id) {
+        resetDraft()
+        await changeChat(list.at(0))
+      }
+    } catch (e) {
+      error(e)
+    }
+  }
+
+  function complete(event: ChatEvent) {
+    const turn = active.current
+    if (!turn || turn.id !== event.id) return
+    if (event.type === 'delta') {
+      turn.answer = event.text
+      setWorking({ answer: event.text, status: 'Answering…' })
+      return
+    }
+    if (event.type === 'status') {
+      setWorking({ status: event.text, answer: turn.answer })
+      return
+    }
+    active.current = undefined
+    turn.controller.abort()
+    setWorking(undefined)
+    if (event.type === 'error') setProblem(event.text)
+    else if (event.type === 'stopped') setProblem('Reply stopped.')
+    const text = event.type === 'result' ? event.text : turn.answer
+    if (!text) return
+    const result = replyMessage(turn, bookId, text, event.type !== 'result')
+    setMessages((old) => [...old, result])
+    void window.folio.saveMessage(result).catch(error)
+  }
+  const receive = useCurrent(complete)
+  useEffect(() => {
+    const off = window.folio.onChat((event) => receive.current(event))
+    const detach = window.folio.onTool(async (request) => {
+      const turn = active.current
+      if (!turn || request.requestId !== turn.id || request.bookId !== bookId || !turn.sharing)
+        return
+      const { port, limit, contents, controller, images, anchors } = turn
+      try {
+        const result = await consultBook(request.tool, {
+          port,
+          last: limit,
+          contents,
+          signal: controller.signal,
+          images,
+          anchors,
+          record: (entry) => turn.lookups.push(entry),
+        })
+        if (active.current === turn) window.folio.answerTool(request.callId, result)
+      } catch (e) {
+        if (active.current === turn)
+          window.folio.answerTool(request.callId, {
+            text: 'Could not read the requested content. ' + errorMessage(e),
+            error: true,
+          })
+      }
+    })
+    const leave = () => {
+      const turn = active.current
+      if (!turn) return
+      active.current = undefined
+      turn.controller.abort()
+      if (turn.sent) void window.folio.stop(turn.id).catch(() => {})
+      if (turn.answer) {
+        const partial = replyMessage(turn, bookId, turn.answer, true, true)
+        void window.folio.saveMessage(partial).catch(error)
+      }
+    }
+    window.addEventListener('beforeunload', leave)
+    return () => {
+      off()
+      detach()
+      window.removeEventListener('beforeunload', leave)
+      leave()
+    }
+  }, [bookId, receive, error])
+
+  function stop() {
+    const turn = active.current
+    if (!turn) return
+    if (turn.sent) {
+      void window.folio.stop(turn.id).catch(error)
+      return
+    }
+    // During page capture there is no new message to retry. Keep the draft
+    // and don't let Try again accidentally resubmit an earlier question.
+    active.current = undefined
+    turn.controller.abort()
+    setWorking(undefined)
+    setProblem('')
+  }
+
+  async function ask(
+    input: string,
+    attachments: Clip[],
+    usePage: boolean,
+    onSent: () => void,
+    retry?: Message,
+  ) {
+    const question = input.trim()
+    if (switching || active.current || !question || !selection || !connected) return
+    const { model, options } = selection
+    const now = Date.now()
+    const next: Chat = chat
+      ? { ...chat, updated: now }
+      : { id: crypto.randomUUID(), bookId, title: clean(question).slice(0, 100), updated: now }
+    const controller = new AbortController()
+    const pages = port.snapshot?.(controller.signal, limit) ?? port
+    const turn: ActiveTurn = {
+      id: crypto.randomUUID(),
+      chatId: next.id,
+      controller,
+      model: model.name,
+      images: model.images,
+      anchors: new Map(),
+      lookups: [],
+      limit,
+      port: pages,
+      contents: settings.allowBookSearch ? contentsFor(reading, limit) : '',
+      sharing: settings.allowBookSearch,
+      sent: false,
+      answer: '',
+    }
+    setProblem('')
+    setWorking({ answer: '', status: 'Preparing context…' })
+    active.current = turn
+    try {
+      // Pins belong to the composer. History keeps the source with each
+      // question without silently pinning it again when it is reused later.
+      const clips = attachments.map(({ pinned, ...clip }) => clipAt(clip, pages.pageFor(clip)))
+      if (usePage && !clips.length) {
+        for (let n = page; n <= toPage; n++) {
+          if (turn !== active.current) return
+          clips.push(await pages.getPage(n))
+        }
+      }
+      if (turn !== active.current) return
+      if (settings.preventSpoilers && clips.some((c) => !withinLimit(c, pages, limit)))
+        throw new Error(
+          'Avoid spoilers is on. A reference extends past the current page. Remove it or open the later page.',
+        )
+      if (!model.images && clips.some((c) => c.image))
+        throw new Error('Choose a model with image support for this reference.')
+      for (const clip of clips)
+        turn.anchors.set(clip.page, {
+          page: clip.page,
+          offset: clip.offset,
+          span: clip.span,
+          boxes: clip.boxes,
+        })
+      if (!turn.anchors.has(page)) turn.anchors.set(page, pages.locationFor(page))
+      const context = retry
+        ? messages.slice(
+            0,
+            messages.findIndex((m) => m.id === retry.id),
+          )
+        : messages
+      const request: Ask = {
+        id: turn.id,
+        bookId,
+        options,
+        question,
+        clips,
+        current: reading.position,
+        lastVisible: toPage,
+        history: priorTurns(context, pages, limit),
+        contents: turn.contents,
+        preventSpoilers: settings.preventSpoilers,
+        allowBookSearch: turn.sharing,
+      }
+      const user: Message = retry ?? {
+        role: 'user',
+        text: question,
+        readAt: pages.locationFor(page),
+        clips,
+        bookId,
+        chatId: next.id,
+        id: crypto.randomUUID(),
+        time: now,
+      }
+      if (retry) await window.folio.saveChat(next)
+      const saved = retry ?? (await window.folio.saveMessage(user, next))
+      if (!retry && saved.clips) request.clips = saved.clips
+      if (turn !== active.current) return
+      setChat(next)
+      setChats((old) => [next, ...old.filter((c) => c.id !== next.id)])
+      if (!retry) setMessages((old) => [...old, saved])
+      onSent()
+      setWorking({ answer: '', status: 'Thinking…' })
+      turn.sent = true
+      await window.folio.ask(request)
+    } catch (e) {
+      if (turn !== active.current) return
+      if (turn.sent) complete({ id: turn.id, type: 'error', text: errorMessage(e) })
+      else {
+        turn.controller.abort()
+        active.current = undefined
+        setWorking(undefined)
+        alert({ message: errorMessage(e), error: true })
+      }
+    }
+  }
+
+  return {
+    chats,
+    chat,
+    messages,
+    changeChat,
+    removeChat,
+    renameChat,
+    switching,
+    working,
+    problem,
+    service,
+    connect,
+    connected,
+    selection,
+    ask,
+    stop,
+    limit,
+    toPage,
+  }
+}
+
+export type ChatSession = ReturnType<typeof useChat>

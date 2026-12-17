@@ -1,0 +1,591 @@
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { Dispatch, SetStateAction } from 'react'
+import {
+  ArrowDown,
+  BookmarkCheck,
+  BookmarkPlus,
+  BookOpen,
+  ChevronRight,
+  Download,
+  History,
+  List,
+  MessageCircle,
+  MessageSquarePlus,
+  Pencil,
+  RefreshCcw,
+  Search,
+  ScanSearch,
+  Sparkles,
+  TextQuote,
+  Trash2,
+  X,
+} from 'lucide-react'
+import type { Book, Chat, Clip, Location, Mark, Message } from '../../shared/model'
+import { clamp } from '../../shared/model'
+import type { ReadingState, ViewPort } from '../reader/viewer'
+import { Busy, Confirm, IconButton, Modal, Pop, cx, useCurrent } from '../components/UI'
+import { useApp } from '../state'
+import { conversationMarkdown } from '../notes'
+import { Composer } from './Composer'
+import { Answer, UserMessage } from './MessageBody'
+import { maxClips } from './context'
+import { useChat, type ChatSession } from './useChat'
+import './chat.css'
+
+export interface ChatProps {
+  open: boolean
+  close: () => void
+  book: Book
+  reading: ReadingState
+  port: ViewPort
+  focusRequest: number
+  clips: Clip[]
+  setClips: Dispatch<SetStateAction<Clip[]>>
+  go: (target: Location) => void
+  selectArea: () => void
+  zoom: (clip: Clip) => void
+  marks: Mark[]
+  saveAnswer: (answer: Message, question?: Message) => void
+}
+
+function RenameChat({
+  chat,
+  save,
+  close,
+}: {
+  chat: Chat
+  save: (title: string) => void
+  close: () => void
+}) {
+  const [title, setTitle] = useState(chat.title)
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => field.current?.select(), [])
+  return (
+    <Modal title="Rename chat" initial={field} onClose={close}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (title.trim()) {
+            save(title)
+            close()
+          }
+        }}
+      >
+        <input
+          ref={field}
+          aria-label="Chat title"
+          className="field"
+          maxLength={100}
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+        />
+        <div className="actions">
+          <button type="button" className="btn toned" onClick={close}>
+            Cancel
+          </button>
+          <button type="submit" className="btn primary" disabled={!title.trim()}>
+            Rename
+          </button>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function HistoryButton({
+  session,
+  choose,
+  book,
+}: {
+  session: ChatSession
+  choose: (chat: Chat) => void
+  book: Book
+}) {
+  const [open, setOpen] = useState(false)
+  const [removing, setRemoving] = useState<Chat>()
+  const [renaming, setRenaming] = useState<Chat>()
+  const [query, setQuery] = useState('')
+  const { alert, error } = useApp()
+  const matching = session.chats.filter((c) =>
+    c.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+  )
+  async function save() {
+    if (!session.chat || !session.messages.length) return
+    setOpen(false)
+    try {
+      if (
+        await window.folio.exportNotes(
+          book.id,
+          conversationMarkdown(book, session.chat, session.messages),
+          'chat',
+        )
+      )
+        alert('Conversation exported')
+    } catch (e) {
+      error(e)
+    }
+  }
+  return (
+    <>
+      <Pop
+        open={open}
+        onOpenChange={(value) => {
+          setOpen(value)
+          setQuery('')
+        }}
+        label="Chat history"
+        className="chat-history"
+        trigger={
+          <IconButton label="Chat history" side="bottom" disabled={!!session.working}>
+            <History size={17} />
+          </IconButton>
+        }
+      >
+        <h3>Chats in this book</h3>
+        {!session.chats.length && <p>No conversations yet.</p>}
+        {session.chats.length > 4 && (
+          <label className="nav-search">
+            <Search size={15} />
+            <input
+              aria-label="Find a chat"
+              placeholder="Find a chat"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+        )}
+        {!!session.chats.length && !matching.length && <p>No chats with this title.</p>}
+        <div className="history-items">
+          {matching.map((chat) => (
+            <div
+              key={chat.id}
+              className={cx('history-entry', chat.id === session.chat?.id && 'selected')}
+            >
+              <button
+                className="grow"
+                onClick={() => {
+                  setOpen(false)
+                  choose(chat)
+                }}
+              >
+                <MessageCircle size={15} />
+                <div className="grow">
+                  <div className="ellipsis">{chat.title}</div>
+                  <time>
+                    {new Date(chat.updated).toLocaleString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </time>
+                </div>
+              </button>
+              <IconButton
+                label="Rename chat"
+                className="small"
+                onClick={() => {
+                  setOpen(false)
+                  setRenaming(chat)
+                }}
+              >
+                <Pencil size={14} />
+              </IconButton>
+              <IconButton
+                label="Delete chat"
+                className="small delete-chat"
+                onClick={() => {
+                  setOpen(false)
+                  setRemoving(chat)
+                }}
+              >
+                <Trash2 size={14} />
+              </IconButton>
+            </div>
+          ))}
+        </div>
+        {session.chat && session.messages.length > 0 && (
+          <button className="history-export" onClick={() => void save()}>
+            <Download size={15} />
+            Export current chat…
+          </button>
+        )}
+      </Pop>
+      {renaming && (
+        <RenameChat
+          chat={renaming}
+          close={() => setRenaming(undefined)}
+          save={(title) => void session.renameChat(renaming, title)}
+        />
+      )}
+      {removing && (
+        <Confirm
+          title="Delete this conversation?"
+          description={
+            '“' + removing.title + '” and all its messages will be removed from this Mac.'
+          }
+          onClose={() => setRemoving(undefined)}
+          onConfirm={() => void session.removeChat(removing)}
+          ok="Delete"
+          danger
+        />
+      )}
+    </>
+  )
+}
+
+function Welcome({
+  clips,
+  send,
+  canSend,
+  automatic,
+  spread,
+  allowBookSearch,
+}: {
+  clips: Clip[]
+  send: (input: string) => void
+  canSend: boolean
+  automatic: boolean
+  spread: boolean
+  allowBookSearch: boolean
+}) {
+  const hasImage = clips.some((c) => c.image)
+  const focused = !!clips.length
+  const subject = focused
+    ? clips.length > 1
+      ? 'these references'
+      : hasImage
+        ? 'this image'
+        : 'this passage'
+    : spread
+      ? 'these pages'
+      : 'this page'
+  const suggestions = [
+    {
+      label: hasImage ? 'Explain ' + subject : 'Summarize ' + subject,
+      icon: hasImage ? <ScanSearch /> : <List />,
+      prompt:
+        (hasImage ? 'Explain what I’m looking at in ' : 'Summarize ') +
+        subject +
+        ' in a few sentences.',
+    },
+    {
+      label: focused ? 'Put it in context' : 'Explain the key ideas',
+      icon: <TextQuote />,
+      prompt: focused
+        ? 'How does ' +
+          (clips.length > 1 ? 'this material' : 'this') +
+          ' fit into the surrounding passage?'
+        : 'What are the key ideas on ' + subject + '? Explain them in plain language.',
+    },
+    {
+      label: allowBookSearch ? 'Recap the story so far' : 'Give me a question to consider',
+      icon: <BookOpen />,
+      prompt: allowBookSearch
+        ? 'Give me a brief recap of what I’ve read so far, up to and including the current page. Avoid spoilers.'
+        : 'Give me a thoughtful question about ' + subject + ' to consider while I read.',
+    },
+  ]
+  return (
+    <section className="chat-welcome">
+      <svg
+        viewBox="0 0 64 58"
+        width="57"
+        height="51"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        className="companion-art"
+        aria-hidden="true"
+      >
+        <path d="M5 18Q18 17 30 25v25Q18 42 5 43Z" fill="currentColor" fillOpacity=".08" />
+        <path d="M30 50q11-8 25-7V25M13 18v-6q10 .5 17 9M30 49q6-10 18-12V27" />
+        <path
+          d="M43.5 3c1.4 8.6 3.2 10.8 11 12-7.8 1.4-9.6 3.5-11 12-1.6-8.5-3.1-10.6-11-12 7.9-1.2 9.4-3.4 11-12Z"
+          fill="currentColor"
+          fillOpacity=".17"
+        />
+        <path d="M57 4v6m-3-3h6" />
+      </svg>
+      <h2>{focused ? 'Ask about your selection' : 'What are you curious about?'}</h2>
+      <p>
+        {focused
+          ? 'Add another reference or ask a question below.'
+          : 'Select a passage or an image, or ask about a page by number.'}
+      </p>
+      {(focused || automatic) && (
+        <div className="suggestions">
+          {suggestions.map(({ label, icon, prompt }) => (
+            <button key={label} type="button" disabled={!canSend} onClick={() => send(prompt)}>
+              {icon}
+              <span className="grow">{label}</span>
+              <ChevronRight size={14} />
+            </button>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ResizeHandle({ width, save }: { width: number; save: (n: number) => void }) {
+  const [drag, setDrag] = useState<number>()
+  const max = () => Math.min(700, Math.max(318, window.innerWidth - 380))
+  const adjust = (n: number) => clamp(Math.round(n), 318, max())
+  return (
+    <div
+      className={cx('chat-handle', drag !== undefined && 'resizing')}
+      role="separator"
+      aria-label="Resize chat"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-valuenow={width}
+      aria-valuemin={318}
+      aria-valuemax={max()}
+      style={{ transform: drag === undefined ? undefined : 'translateX(' + (width - drag) + 'px)' }}
+      onPointerDown={(e) => {
+        if (e.button === 0) {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          setDrag(width)
+        }
+      }}
+      onPointerMove={(e) => {
+        if (drag !== undefined) setDrag(adjust(window.innerWidth - e.clientX))
+      }}
+      onPointerCancel={() => setDrag(undefined)}
+      onPointerUp={(e) => {
+        if (drag !== undefined) {
+          setDrag(undefined)
+          save(adjust(window.innerWidth - e.clientX))
+        }
+      }}
+      onDoubleClick={() => save(370)}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+          e.preventDefault()
+          e.stopPropagation()
+          save(adjust(width + (e.key === 'ArrowLeft' ? 20 : -20)))
+        }
+      }}
+    />
+  )
+}
+
+export default function ChatPane(props: ChatProps) {
+  const { book, open, close, reading, port, go, zoom, clips, setClips } = props
+  const {
+    library: { settings },
+    configure,
+    alert,
+  } = useApp()
+  const [pendingReference, setPendingReference] = useState<AbortController>()
+  useLayoutEffect(() => () => pendingReference?.abort(), [pendingReference])
+  function resetDraft() {
+    pendingReference?.abort()
+    setPendingReference(undefined)
+    setValue('')
+    setClips([])
+    setSharePage(true)
+  }
+  const session = useChat(book.id, reading, port, resetDraft)
+  const { chat, messages, working, switching, connected, problem, ask } = session
+  const [value, setValue] = useState('')
+  const [sharePage, setSharePage] = useState(true)
+  const [unpinned, setUnpinned] = useState(false)
+  const [windowWidth, setWindowWidth] = useState(innerWidth)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  const pin = useRef(true)
+  const goRef = useCurrent(go)
+  const zoomRef = useCurrent(zoom)
+  const jump = useCallback((target: Location) => goRef.current(target), [goRef])
+  const enlarge = useCallback((clip: Clip) => zoomRef.current(clip), [zoomRef])
+  const currentClips = useCurrent(clips)
+  const reuse = useCallback(
+    (clip: Clip) => {
+      if (currentClips.current.length >= maxClips) {
+        alert('You can attach up to eight references.')
+        return
+      }
+      if (
+        !currentClips.current.some(
+          (c) =>
+            c.text === clip.text &&
+            c.image === clip.image &&
+            c.offset === clip.offset &&
+            c.page === clip.page,
+        )
+      )
+        setClips((prev) => [...prev, clip])
+      input.current?.focus()
+    },
+    [alert, setClips, currentClips],
+  )
+  const deferred = useDeferredValue(working?.answer)
+  const lastQuestion = messages.findLast((m) => m.role === 'user')
+  const width = clamp(settings.chatWidth, 318, Math.min(700, windowWidth - 380))
+  const bottom = () => {
+    pin.current = true
+    setUnpinned(false)
+    if (log.current) log.current.scrollTop = log.current.scrollHeight
+  }
+  useEffect(() => {
+    const resize = () => setWindowWidth(innerWidth)
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  useLayoutEffect(bottom, [chat?.id])
+  useLayoutEffect(() => {
+    if (open && pin.current) bottom()
+  }, [messages, deferred, working?.status, open, problem, width])
+  function choose(next?: Chat) {
+    if (working) return
+    if (!next || chat?.id !== next.id) {
+      resetDraft()
+      void session.changeChat(next)
+    }
+    input.current?.focus()
+  }
+  const submit = (text: string) => {
+    if (pendingReference) return
+    const draft = value
+    void ask(text, clips, sharePage, () => {
+      setValue((v) => (draft === v ? '' : v))
+      setClips((old) => old.filter((c) => c.pinned || !clips.includes(c)))
+      bottom()
+      input.current?.focus()
+    })
+  }
+  const retry = () => {
+    if (!lastQuestion) return
+    void ask(lastQuestion.text, lastQuestion.clips ?? [], false, bottom, lastQuestion)
+  }
+
+  return (
+    <aside
+      aria-label="Codex reading companion"
+      className="chat-pane"
+      hidden={!open}
+      style={{ width }}
+    >
+      <ResizeHandle width={width} save={(chatWidth) => configure({ chatWidth })} />
+      <div className="chat-top drag-region">
+        <Sparkles className="accent" size={17} />
+        <h2>Codex</h2>
+        <span className="grow" />
+        <IconButton label="New chat" side="bottom" disabled={!!working} onClick={() => choose()}>
+          <MessageSquarePlus size={17} />
+        </IconButton>
+        <HistoryButton session={session} choose={choose} book={book} />
+        <IconButton label="Close chat" side="bottom" shortcut="⌘J" onClick={close}>
+          <X size={18} />
+        </IconButton>
+      </div>
+      <div className="chat-body grow">
+        <div
+          className="chat-log"
+          ref={log}
+          role="log"
+          aria-label="Conversation"
+          aria-live="polite"
+          onScroll={(e) => {
+            const el = e.currentTarget
+            const space = el.scrollHeight - el.scrollTop - el.clientHeight
+            pin.current = space < 55
+            setUnpinned(space > 150)
+          }}
+        >
+          {switching ? (
+            <div className="chat-spinner">
+              <Busy />
+            </div>
+          ) : !messages.length && !working ? (
+            <Welcome
+              clips={clips}
+              canSend={connected && !pendingReference}
+              send={submit}
+              automatic={sharePage}
+              spread={reading.spread > 1}
+              allowBookSearch={settings.allowBookSearch}
+            />
+          ) : (
+            messages.map((m, i) => {
+              if (m.role === 'user')
+                return <UserMessage key={m.id} message={m} go={jump} zoom={enlarge} reuse={reuse} />
+              const saved = props.marks.some((mark) => mark.answerId === m.id)
+              return (
+                <Answer
+                  key={m.id}
+                  go={jump}
+                  message={m}
+                  footer={
+                    <IconButton
+                      className="small"
+                      label={saved ? 'Edit saved answer' : 'Save answer to Notes'}
+                      onClick={() =>
+                        props.saveAnswer(
+                          m,
+                          messages.slice(0, i).findLast((prev) => prev.role === 'user'),
+                        )
+                      }
+                    >
+                      {saved ? (
+                        <BookmarkCheck className="accent" size={15} />
+                      ) : (
+                        <BookmarkPlus size={15} />
+                      )}
+                    </IconButton>
+                  }
+                />
+              )
+            })
+          )}
+          {working && (
+            <div className="stream-answer" aria-busy="true">
+              {deferred && <Answer go={jump} message={{ text: deferred }} />}
+              <div className="codex-progress" role="status">
+                <Busy size={13} />
+                {working.status}
+              </div>
+            </div>
+          )}
+          {problem && (
+            <div className="chat-problem">
+              <span>{problem}</span>
+              {lastQuestion && (
+                <button type="button" className="text-btn" onClick={retry} disabled={!connected}>
+                  <RefreshCcw size={14} />
+                  Try again
+                </button>
+              )}
+              {problem !== 'Reply stopped.' && (
+                <button className="text-btn" type="button" onClick={() => void session.connect()}>
+                  Reconnect
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {unpinned && messages.length > 0 && (
+          <IconButton className="to-bottom" label="Scroll to latest reply" onClick={bottom}>
+            <ArrowDown size={16} />
+          </IconButton>
+        )}
+      </div>
+      <Composer
+        {...props}
+        input={input}
+        value={value}
+        setValue={setValue}
+        sharePage={sharePage}
+        setSharePage={setSharePage}
+        session={session}
+        pendingReference={pendingReference}
+        setPendingReference={setPendingReference}
+        submit={submit}
+      />
+    </aside>
+  )
+}

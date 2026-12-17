@@ -1,0 +1,525 @@
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  protocol,
+  session,
+  shell,
+} from 'electron'
+import type { MenuItemConstructorOptions as MenuItem } from 'electron'
+import { basename, extname, join, resolve, sep } from 'node:path'
+import { Readable } from 'node:stream'
+import { copyFile, readFile, writeFile, stat } from 'node:fs/promises'
+import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { Recognition } from './recognition'
+import { Storage } from './storage'
+import { Codex } from './codex'
+import { clamp, supportedExtensions, type OCRLine } from '../shared/model'
+import type { MenuCommand, Folio } from '../shared/api'
+
+// The UI test harness supplies a separate profile and an agent app bundle.
+// Keep every launch path, including Finder events, invisible during testing.
+const hiddenTest = process.env.FOLIO_TEST_HIDDEN === '1' && !!process.env.FOLIO_USER_DATA
+if (hiddenTest && process.platform === 'darwin') app.setActivationPolicy('accessory')
+app.setName('Folio')
+const home = process.env.FOLIO_USER_DATA || join(app.getPath('appData'), 'Folio Reader')
+mkdirSync(home, { recursive: true, mode: 0o700 })
+app.setPath('userData', home)
+const assets = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'dist')
+const renderer = join(app.getAppPath(), 'dist', 'renderer')
+const storeBounds = join(home, 'window.json')
+const origin = 'folio://app'
+let win: BrowserWindow | null = null
+let storage: Storage
+let codex: Codex
+const recognition = new Recognition(join(assets, 'native', 'recognize'))
+let ready = false
+let pending: string[] = []
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'folio',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
+      codeCache: true,
+    },
+  },
+])
+
+const contentTypes: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.ttf': 'font/ttf',
+  '.jpg': 'image/jpeg',
+  '.json': 'application/json',
+}
+const csp =
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+async function localResource(request: Request) {
+  try {
+    const url = new URL(request.url)
+    if (url.host !== 'app' || !['GET', 'HEAD'].includes(request.method))
+      return new Response(null, { status: 403 })
+    const path = decodeURIComponent(url.pathname)
+    const media = path.match(/^\/media\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,120})\/([a-f0-9]{64})$/)
+    if (media) {
+      const { mime, data } = storage.chatImage(media[1], media[2], media[3])
+      return new Response(request.method === 'HEAD' ? null : data, {
+        headers: {
+          'Content-Type': mime,
+          'Content-Length': String(data.byteLength),
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+        },
+      })
+    }
+    const book = path.match(/^\/books\/([a-f0-9]{64})\/(cover|content)$/)
+    if (book) {
+      const cover = book[2] === 'cover'
+      const file = storage.file(book[1], cover ? 'cover' : 'content')
+      const { size } = await stat(file)
+      const range = request.headers.get('range')?.match(/^bytes=(\d+)-(\d*)$/)
+      const start = range ? Number(range[1]) : 0
+      const end = range?.[2] ? Math.min(Number(range[2]), size - 1) : size - 1
+      if (start > end || start >= size)
+        return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } })
+      const out = new Headers({
+        'Content-Type': cover ? 'image/jpeg' : 'application/octet-stream',
+        'Cache-Control': cover ? 'private, max-age=86400' : 'no-store',
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(end - start + 1),
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+      })
+      if (range) out.set('Content-Range', 'bytes ' + start + '-' + end + '/' + size)
+      const body =
+        request.method === 'HEAD'
+          ? null
+          : (Readable.toWeb(createReadStream(file, { start, end })) as ReadableStream<
+              Uint8Array<ArrayBuffer>
+            >)
+      return new Response(body, { status: range ? 206 : 200, headers: out })
+    }
+    const filename = resolve(renderer, '.' + (path === '/' ? '/index.html' : path))
+    if (!filename.startsWith(renderer + sep)) return new Response(null, { status: 403 })
+    const data = await readFile(filename)
+    return new Response(request.method === 'HEAD' ? null : data, {
+      headers: {
+        'Content-Type': contentTypes[extname(filename)] ?? 'application/octet-stream',
+        'Content-Security-Policy': csp,
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Length': String(data.byteLength),
+      },
+    })
+  } catch {
+    return new Response(null, { status: 404 })
+  }
+}
+
+function send(name: string, payload: unknown) {
+  if (win && !win.isDestroyed()) win.webContents.send('folio:' + name, payload)
+}
+function command(id: MenuCommand) {
+  send('menu', id)
+}
+function installMenus() {
+  const item = (label: string, id: MenuCommand, accelerator?: string): MenuItem => ({
+    label,
+    accelerator,
+    click: () => command(id),
+  })
+  const line: MenuItem = { type: 'separator' }
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      {
+        label: 'Folio',
+        submenu: [
+          { role: 'about' },
+          line,
+          item('Settings…', 'settings', 'CommandOrControl+,'),
+          line,
+          { role: 'hide' },
+          { role: 'hideOthers' },
+          { role: 'unhide' },
+          line,
+          { role: 'quit' },
+        ],
+      },
+      {
+        label: 'File',
+        submenu: [
+          item('Add Books…', 'import', 'CommandOrControl+O'),
+          item('New Folder…', 'folder', 'CommandOrControl+Shift+N'),
+          line,
+          item('Back to Library', 'library', 'CommandOrControl+L'),
+          line,
+          { role: 'close' },
+        ],
+      },
+      {
+        label: 'Edit',
+        submenu: [
+          { role: 'undo' },
+          { role: 'redo' },
+          line,
+          { role: 'cut' },
+          { role: 'copy' },
+          { role: 'paste' },
+          { role: 'selectAll' },
+          line,
+          item('Find…', 'find', 'CommandOrControl+F'),
+        ],
+      },
+      {
+        label: 'View',
+        submenu: [
+          item('Table of Contents', 'contents', 'CommandOrControl+Shift+T'),
+          item('Notes & Highlights', 'notes', 'CommandOrControl+Shift+H'),
+          item('Ask Codex', 'chat', 'CommandOrControl+J'),
+          item('Reading Settings', 'readerSettings', 'CommandOrControl+Shift+A'),
+          line,
+          item('Increase Size', 'bigger', 'CommandOrControl+='),
+          item('Decrease Size', 'smaller', 'CommandOrControl+-'),
+          item('Actual Size', 'resetZoom', 'CommandOrControl+0'),
+          line,
+          { role: 'togglefullscreen' },
+          ...(!app.isPackaged
+            ? [{ role: 'toggleDevTools' } as MenuItem, { role: 'reload' } as MenuItem]
+            : []),
+        ],
+      },
+      {
+        label: 'Book',
+        submenu: [
+          item('Bookmark Page', 'bookmark', 'CommandOrControl+D'),
+          item('Add Note…', 'newNote', 'CommandOrControl+N'),
+          item('Select Area', 'capture', 'CommandOrControl+Shift+X'),
+          line,
+          item('Previous Page', 'previous'),
+          item('Next Page', 'next'),
+        ],
+      },
+      { role: 'windowMenu' },
+      { role: 'help', submenu: [item('Folio Guide & Shortcuts', 'help', 'CommandOrControl+/')] },
+    ]),
+  )
+}
+
+function readBounds() {
+  const defaults = { width: 1280, height: 875 }
+  try {
+    const rect = JSON.parse(readFileSync(storeBounds, 'utf8'))
+    if (typeof rect.width === 'number' && typeof rect.height === 'number')
+      return { width: clamp(rect.width, 760, 7680), height: clamp(rect.height, 540, 4320) }
+  } catch {
+    /* First launch. */
+  }
+  return defaults
+}
+function createWindow() {
+  if (win) {
+    if (!hiddenTest) win.show()
+    return
+  }
+  ready = false
+  const w = new BrowserWindow({
+    ...readBounds(),
+    minWidth: 760,
+    minHeight: 540,
+    show: false,
+    backgroundColor: '#faf9f7',
+    title: 'Folio',
+    focusable: !hiddenTest,
+    skipTaskbar: hiddenTest,
+    paintWhenInitiallyHidden: true,
+    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
+    trafficLightPosition: { x: 21, y: 21 },
+    fullscreenable: true,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.cjs'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: !hiddenTest,
+      offscreen: hiddenTest,
+      webSecurity: true,
+      webviewTag: false,
+      allowRunningInsecureContent: false,
+      spellcheck: false,
+      disableBlinkFeatures: 'Auxclick',
+    },
+  })
+  win = w
+  w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  w.webContents.on('will-navigate', (e) => e.preventDefault())
+  w.webContents.on('will-attach-webview', (e) => e.preventDefault())
+  w.webContents.on('render-process-gone', (_e, info) => {
+    if (info.reason !== 'clean-exit') {
+      codex.close()
+      w.reload()
+    }
+  })
+  if (!hiddenTest)
+    w.once('ready-to-show', () => {
+      if (!w.isDestroyed()) w.show()
+    })
+  w.on('close', () => {
+    try {
+      const { width, height } = w.getNormalBounds()
+      writeFileSync(storeBounds, JSON.stringify({ width, height }))
+    } catch {
+      /* Window size is optional. */
+    }
+  })
+  w.on('closed', () => {
+    win = null
+    ready = false
+    codex.close()
+    recognition.close()
+  })
+  void w.loadURL(origin + '/index.html')
+}
+
+function focused() {
+  if (!win || win.isDestroyed()) throw new Error('The reading window is closed.')
+  return win
+}
+function checkSource(e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) {
+  if (
+    e.sender !== win?.webContents ||
+    e.senderFrame !== win.webContents.mainFrame ||
+    !e.senderFrame.url.startsWith(origin + '/')
+  )
+    throw new Error('Invalid window.')
+}
+async function ingest() {
+  if (!ready || !pending.length) return
+  const paths = pending.splice(0)
+  const items = await storage.import(paths)
+  send('incoming', { items, open: items.length === 1 })
+}
+type AsyncApi = {
+  [
+    K in keyof Folio as Folio[K] extends (...args: never[]) => Promise<unknown> ? K : never
+  ]: Folio[K]
+}
+function installHandlers() {
+  const actions: Omit<AsyncApi, 'drop'> & { drop: (paths: string[]) => ReturnType<Folio['drop']> } =
+    {
+      library: async () => storage.library,
+      update: async (a) => {
+        storage.update(a)
+      },
+      choose: async () => {
+        const result = await dialog.showOpenDialog(focused(), {
+          title: 'Add books',
+          buttonLabel: 'Add to Library',
+          properties: ['openFile', 'openDirectory', 'multiSelections'],
+          filters: [
+            {
+              name: 'Books and documents',
+              extensions: supportedExtensions.filter((e) => !e.includes('.')),
+            },
+          ],
+        })
+        return result.canceled ? [] : storage.import(result.filePaths)
+      },
+      drop: (paths) => storage.import(paths),
+      finishImports: (items, folder) => storage.finishImports(items, folder),
+      abandon: (id) => storage.abandon(id),
+      resetSamples: async (restore) => storage.samplesVisible(restore),
+      chooseCover: async () => {
+        const choice = await dialog.showOpenDialog(focused(), {
+          title: 'Choose a cover',
+          properties: ['openFile'],
+          filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'tiff', 'heic'] }],
+        })
+        if (choice.canceled) return null
+        const img = nativeImage.createFromPath(choice.filePaths[0])
+        if (img.isEmpty()) throw new Error('This image couldn’t be read.')
+        const size = img.getSize()
+        const cover = img.resize({
+          width: Math.max(
+            1,
+            Math.round(size.width * Math.min(1, 1080 / Math.max(size.width, size.height))),
+          ),
+          quality: 'best',
+        })
+        return 'data:image/jpeg;base64,' + cover.toJPEG(90).toString('base64')
+      },
+      editDetails: (id, meta) => storage.editDetails(id, meta),
+      exportOriginal: async (id) => {
+        const book = storage.book(id)
+        const target = await dialog.showSaveDialog(focused(), {
+          title: 'Save a Copy',
+          defaultPath: basename(book.name),
+        })
+        if (!target.canceled && target.filePath)
+          await copyFile(storage.file(id, 'original'), target.filePath)
+      },
+      exportNotes: async (id, markdown, kind) => {
+        const label = kind === 'chat' ? 'Conversation' : 'Notes'
+        const filename =
+          storage
+            .book(id)
+            .title.replace(/[\\/:]/g, '-')
+            .slice(0, 92) +
+          ' — ' +
+          label +
+          '.md'
+        const target = await dialog.showSaveDialog(focused(), {
+          title: 'Export ' + label,
+          defaultPath: filename,
+          filters: [{ name: 'Markdown', extensions: ['md'] }],
+        })
+        if (target.canceled || !target.filePath) return false
+        await writeFile(
+          target.filePath,
+          kind === 'chat' ? storage.inlineChatMedia(id, markdown) : markdown,
+          'utf8',
+        )
+        return true
+      },
+      getMarks: async (id) => storage.marks(id),
+      putMark: async (mark) => storage.putMark(mark),
+      removeMark: async (id) => storage.removeMark(id),
+      chats: async (id) => storage.chats(id),
+      history: async (id) => storage.history(id),
+      saveChat: async (chat) => storage.saveChat(chat),
+      saveMessage: async (message, conversation) => storage.saveMessage(message, conversation),
+      deleteChat: async (id) => storage.deleteChat(id),
+      models: () => codex.models(true),
+      ask: (req) =>
+        codex.ask(
+          { ...req, clips: storage.resolveClips(req.bookId, req.clips) },
+          storage.book(req.bookId),
+        ),
+      stop: async (id) => codex.stop(id),
+      capture: async (rect) => {
+        const [width, height] = focused().getContentSize()
+        const x = clamp(Math.round(rect.x), 0, width - 1),
+          y = clamp(Math.round(rect.y), 0, height - 1)
+        const image = await focused().webContents.capturePage({
+          x,
+          y,
+          width: clamp(Math.round(rect.width), 1, width - x),
+          height: clamp(Math.round(rect.height), 1, height - y),
+        })
+        const jpeg = image.getSize().width > 1800 ? image.resize({ width: 1800 }) : image
+        return 'data:image/jpeg;base64,' + jpeg.toJPEG(92).toString('base64')
+      },
+      recognized: async (id) => storage.recognized(id),
+      recognize: async (id, page, image, rotation = 0) => {
+        storage.book(id)
+        if (!Number.isSafeInteger(page) || page < 1) throw new Error('Invalid page number.')
+        const orient = (lines: OCRLine[]) =>
+          rotation ? lines.map((line) => ({ ...line, rotation })) : lines
+        const result = orient(
+          await recognition.recognize(image, (lines) =>
+            send('ocr-preview', { id, page, lines: orient(lines) }),
+          ),
+        )
+        storage.saveRecognition(id, page, result)
+        return result
+      },
+      defineSelection: async () => focused().webContents.showDefinitionForSelection(),
+      openLink: async (raw) => {
+        const url = new URL(raw)
+        if (!['https:', 'http:'].includes(url.protocol))
+          throw new Error('Only web links can be opened.')
+        const { response } = await dialog.showMessageBox(focused(), {
+          type: 'question',
+          message: 'Open a link in your browser?',
+          detail: url.href.slice(0, 600),
+          buttons: ['Open Link', 'Cancel'],
+          defaultId: 0,
+          cancelId: 1,
+        })
+        if (response === 0) await shell.openExternal(url.href)
+      },
+    }
+  for (const [name, fn] of Object.entries(actions)) {
+    const method = fn as (...args: unknown[]) => Promise<unknown>
+    ipcMain.handle('folio:' + name, (e, ...args) => {
+      checkSource(e)
+      return method(...args)
+    })
+  }
+  ipcMain.on('folio:tool-result', (e, id, result) => {
+    checkSource(e)
+    codex.answer(id, result)
+  })
+  ipcMain.on('folio:dark', (e, dark) => {
+    checkSource(e)
+    win?.setBackgroundColor(dark ? '#1e1e1c' : '#faf9f7')
+  })
+  ipcMain.on('folio:ready', (e) => {
+    checkSource(e)
+    ready = true
+    void ingest()
+  })
+}
+
+app.on('open-file', (event, path) => {
+  event.preventDefault()
+  pending.push(path)
+  if (storage && app.isReady()) {
+    createWindow()
+    void ingest()
+  }
+})
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!hiddenTest) {
+      createWindow()
+      win?.focus()
+    }
+  })
+  app.whenReady().then(() => {
+    storage = new Storage(home, join(assets, 'shelf'))
+    codex = new Codex(
+      join(home, 'Reading Room'),
+      (event) => send('chat', event),
+      (request) => send('tool', request),
+    )
+    protocol.handle('folio', localResource)
+    session.defaultSession.setPermissionRequestHandler((_, permission, cb) =>
+      cb(permission === 'clipboard-sanitized-write'),
+    )
+    session.defaultSession.setPermissionCheckHandler(
+      (_, permission) => permission === 'clipboard-sanitized-write',
+    )
+    session.defaultSession.webRequest.onBeforeRequest((details, cb) => {
+      cb({ cancel: !/^(folio:|data:|blob:|devtools:|chrome-extension:)/.test(details.url) })
+    })
+    installHandlers()
+    installMenus()
+    createWindow()
+    if (!hiddenTest) app.on('activate', createWindow)
+  })
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit()
+  })
+  app.on('will-quit', () => {
+    codex?.close()
+    recognition.close()
+    storage?.close()
+  })
+}

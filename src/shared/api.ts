@@ -1,0 +1,84 @@
+import type {
+  Ask,
+  Book,
+  Chat,
+  ChatEvent,
+  CodexStatus,
+  ImportResult,
+  Library,
+  LibraryAction,
+  Mark,
+  Message,
+  Meta,
+  OCRLine,
+  ToolRequest,
+  ToolResult,
+} from './model'
+
+export type MenuCommand =
+  | 'import'
+  | 'folder'
+  | 'find'
+  | 'library'
+  | 'settings'
+  | 'readerSettings'
+  | 'chat'
+  | 'bookmark'
+  | 'contents'
+  | 'help'
+  | 'notes'
+  | 'newNote'
+  | 'capture'
+  | 'bigger'
+  | 'smaller'
+  | 'resetZoom'
+  | 'next'
+  | 'previous'
+export type IncomingFiles = { items: ImportResult[]; open: boolean; folder?: string | null }
+type Watch<T> = (listener: (value: T) => void) => () => void
+
+export type ImportMetadata = { id: string; metadata: Meta }
+export type ImportOutcome = { book: Book } | { error: string }
+
+export interface Folio {
+  library(): Promise<Library>
+  update(action: LibraryAction): Promise<void>
+  choose(): Promise<ImportResult[]>
+  drop(files: File[]): Promise<ImportResult[]>
+  finishImports(items: ImportMetadata[], folder: string | null): Promise<ImportOutcome[]>
+  abandon(id: string): Promise<void>
+  resetSamples(restore: boolean): Promise<Library>
+  chooseCover(): Promise<string | null>
+  editDetails(id: string, details: Meta): Promise<Library>
+  exportOriginal(id: string): Promise<void>
+  exportNotes(id: string, markdown: string, kind?: 'notes' | 'chat'): Promise<boolean>
+  getMarks(id: string): Promise<Mark[]>
+  putMark(mark: Mark): Promise<void>
+  removeMark(id: string): Promise<void>
+  chats(bookId: string): Promise<Chat[]>
+  saveChat(chat: Chat): Promise<void>
+  history(chatId: string): Promise<Message[]>
+  saveMessage(message: Message, conversation?: Chat): Promise<Message>
+  deleteChat(chatId: string): Promise<void>
+  models(): Promise<CodexStatus>
+  ask(request: Ask): Promise<void>
+  stop(requestId: string): Promise<void>
+  answerTool(callId: string, result: ToolResult): void
+  capture(rect: { x: number; y: number; width: number; height: number }): Promise<string>
+  recognized(id: string): Promise<{ page: number; lines: OCRLine[] }[]>
+  recognize(id: string, page: number, image: string, rotation?: number): Promise<OCRLine[]>
+  onRecognitionPreview: Watch<{ id: string; page: number; lines: OCRLine[] }>
+  defineSelection(): Promise<void>
+  openLink(url: string): Promise<void>
+  setDark(dark: boolean): void
+  ready(): void
+  onFiles: Watch<IncomingFiles>
+  onMenu: Watch<MenuCommand>
+  onChat: Watch<ChatEvent>
+  onTool: Watch<ToolRequest>
+}
+declare global {
+  interface Window {
+    folio: Folio
+  }
+}

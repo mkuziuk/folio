@@ -1,0 +1,232 @@
+.selection-menu {
+  position: fixed;
+  z-index: 75;
+  border-radius: 13px;
+  padding: 5px 6px;
+  max-width: calc(100vw - 20px);
+  animation: rise 0.16s ease-out;
+}
+.selection-tools,
+.highlight-options {
+  display: flex;
+  align-items: center;
+}
+.selection-tools {
+  gap: 1px;
+}
+.selection-tools .icon-btn {
+  width: 30px;
+  height: 30px;
+  color: var(--text);
+}
+.selection-tools .tool-rule {
+  width: 1px;
+  background: var(--line);
+  height: 18px;
+  margin: 0 4px;
+}
+.highlight-options {
+  gap: 2px;
+  flex-shrink: 0;
+  padding: 0 3px;
+}
+.highlighter {
+  position: relative;
+  width: 24px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+}
+.highlighter::before {
+  content: '';
+  position: absolute;
+  inset: 5px 2px;
+  background-color: var(--swatch);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #0000000c;
+  transition: transform 0.15s;
+}
+.highlighter:hover::before {
+  transform: scale(1.13);
+}
+.highlighter svg {
+  color: #2c271d;
+  position: relative;
+  stroke-width: 2.4;
+}
+.ask-selection {
+  font-size: 12.5px;
+  font-weight: 550;
+  gap: 6px;
+  color: var(--accent);
+  height: 30px;
+  padding: 0 9px;
+  margin-left: 4px;
+  background: var(--accent-tint);
+}
+.ask-selection:hover {
+  color: var(--accent-bold);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.note-preview {
+  max-width: 332px;
+  text-align: left;
+  white-space: pre-wrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  padding: 7px 10px 0;
+  margin-bottom: 8px;
+  line-height: 1.45;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.note-preview:hover {
+  color: var(--accent);
+}
+.note-editor {
+  width: min(475px, 90vw);
+}
+.note-editor blockquote {
+  font-family: var(--serif);
+  font-size: 16px;
+  border-left: 3px solid;
+  margin-bottom: 6px;
+  padding: 1px 0 1px 12px;
+  max-height: 132px;
+  color: var(--sub);
+  overflow: auto;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.note-editor > img {
+  max-width: 100%;
+  max-height: 160px;
+  display: block;
+  margin: 0 auto 10px;
+  border-radius: 6px;
+}
+.note-meta {
+  color: var(--muted);
+  font-size: 12px;
+  margin-bottom: 17px;
+}
+.note-editor textarea {
+  min-height: 110px;
+  max-height: 34vh;
+  resize: vertical;
+  line-height: 1.45;
+}
+.note-editor .actions {
+  margin-top: 16px;
+}
+.area-picker {
+  position: absolute;
+  inset: 0;
+  cursor: crosshair;
+  z-index: 30;
+  user-select: none;
+  touch-action: none;
+  overflow: hidden;
+  background: #27241924;
+}
+.area-picker.selecting {
+  background: none;
+}
+.area-picker.busy {
+  visibility: hidden;
+}
+.area-instruction {
+  position: absolute;
+  top: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  color: white;
+  background: #2c2c2ae8;
+  backdrop-filter: blur(16px);
+  box-shadow: 0 3px 12px #0002;
+  padding: 8px 10px 8px 14px;
+  border-radius: 11px;
+  cursor: default;
+  white-space: nowrap;
+}
+.area-instruction button {
+  width: 22px;
+  height: 22px;
+}
+.area-instruction button:hover {
+  background: #ffffff33;
+}
+.area-box {
+  position: absolute;
+  box-shadow:
+    0 0 0 3000px #241e1850,
+    0 0 0 1.5px white;
+  outline: 1.5px solid var(--ink-accent);
+  pointer-events: none;
+}
+.footnote-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(385px, calc(100cqw - 24px));
+  padding: 12px 16px 13px;
+  border-radius: 16px;
+  max-height: calc(100vh - 124px);
+}
+.footnote-heading,
+.footnote-actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 13px;
+}
+.footnote-heading {
+  margin-right: -5px;
+}
+.footnote-heading strong {
+  font-weight: 570;
+}
+.footnote-text {
+  max-height: min(34vh, 273px);
+  overflow-y: auto;
+  user-select: text;
+  white-space: pre-line;
+  font: 16px/1.53 var(--serif);
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.footnote-text:focus-visible {
+  box-shadow: 0 0 0 2px var(--accent-tint);
+  border-radius: 4px;
+}
+.footnote-actions {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  font-size: 12.5px;
+}
+.footnote-actions .text-btn {
+  color: var(--sub);
+  padding-left: 0;
+}
+.footnote-actions .text-btn:hover {
+  color: var(--accent);
+}
+@container (max-width:455px) {
+  .selection-tools .icon-btn {
+    width: 26px;
+  }
+  .selection-tools .ask-selection {
+    padding-inline: 7px;
+  }
+  .selection-tools .highlighter {
+    width: 22px;
+  }
+}

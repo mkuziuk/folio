@@ -1,0 +1,175 @@
+#!/usr/bin/env node
+// Protocol fixture for automated tests only. Never invoke a network service.
+import { createInterface } from 'node:readline'
+import { appendFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+
+let partialSent = false
+const audit = (event) => appendFileSync(process.env.FOLIO_TEST_AUDIT, JSON.stringify(event) + '\n')
+const send = (message) => process.stdout.write(JSON.stringify(message) + '\n')
+const respond = (id, result) => send({ id, result })
+const notify = (method, values) => send({ method, params: { threadId, ...values } })
+const model = (model, displayName, isDefault, efforts, speeds) => ({
+  model,
+  displayName,
+  isDefault,
+  defaultReasoningEffort: efforts[0],
+  supportedReasoningEfforts: efforts.map((reasoningEffort) => ({ reasoningEffort })),
+  inputModalities: ['text', 'image'],
+  serviceTiers: speeds,
+})
+const models = [
+  model(
+    'fixture-one',
+    'Test One',
+    true,
+    ['medium', 'low', 'high'],
+    [{ id: 'priority', name: 'Fast', description: 'Increased usage' }],
+  ),
+  model(
+    'fixture-two',
+    'Test Two',
+    false,
+    ['low', 'high', 'xhigh'],
+    [{ id: 'ultrafast', name: 'Ultrafast', description: 'Fastest option' }],
+  ),
+]
+let threadId, turnId, question, timeout
+function finish(text) {
+  const item = { id: 'article', type: 'agentMessage', phase: 'final_answer', text }
+  notify('item/started', { item: { ...item, text: '' } })
+  for (const delta of text.match(/[\s\S]{1,14}/g))
+    notify('item/agentMessage/delta', { itemId: item.id, delta })
+  notify('item/completed', { item })
+  notify('turn/completed', { turn: { id: turnId, status: 'completed', items: [item] } })
+}
+function tool(name, args) {
+  send({
+    method: 'item/tool/call',
+    id: 504,
+    params: { threadId, turnId, callId: 'lookup', tool: name, namespace: null, arguments: args },
+  })
+}
+createInterface({ input: process.stdin })
+  .on('line', (line) => {
+    const { id, method, params: p, result } = JSON.parse(line)
+    if (method === 'initialize') respond(id, { userAgent: 'test' })
+    if (method === 'model/list') respond(id, { data: models })
+    if (method === 'account/read')
+      respond(id, {
+        requiresOpenaiAuth: true,
+        account: process.env.FOLIO_TEST_SIGNED_OUT ? null : { type: 'chatgpt' },
+      })
+    if (method === 'thread/start') {
+      threadId = randomUUID()
+      audit({
+        type: 'thread',
+        methods: p.dynamicTools.map((t) => t.name),
+        environment: p.environments,
+        policy: p.approvalPolicy,
+        sandbox: p.sandbox,
+        ephemeral: p.ephemeral,
+      })
+      respond(id, { thread: { id: threadId } })
+    }
+    if (method === 'turn/start') {
+      turnId = randomUUID()
+      question = p.input.at(-1).text.split('\n').slice(1).join('\n')
+      const { openPage, references, earlierConversation, contents } = JSON.parse(
+        p.input[0].text.split('\n')[1],
+      )
+      const images = p.input.filter((item) => item.type === 'image').length
+      audit({
+        type: 'question',
+        question,
+        openPage,
+        references,
+        earlierConversation,
+        contents,
+        images,
+        model: p.model,
+        effort: p.effort,
+        speed: p.serviceTier,
+      })
+      respond(id, { turn: { id: turnId, status: 'inProgress' } })
+      notify('turn/started', { turn: { id: turnId } })
+      if (question === 'First attempt is interrupted') {
+        if (partialSent) {
+          finish('The complete answer [p. 1].')
+        } else {
+          partialSent = true
+          const item = { id: 'partial', type: 'agentMessage', phase: 'final_answer', text: '' }
+          notify('item/started', { item })
+          notify('item/agentMessage/delta', { itemId: item.id, delta: 'Partial evidence [p. 1]' })
+          timeout = setTimeout(() => finish('Delayed reply'), 20000)
+        }
+        return
+      }
+      if (question === 'Hold reply') {
+        timeout = setTimeout(() => finish('Delayed reply'), 20000)
+        return
+      }
+      if (question === 'Fail reply') {
+        notify('error', { willRetry: false, error: { message: 'Offline test' } })
+        return
+      }
+      if (question === 'Check after reflow') {
+        timeout = setTimeout(() => tool('read_pages', { first: openPage }), 1200)
+        return
+      }
+      if (question === 'Find seals') {
+        tool('search_book', { query: 'seals' })
+        return
+      }
+      if (question === 'Page three') {
+        tool('view_page', { page: 3 })
+        return
+      }
+      if (question === 'Read ahead') {
+        tool('read_pages', { first: 5 })
+        return
+      }
+      if (question === 'Inspect second') {
+        tool('read_pages', { first: 2 })
+        return
+      }
+      if (question === 'Compare pages') {
+        finish(
+          'The evidence [pp. 2–3] also appears later [pages 4, 5]. A literal `[p. 1]` and an invalid page [p. 20].',
+        )
+        return
+      }
+      if (question === 'Math sample') {
+        finish(
+          'Here is **math** $x^2 + y^2 = z^2$ [p. 1].\n\n![image](https://invalid.invalid/file.png)',
+        )
+        return
+      }
+      const page = references[0]?.page ?? openPage
+      finish(
+        (images ? 'The picture is attached. ' : 'The answer is **here**. ') + '[p. ' + page + ']',
+      )
+    }
+    if (!method && id === 504) {
+      const text = result.contentItems[0].text
+      const hasImage = result.contentItems.some((item) => item.type === 'inputImage')
+      audit({ type: 'result', text, hasImage, success: result.success })
+      finish(
+        !result.success
+          ? 'Access limited.'
+          : hasImage
+            ? 'A scanned diagram [p. 3].'
+            : text.includes('seals')
+              ? 'Seventeen seals [p. 2].'
+              : 'No matching passage.',
+      )
+    }
+    if (method === 'turn/interrupt') {
+      clearTimeout(timeout)
+      audit({ type: 'stop' })
+      respond(id, {})
+      notify('turn/completed', { turn: { id: turnId, status: 'interrupted', items: [] } })
+    }
+    if (method === 'thread/unsubscribe') respond(id, { status: 'unsubscribed' })
+  })
+  .on('close', () => process.exit(0))

@@ -1,0 +1,474 @@
+import { useCallback, useEffect, useRef, useState, Component, Suspense, lazy, memo } from 'react'
+import type { ReactNode, Ref } from 'react'
+import { Tooltip } from 'radix-ui'
+import { AlertCircle, BookPlus, Check, Files, FolderPlus, RefreshCcw, X } from 'lucide-react'
+import { errorMessage } from '../shared/model'
+import type { Book, ImportResult, Library, LibraryAction, Settings } from '../shared/model'
+import type { ImportMetadata } from '../shared/api'
+import { reduceLibrary } from '../shared/library'
+import { AppContext, type AlertInfo, type AppState } from './state'
+import { Busy, Modal, overlayOpen, useCurrent, useMenu } from './components/UI'
+import { Preferences, Guide } from './components/Preferences'
+import { Shelf, type ShelfActions } from './library/Shelf'
+
+const Reader = lazy(() => import('./reader/Reader'))
+type Notice = AlertInfo & { id: number }
+type ImportOptions = { folder?: string | null; open?: boolean; explicitFolder?: boolean }
+type Pending = { name: string; error?: string }
+function Alerts({ notice, close }: { notice?: Notice; close: () => void }) {
+  useEffect(() => {
+    if (!notice) return
+    const handle = window.setTimeout(close, notice.error ? 6500 : notice.action ? 4800 : 2400)
+    return () => window.clearTimeout(handle)
+  }, [notice, close])
+  return (
+    <div role="status" className="toast-region" aria-live="polite">
+      {notice && (
+        <div className="toast" key={notice.id}>
+          {notice.error ? <AlertCircle size={16} /> : <Check size={16} />}
+          <span>{notice.message}</span>
+          {notice.action && (
+            <button
+              onClick={() => {
+                close()
+                notice.onAction?.()
+              }}
+            >
+              {notice.action}
+            </button>
+          )}
+          {notice.error && (
+            <button className="toast-close" aria-label="Dismiss" onClick={close}>
+              <X size={15} />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+function useAppearance(settings?: Settings) {
+  const [systemDark, setSystemDark] = useState(
+    () => matchMedia('(prefers-color-scheme: dark)').matches,
+  )
+  useEffect(() => {
+    const query = matchMedia('(prefers-color-scheme: dark)')
+    const update = () => setSystemDark(query.matches)
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  const dark = settings?.appearance === 'system' ? systemDark : settings?.appearance === 'dark'
+  useEffect(() => {
+    document.documentElement.dataset.dark = String(dark)
+    window.folio.setDark(dark)
+  }, [dark])
+}
+
+// Keep the scroll position and current library filter while reading, without
+// rerendering a large hidden shelf after each turn of a page.
+const ShelfHost = memo(
+  function ShelfHost({
+    value,
+    actions,
+    dropTarget,
+  }: {
+    value: AppState
+    actions: Ref<ShelfActions>
+    dropTarget?: string
+  }) {
+    return (
+      <AppContext.Provider value={value}>
+        <div className="shelf-host" hidden={!!value.opened}>
+          <Shelf actions={actions} dropTarget={dropTarget} />
+        </div>
+      </AppContext.Provider>
+    )
+  },
+  (prev, next) =>
+    (!!prev.value.opened && !!next.value.opened) ||
+    (prev.value.library === next.value.library &&
+      prev.value.opened === next.value.opened &&
+      prev.dropTarget === next.dropTarget &&
+      prev.value.importing === next.value.importing),
+)
+
+function Application() {
+  const [library, setLibrary] = useState<Library>()
+  const [errorLoading, setErrorLoading] = useState('')
+  const [openId, setOpenId] = useState('')
+  const [modal, setModal] = useState<'settings' | 'help' | ''>('')
+  const [notice, setNotice] = useState<Notice>()
+  const [job, setJob] = useState('')
+  const [problems, setProblems] = useState<Pending[]>([])
+  const [dropTarget, setDropTarget] = useState<string>()
+  const shelfActions = useRef<ShelfActions>(null)
+  const noticeId = useRef(0)
+  const libraryRef = useCurrent(library)
+  const opened = library?.books.find((b) => b.id === openId)
+  useAppearance(library?.settings)
+  const alert = useCallback(
+    (value: string | AlertInfo) =>
+      setNotice({
+        ...(typeof value === 'string' ? { message: value } : value),
+        id: ++noticeId.current,
+      }),
+    [],
+  )
+  const dismiss = useCallback(() => setNotice(undefined), [])
+  const error = useCallback(
+    (e: unknown) => alert({ message: errorMessage(e), error: true }),
+    [alert],
+  )
+  const closeBook = useCallback(() => {
+    setOpenId('')
+    dismiss()
+  }, [dismiss])
+  const openBook = useCallback(
+    (book: Book) => {
+      setOpenId(book.id)
+      setModal('')
+      dismiss()
+    },
+    [dismiss],
+  )
+
+  const replace = useCallback(
+    (value: Library) => {
+      libraryRef.current = value
+      setLibrary(value)
+    },
+    [libraryRef],
+  )
+  const update = useCallback(
+    async (action: LibraryAction) => {
+      try {
+        const changed = reduceLibrary(libraryRef.current!, action)
+        replace(changed)
+        await window.folio.update(action)
+        return changed
+      } catch (e) {
+        error(e)
+        const reloaded = await window.folio.library()
+        replace(reloaded)
+        return reloaded
+      }
+    },
+    [replace, libraryRef, error],
+  )
+  const configure = useCallback(
+    (settings: Partial<Settings>) => {
+      void update({ type: 'settings', settings })
+    },
+    [update],
+  )
+
+  const queue = useRef(Promise.resolve())
+  const enqueue = useCallback(
+    (load: () => Promise<ImportResult[]>, options: ImportOptions = {}) => {
+      queue.current = queue.current
+        .then(async () => {
+          setJob('Adding books…')
+          const items = await load()
+          if (!items.length) return
+          const { readMetadata } = await import('./books')
+          const added: Book[] = [],
+            duplicates: Book[] = [],
+            failed: Pending[] = []
+          const pending: (ImportMetadata & { name: string })[] = []
+          const repeated: string[] = []
+          let size = 0,
+            lastCommit = performance.now()
+          const flush = async () => {
+            if (!pending.length) return
+            const batch = pending.splice(0)
+            const saved = await window.folio.finishImports(batch, options.folder ?? null)
+            const newBooks: Book[] = []
+            for (const [index, result] of saved.entries()) {
+              if ('book' in result) newBooks.push(result.book)
+              else {
+                await window.folio.abandon(batch[index].id)
+                failed.push({ name: batch[index].name, error: result.error })
+              }
+            }
+            added.push(...newBooks)
+            const current = libraryRef.current
+            if (current && newBooks.length)
+              replace({ ...current, books: [...newBooks.reverse(), ...current.books] })
+            size = 0
+            lastCommit = performance.now()
+          }
+          for (const [index, item] of items.entries()) {
+            if (item.error) failed.push(item)
+            else if (item.duplicate) duplicates.push(item.duplicate)
+            else if (item.pendingId) repeated.push(item.pendingId)
+            else if (item.info) {
+              if (index === 0 || !pending.length || performance.now() - lastCommit > 100) {
+                setJob(
+                  items.length === 1
+                    ? 'Reading ' + item.name
+                    : 'Adding book ' + (index + 1) + ' of ' + items.length,
+                )
+              }
+              try {
+                const metadata = await readMetadata(item.info)
+                pending.push({ id: item.info.id, metadata, name: item.name })
+                size += metadata.cover?.length ?? 0
+              } catch (e) {
+                await window.folio.abandon(item.info.id)
+                failed.push({ name: item.name, error: errorMessage(e) })
+              }
+            }
+            if (
+              pending.length >= 24 ||
+              size >= 4 * 1024 * 1024 ||
+              performance.now() - lastCommit > 130
+            )
+              await flush()
+          }
+          await flush()
+          if (repeated.length) {
+            const byId = new Map(libraryRef.current?.books.map((book) => [book.id, book]))
+            for (const id of repeated) {
+              const existing = byId.get(id)
+              if (existing) duplicates.push(existing)
+            }
+          }
+          if (failed.length) setProblems((prev) => [...prev, ...failed])
+          const target = options.folder
+          if (target === 'new' || target === 'favorites') {
+            const ids = [...new Set([...added, ...duplicates].map((b) => b.id))]
+            if (ids.length) {
+              shelfActions.current?.move(ids, target)
+              return
+            }
+          } else if (
+            target &&
+            options.explicitFolder &&
+            duplicates.some((b) => b.folder !== target)
+          ) {
+            shelfActions.current?.move(
+              duplicates.filter((b) => b.folder !== target).map((b) => b.id),
+              target,
+            )
+            return
+          }
+          const single = items.length === 1 ? (added[0] ?? duplicates[0]) : undefined
+          if (options.open && single) {
+            openBook(single)
+            return
+          }
+          if (single) {
+            const name = single.title.length > 48 ? single.title.slice(0, 48) + '…' : single.title
+            alert({
+              message: added.length
+                ? 'Added “' + name + '”'
+                : '“' + name + '” is already in your library',
+              action: 'Open',
+              onAction: () => openBook(single),
+            })
+          } else if (added.length || duplicates.length)
+            alert(
+              [
+                added.length && 'Added ' + added.length + (added.length > 1 ? ' books' : ' book'),
+                duplicates.length && duplicates.length + ' already in your library',
+              ]
+                .filter(Boolean)
+                .join(' · '),
+            )
+        })
+        .catch(error)
+        .finally(() => setJob(''))
+    },
+    [alert, error, openBook, libraryRef, replace],
+  )
+  const addBooks = useCallback(
+    (folder?: string | null) => enqueue(() => window.folio.choose(), { folder }),
+    [enqueue],
+  )
+
+  useEffect(() => {
+    const remove = window.folio.onFiles(({ items, open, folder }) =>
+      enqueue(async () => items, { open, folder }),
+    )
+    window.folio
+      .library()
+      .then((value) => {
+        replace(value)
+        window.folio.ready()
+      })
+      .catch((e) => setErrorLoading(errorMessage(e)))
+    return remove
+  }, [enqueue, replace])
+  useMenu((cmd) => {
+    if (overlayOpen()) return
+    if (cmd === 'settings') setModal('settings')
+    if (cmd === 'help') setModal('help')
+    if (cmd === 'library') closeBook()
+    if (cmd === 'import') addBooks(openId ? null : shelfActions.current?.destination)
+  })
+  useEffect(() => {
+    document.title = opened ? opened.title + ' — Folio' : 'Folio'
+  }, [opened?.title])
+
+  function dropZone(target: EventTarget | null) {
+    const folder =
+      target instanceof Element
+        ? target.closest<HTMLElement>('[data-drop-folder]')?.dataset.dropFolder
+        : undefined
+    return folder ?? (opened ? 'all' : (shelfActions.current?.destination ?? 'all'))
+  }
+
+  if (errorLoading) return <Failure error={errorLoading} />
+  if (!library)
+    return (
+      <div className="loading-view">
+        <Busy />
+      </div>
+    )
+  const dropName =
+    dropTarget === 'new'
+      ? 'a new folder'
+      : dropTarget === 'favorites'
+        ? 'Favorites'
+        : library.folders.find((f) => f.id === dropTarget)?.name
+  const value: AppState = {
+    library,
+    opened,
+    update,
+    configure,
+    replace,
+    openBook,
+    closeBook,
+    addBooks,
+    importing: !!job,
+    showSettings: () => setModal('settings'),
+    showHelp: () => setModal('help'),
+    alert,
+    error,
+  }
+  return (
+    <AppContext.Provider value={value}>
+      <Tooltip.Provider delayDuration={550} skipDelayDuration={180}>
+        <div
+          className="app"
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes('Files')) {
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'copy'
+              setDropTarget(dropZone(e.target))
+            }
+          }}
+          onDragLeave={(e) => {
+            if (!e.relatedTarget) setDropTarget(undefined)
+          }}
+          onDrop={(e) => {
+            e.preventDefault()
+            setDropTarget(undefined)
+            const files = Array.from(e.dataTransfer.files)
+            if (!files.length) return
+            const folder = dropZone(e.target)
+            const result = window.folio.drop(files)
+            enqueue(() => result, {
+              folder: folder === 'all' ? null : folder,
+              explicitFolder:
+                e.target instanceof Element && !!e.target.closest('[data-drop-folder]'),
+            })
+          }}
+        >
+          <ShelfHost value={value} actions={shelfActions} dropTarget={dropTarget} />
+          {opened && (
+            <ReaderBoundary key={opened.id} close={closeBook}>
+              <Suspense
+                fallback={
+                  <div className="loading-view">
+                    <Busy />
+                  </div>
+                }
+              >
+                <Reader book={opened} />
+              </Suspense>
+            </ReaderBoundary>
+          )}
+          {dropTarget && (
+            <div className="file-drop">
+              <div className="drop-label">
+                {dropName ? <FolderPlus /> : <BookPlus />} Add to {dropName ?? 'Library'}
+              </div>
+            </div>
+          )}
+          {job && (
+            <div className="import-job">
+              <Busy />
+              {job}
+            </div>
+          )}
+          {modal === 'settings' && (
+            <Preferences onClose={() => setModal('')} onGuide={() => setModal('help')} />
+          )}
+          {modal === 'help' && <Guide onClose={() => setModal('')} />}
+          {!!problems.length && (
+            <Modal
+              title="Some files couldn’t be opened"
+              onClose={() => setProblems([])}
+              className="import-error"
+            >
+              <div>
+                {problems.map((p, i) => (
+                  <div className="setting-row" key={i}>
+                    <Files size={19} />
+                    <div className="grow">
+                      <div>{p.name}</div>
+                      <p>{p.error}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="actions">
+                <button className="btn primary" onClick={() => setProblems([])}>
+                  Done
+                </button>
+              </div>
+            </Modal>
+          )}
+          <Alerts notice={notice} close={dismiss} />
+        </div>
+      </Tooltip.Provider>
+    </AppContext.Provider>
+  )
+}
+function Failure({ error, onClose }: { error: string; onClose?: () => void }) {
+  return (
+    <div className="loading-view failure">
+      <AlertCircle size={28} />
+      <h2>{onClose ? 'This book couldn’t be opened' : 'Folio couldn’t start'}</h2>
+      <p>{error}</p>
+      <button className="btn primary" onClick={onClose ?? (() => location.reload())}>
+        <RefreshCcw size={15} />
+        {onClose ? 'Back to library' : 'Try again'}
+      </button>
+    </div>
+  )
+}
+class ReaderBoundary extends Component<
+  { children: ReactNode; close?: () => void },
+  { error: string }
+> {
+  state = { error: '' }
+  static getDerivedStateFromError(e: unknown) {
+    return { error: errorMessage(e) }
+  }
+  render() {
+    return this.state.error ? (
+      <Failure error={this.state.error} onClose={this.props.close} />
+    ) : (
+      this.props.children
+    )
+  }
+}
+export function App() {
+  return (
+    <ReaderBoundary>
+      <Application />
+    </ReaderBoundary>
+  )
+}

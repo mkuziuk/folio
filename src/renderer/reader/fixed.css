@@ -1,0 +1,152 @@
+.fixed-host {
+  position: absolute;
+  scrollbar-gutter: stable both-edges;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  direction: ltr;
+}
+.fixed-track {
+  position: relative;
+  margin: 0 auto;
+}
+.fixed-sheet {
+  position: absolute;
+  background: white;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 1px;
+  box-shadow:
+    0 0 0 1px #0000000c,
+    1px 3px 14px #30200817;
+}
+.fixed-sheet canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  user-select: none;
+  pointer-events: none;
+}
+.fixed-host[data-tint='true'] .fixed-sheet {
+  background: var(--paper);
+}
+.fixed-host[data-tint='true'] canvas {
+  mix-blend-mode: multiply;
+}
+.reader[data-paper-dark='true'] .fixed-host[data-tint='true'] canvas {
+  filter: invert(0.95) hue-rotate(180deg);
+  mix-blend-mode: screen;
+}
+.sheet-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  font-size: 13px;
+  color: #777;
+}
+.sheet-loading:not(.failed) {
+  height: 18px;
+  width: 18px;
+  border: 2px solid #999;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.72s infinite linear;
+  opacity: 0;
+  animation-delay: 0.45s;
+}
+.fixed-sheet .textLayer {
+  color-scheme: only light;
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: transparent;
+  z-index: 1;
+  user-select: text;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1/var(--min-font-size));
+}
+.fixed-sheet .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+}
+.fixed-sheet .textLayer > :not(.markedContent, .scan-word),
+.fixed-sheet .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent {
+  display: contents;
+}
+.textLayer span[role='img'] {
+  user-select: none;
+  cursor: default;
+}
+.textLayer ::selection {
+  background-color: #69a5ff63;
+  color: transparent;
+}
+.sheet-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+  user-select: none;
+}
+.sheet-marks span {
+  position: absolute;
+  opacity: 0.5;
+  border-radius: 1px;
+}
+.reader[data-paper-dark='true'] .fixed-host[data-tint='true'] .sheet-marks {
+  mix-blend-mode: screen;
+}
+.sheet-link {
+  position: absolute;
+  z-index: 3;
+  cursor: pointer;
+  border-radius: 2px;
+}
+.sheet-link:hover {
+  background: #5b9bef26;
+}
+.sheet-marks span.found-quote {
+  background: #ffb034;
+  box-shadow: 0 1px 0 #e9792a;
+  opacity: 0.46;
+}
+.fixed-sheet .textLayer[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+.fixed-sheet .textLayer[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+.fixed-sheet .textLayer[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+.sheet-surface {
+  position: absolute;
+  inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
