@@ -28,6 +28,8 @@ export class ReaderApp {
     this.app = await electron.launch({
       executablePath: testExecutable(packaged),
       args: packaged ? [] : ['.'],
+      // Playwright otherwise adds --no-sandbox on Linux, masking broken installs.
+      chromiumSandbox: true,
       timeout: 20000,
       env: {
         ...process.env,
@@ -45,8 +47,10 @@ export class ReaderApp {
       if (/^https?:/.test(req.url())) this.external.push(req.url())
     })
     await this.page.waitForSelector('.shelf-inner')
-    await this.app.evaluate(({ BrowserWindow }) => {
+    await this.app.evaluate(({ app, BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0]
+      if (app.commandLine.hasSwitch('no-sandbox') || process.env.ELECTRON_DISABLE_SANDBOX)
+        throw new Error('Tests require the production Chromium sandbox.')
       if (
         w.isVisible() ||
         w.isFocused() ||

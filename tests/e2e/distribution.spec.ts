@@ -1,8 +1,17 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test } from './app'
 
 test('opens the bundled EPUB, an imported Markdown book and a persisted page note', async ({
   reader: r,
 }) => {
+  if (process.platform === 'linux') {
+    const pid = await r.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.getOSProcessId(),
+    )
+    const status = await readFile('/proc/' + pid + '/status', 'utf8')
+    expect(status).toMatch(/^Seccomp:\s+2$/m)
+    expect(status).toMatch(/^NoNewPrivs:\s+1$/m)
+  }
   await r.open('Moby Dick')
   await r.button('Back to library').click()
   const file = await r.newDocument(

@@ -43,33 +43,16 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist
-      - name: Test the macOS disk image
+      - name: Test the macOS disk image and local installation
         if: runner.os == 'macOS'
-        run: |
-          mount="$RUNNER_TEMP/FolioMount"
-          mkdir "$mount"
-          hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" release/files/*.dmg
-          trap 'hdiutil detach "$mount"' EXIT
-          codesign --verify --deep --strict "$mount/Folio.app"
-          FOLIO_TEST_APP="$mount/Folio.app" npm run test:package
-      - name: Install and test the Windows setup package
+        run: bash tests/fixtures/install-mac.sh
+      - name: Test Windows setup, reinstall, removal and the portable ZIP
         if: runner.os == 'Windows'
         shell: pwsh
-        run: |
-          $setup = (Get-Item release/files/*-Setup.exe).FullName
-          $result = Start-Process -FilePath $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-' -Wait -PassThru
-          if ($result.ExitCode -ne 0) { throw "Setup failed with exit code $($result.ExitCode)" }
-          $env:FOLIO_TEST_APP = Join-Path $env:LOCALAPPDATA 'Programs\Folio'
-          npm run test:package
-      - name: Install and test the Linux package
+        run: ./tests/fixtures/install-windows.ps1
+      - name: Test Linux DEB and tar.gz with Chromium sandboxing
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends xvfb xauth fonts-liberation ./release/files/*.deb
-          stat -c '%a %U:%G %n' /opt/folio /opt/folio/Folio /opt/folio/chrome-sandbox
-          test -x /opt/folio/Folio
-          test -u /opt/folio/chrome-sandbox
-          FOLIO_TEST_APP=/opt/folio xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
+        run: bash tests/fixtures/install-linux.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Folio-${{ matrix.name }}-${{ matrix.arch }}
@@ -85,6 +68,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      attestations: write
+      id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -107,6 +92,12 @@ jobs:
           done
           sha256sum Folio-* > SHA256SUMS
           sha256sum --check SHA256SUMS
+      - name: Attest the ten installers and their checksum file
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/files/*
+          create-storage-record: false
       - name: Publish the verified version tag
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         env:

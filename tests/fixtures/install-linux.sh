@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+[[ "$RUNNER_ENVIRONMENT" == github-hosted && $EUID -ne 0 ]]
+sudo apt-get update -qq
+sudo apt-get install -y --no-install-recommends xvfb xauth fonts-liberation desktop-file-utils ./release/files/*.deb
+desktop-file-validate /usr/share/applications/folio-reader.desktop
+test "$(readlink -f /usr/bin/folio-reader)" = /opt/folio/Folio
+test -x /opt/folio/Folio
+test "$(stat -c '%a:%u:%g' /opt/folio/chrome-sandbox)" = 4755:0:0
+test -z "$(find /opt/folio -not -type l -perm /022 -print -quit)"
+FOLIO_TEST_APP=/opt/folio xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
+
+# Test the extracted archive without relying on the DEB's privileged helper.
+portable="$RUNNER_TEMP/Portable app"
+mkdir "$portable"
+tar --no-same-owner -xzf release/files/*.tar.gz -C "$portable"
+cmp "$portable/Folio/Folio" /opt/folio/Folio
+cmp resources/packaging/install-linux.txt "$portable/Folio/INSTALL.txt"
+test ! -u "$portable/Folio/chrome-sandbox"
+sudo apt-get remove -y folio-reader
+test ! -e /opt/folio/Folio
+test ! -L /usr/bin/folio-reader
+FOLIO_TEST_APP="$portable/Folio" xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package

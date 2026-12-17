@@ -28,6 +28,7 @@ async function mac() {
   const output = join(files, 'Folio-macOS-' + arch + '.dmg')
   run('/usr/bin/ditto', app + '.app', join(staging, 'Folio.app'))
   await symlink('/Applications', join(staging, 'Applications'))
+  await copyFile('resources/packaging/install-mac.txt', join(staging, 'Install Folio.txt'))
   run(
     '/usr/bin/hdiutil',
     'create',
@@ -46,7 +47,7 @@ async function mac() {
   run('/usr/bin/hdiutil', 'verify', '-quiet', output)
 }
 
-function windows() {
+async function windows() {
   const name = 'Folio-Windows-' + arch
   const iscc =
     [
@@ -66,6 +67,7 @@ function windows() {
     'resources/packaging/Folio.iss',
   )
   const archive = join(files, name + '.zip')
+  await copyFile('resources/packaging/install-windows.txt', join(app, 'INSTALL.txt'))
   run('tar.exe', '-a', '-cf', archive, '-C', 'release', 'Folio')
   run('tar.exe', '-tf', archive, 'Folio/Folio.exe')
 }
@@ -109,6 +111,7 @@ async function linux() {
   )
   run('dpkg-deb', '--root-owner-group', '-Zxz', '-z5', '--build', staging, name + '.deb')
   run('dpkg-deb', '--info', name + '.deb')
+  await copyFile('resources/packaging/install-linux.txt', join(app, 'INSTALL.txt'))
   run(
     'tar',
     '--owner=0',
@@ -125,7 +128,7 @@ async function linux() {
 
 try {
   if (platform === 'darwin') await mac()
-  else if (platform === 'win32') windows()
+  else if (platform === 'win32') await windows()
   else if (platform === 'linux') await linux()
   else throw new Error('Unsupported platform: ' + platform)
   console.log('Created Folio ' + version + ' downloads in ' + files)
