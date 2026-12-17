@@ -157,6 +157,7 @@ export interface Clip extends Location {
   pinned?: boolean
   endOffset?: number
   query?: string
+  match?: TextSpan
   kind: 'text' | 'page' | 'image' | 'area'
   label: string
   text: string

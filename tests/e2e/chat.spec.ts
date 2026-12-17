@@ -620,12 +620,16 @@ test('attaches a search result without leaving the current page and highlights i
   await expect(r.sheet(1)).toBeVisible()
   await expect(r.label('Question for Codex')).toHaveValue('Inspect second')
   await expect(r.button('Preview Passage · p. 2')).toBeVisible()
+  await r.button('Preview Passage · p. 2').click()
+  await expect(p.locator('.ref-body mark')).toHaveText('turquoise')
+  await expect(p.locator('.ref-body mark')).toBeInViewport()
+  await p.keyboard.press('Escape')
   await r.button('Send question').click()
   await expect(p.locator('.chat-answer')).toContainText('Seventeen seals')
   const events = await r.audit()
   expect(events[1].openPage).toBe(1)
   expect(events[1].references).toMatchObject([
-    { page: 2, text: expect.stringContaining('turquoise pennant') },
+    { page: 2, matchedText: 'turquoise', text: expect.stringContaining('turquoise pennant') },
   ])
   await r.button('Go to cited page 2').click()
   await expect(r.sheet(2)).toBeVisible()

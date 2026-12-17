@@ -179,9 +179,9 @@ function SearchResults({
           >
             <span className="hit-label">Page {hit.page}</span>
             <span>
-              {hit.before && '…' + hit.before + ' '}
+              {hit.before && '…' + hit.before}
               <mark>{hit.match}</mark>
-              {hit.after && ' ' + hit.after + '…'}
+              {hit.after && hit.after + '…'}
             </span>
           </button>
           <button

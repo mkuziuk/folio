@@ -579,6 +579,7 @@ class FixedLayout implements ViewPort {
       kind: 'text',
       label: 'Passage · p. ' + page,
       text: excerpt.text,
+      match: excerpt.match,
       page,
       span,
       query: hit.match,

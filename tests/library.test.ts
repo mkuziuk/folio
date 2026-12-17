@@ -166,6 +166,8 @@ it('cuts search excerpts at paragraph and spoiler boundaries without losing the 
   const start = text.indexOf('boat')
   const match = { start, end: start + 4 }
   const limit = text.indexOf(' Next')
+  const excerpt = passageExcerpt(text, match)!
+  expect(excerpt.text.slice(excerpt.match.start, excerpt.match.end)).toBe('boat')
   expect(passageExcerpt(text, match)?.text).toBe('The boat floats here. Next comes the secret.')
   expect(passageExcerpt(text, match, limit)?.text).toBe('The boat floats here.')
   expect(passageExcerpt(text, match, start + 2)).toBeUndefined()

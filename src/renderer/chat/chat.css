@@ -455,6 +455,11 @@
 .ref-body blockquote:not(:first-child) {
   margin-top: 9px;
 }
+.ref-body mark {
+  color: inherit;
+  background: color-mix(in srgb, var(--mark-yellow) 55%, transparent);
+  border-radius: 3px;
+}
 
 .add-context {
   min-width: 215px;

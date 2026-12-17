@@ -185,6 +185,7 @@ export function makeInput(ask: Ask, book: Pick<Book, 'title' | 'author'>) {
       page: c.page,
       chapter: c.chapter,
       text: c.text.slice(0, 16000),
+      matchedText: c.match ? c.text.slice(c.match.start, c.match.end).slice(0, 512) : undefined,
       image: imageData(c.image) ? 'Attached reference ' + (i + 1) : undefined,
     })),
   }
@@ -235,6 +236,7 @@ type Active = {
   ask: Ask
   thread?: string
   turn?: string
+  interruptPending?: boolean
   final: string
   stream: string
   item?: string
@@ -464,7 +466,9 @@ export class Codex {
         environments: [],
       })
       state.turn = turn.id
-      if (this.active !== state) this.interrupt(state)
+      // The CLI can emit turn/completed in the same read as the start
+      // response. Only an explicit stop or timeout warrants a late interrupt.
+      if (state.interruptPending) this.interrupt(state)
     } catch (error) {
       if (this.active === state)
         this.finish({ id: ask.id, type: 'error', text: errorMessage(error) })
@@ -625,10 +629,13 @@ export class Codex {
       void this.rpc('thread/unsubscribe', { threadId: state.thread }).catch(() => {})
   }
   private interrupt(state: Active) {
-    if (this.child && state.thread && state.turn)
-      void this.rpc('turn/interrupt', { threadId: state.thread, turnId: state.turn }).catch(
-        () => {},
-      )
+    if (!this.child || !state.thread) return
+    if (!state.turn) {
+      state.interruptPending = true
+      return
+    }
+    state.interruptPending = false
+    void this.rpc('turn/interrupt', { threadId: state.thread, turnId: state.turn }).catch(() => {})
   }
   stop(id: string) {
     const state = this.active

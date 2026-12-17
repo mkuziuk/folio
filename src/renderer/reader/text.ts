@@ -27,8 +27,15 @@ export function passageExcerpt(text: string, match: TextSpan, limit = text.lengt
     const previous = text.slice(match.end, end).search(/\s\S*$/)
     if (previous !== -1) end = match.end + previous
   }
-  const excerpt = text.slice(start, end).replaceAll('\ufffc', ' ').trim()
-  return excerpt ? { text: excerpt, endOffset: end } : undefined
+  const raw = text.slice(start, end).replaceAll('\ufffc', ' ')
+  const excerpt = raw.trim()
+  if (!excerpt) return
+  const offset = start + (raw.length - raw.trimStart().length)
+  return {
+    text: excerpt,
+    endOffset: end,
+    match: { start: match.start - offset, end: match.end - offset },
+  }
 }
 
 const block = new Set(
@@ -229,9 +236,15 @@ export function* findInText(text: string, query: string) {
       end = folded.offset(item.index! + item[0].length, true)
     yield {
       span: { start, end },
-      before: clean(text.slice(Math.max(start - 58, 0), start).replaceAll('\ufffc', ' ')),
+      before: text
+        .slice(Math.max(start - 58, 0), start)
+        .replace(/[\s\ufffc]+/g, ' ')
+        .trimStart(),
       match: text.slice(start, end),
-      after: clean(text.slice(end, end + 88).replaceAll('\ufffc', ' ')),
+      after: text
+        .slice(end, end + 88)
+        .replace(/[\s\ufffc]+/g, ' ')
+        .trimEnd(),
     } satisfies Omit<Hit, 'page' | 'offset'>
   }
 }

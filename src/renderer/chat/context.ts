@@ -185,7 +185,7 @@ export async function consultBook(tool: BookTool, ctx: BookAccess): Promise<Tool
         const location = { page: hit.page, offset: hit.offset, span: hit.span, query: tool.query }
         if (!anchors.has(hit.page)) anchors.set(hit.page, location)
         if (!locations.has(hit.page)) locations.set(hit.page, location)
-        return '[p. ' + hit.page + '] ' + clean([hit.before, hit.match, hit.after].join(' '))
+        return '[p. ' + hit.page + '] ' + clean(hit.before + hit.match + hit.after)
       })
     ctx.record?.({ kind: 'search', query: tool.query, locations: [...locations.values()] })
     return {

@@ -163,4 +163,23 @@ describe('Codex process recovery', () => {
       { type: 'result', id: 'second', text: 'New answer' },
     ])
   })
+
+  it('does not interrupt a completed turn when start and completion arrive together', async () => {
+    server.child.stdin.on('data', (buffer) => {
+      if (JSON.parse(buffer.toString()).method === 'turn/start') server.finish(1, 'Quick answer')
+    })
+    await codex.ask(ask, book)
+    expect(events).toEqual([{ type: 'result', id: 'first', text: 'Quick answer' }])
+    expect(server.methods).not.toContain('turn/interrupt')
+    expect(server.methods.filter((method) => method === 'thread/unsubscribe')).toHaveLength(1)
+  })
+
+  it('interrupts exactly once if the reader stops before the CLI returns a turn ID', async () => {
+    server.child.stdin.on('data', (buffer) => {
+      if (JSON.parse(buffer.toString()).method === 'turn/start') codex.stop(ask.id)
+    })
+    await codex.ask(ask, book)
+    expect(events).toEqual([{ type: 'stopped', id: 'first' }])
+    expect(server.methods.filter((method) => method === 'turn/interrupt')).toHaveLength(1)
+  })
 })

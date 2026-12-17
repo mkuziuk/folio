@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { labeledPage } from '../../shared/pageLabels'
 import type { ReactNode } from 'react'
 import Markdown from 'react-markdown'
@@ -76,6 +76,17 @@ export function ClipIcon({ clip }: { clip: Clip }) {
 }
 
 function ReferenceBody({ clip, show }: { clip: Clip; show: (clip: Clip) => void }) {
+  const mark = useRef<HTMLElement>(null)
+  const text = clip.text.slice(0, 16000)
+  const match = clip.match
+  useLayoutEffect(() => {
+    const word = mark.current
+    const preview = word?.closest<HTMLElement>('.ref-body')
+    if (!word || !preview) return
+    const bounds = word.getBoundingClientRect()
+    preview.scrollTop +=
+      bounds.top - preview.getBoundingClientRect().top + (bounds.height - preview.clientHeight) / 2
+  }, [clip])
   return (
     <>
       {clip.image && (
@@ -83,7 +94,19 @@ function ReferenceBody({ clip, show }: { clip: Clip; show: (clip: Clip) => void 
           <img src={clip.image} alt="Attached book illustration" />
         </button>
       )}
-      {clip.text && <blockquote>{clip.text.slice(0, 16000)}</blockquote>}
+      {text && (
+        <blockquote>
+          {match ? (
+            <>
+              {text.slice(0, match.start)}
+              <mark ref={mark}>{text.slice(match.start, match.end)}</mark>
+              {text.slice(match.end)}
+            </>
+          ) : (
+            text
+          )}
+        </blockquote>
+      )}
       {clip.text.length > 16000 && <small>Only the first 16,000 characters are shared.</small>}
       {!clip.image && !clip.text && <p>No text on this page.</p>}
     </>
