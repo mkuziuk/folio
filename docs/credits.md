@@ -23,6 +23,6 @@ Nine custom shelf jackets were generated for Folio. _Pride and Prejudice_ displa
 
 ## Software
 
-Folio uses Electron, React, Radix UI, and Lucide. Thanks to the maintainers of [foliate-js](https://github.com/johnfactotum/foliate-js), [PDF.js](https://github.com/mozilla/pdf.js), [djvu-rs](https://github.com/matyushkin/djvu-rs), [Mammoth](https://github.com/mwilliamson/mammoth.js), zip.js, libarchive.js, fflate, DOMPurify, unified, remark, rehype, highlight.js, CodeMirror, KaTeX, and their dependencies. Apple Vision performs text recognition on this Mac. The optional reading companion uses your own installation of Codex CLI.
+Folio uses Electron, React, Radix UI, and Lucide. Thanks to the maintainers of [foliate-js](https://github.com/johnfactotum/foliate-js), [PDF.js](https://github.com/mozilla/pdf.js), [djvu-rs](https://github.com/matyushkin/djvu-rs), [Mammoth](https://github.com/mwilliamson/mammoth.js), zip.js, libarchive.js, fflate, DOMPurify, unified, remark, rehype, highlight.js, CodeMirror, KaTeX, and their dependencies. Apple Vision performs text recognition on macOS. Windows and Linux include [Tesseract.js Core](https://github.com/naptha/tesseract.js-core) and [English and Russian language data](https://github.com/naptha/tessdata) for offline recognition. Folio also uses [UTIF](https://github.com/photopea/UTIF.js) for TIFF images. The optional reading companion uses your own installation of Codex CLI.
 
-The packaged application includes software notices in `Contents/Resources/Notices.txt` and `Contents/Resources/LICENSES.chromium.html`.
+The packaged application includes `Notices.txt` and `LICENSES.chromium.html` under `Contents/Resources` on macOS and `resources` on Windows and Linux.

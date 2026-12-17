@@ -290,7 +290,12 @@ test('renders whole illustrated or text-only EPUB pages as visual references', a
   const question = (await r.audit()).find((e) => e.type === 'question')
   expect(question.images).toBe(2)
   expect(question.references[0].text).toContain('Alice was beginning')
-  expect(question.references[1].text).toContain('waistcoat-pocket')
+  // A taller reading area can move the watch onto the first page. The
+  // second reference should still follow Alice down the rabbit-hole.
+  expect(question.references[1].text).toContain('rabbit-hole')
+  expect(question.references[0].text + ' ' + question.references[1].text).toContain(
+    'waistcoat-pocket',
+  )
   expect(question.references[0].page + 1).toBe(question.references[1].page)
 })
 
