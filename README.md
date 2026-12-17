@@ -2,7 +2,7 @@
 
 A personal Mac reader with a single-window library, adjustable pages and a Codex conversation alongside the book.
 
-Open **Folio** from your Applications folder. The packaged copy is also in [release/Folio.app](release/Folio.app). You can read offline without opening Terminal. Press **⌘/** at any time for the in-app guide.
+Open **Folio** from your personal Applications folder (`~/Applications/Folio.app`). The packaged copy is also in [release/Folio.app](release/Folio.app). You can read offline without opening Terminal. Press **⌘/** at any time for the in-app guide.
 
 ![Folio’s library with ten complete books](docs/library.png)
 
@@ -11,7 +11,7 @@ Open **Folio** from your Applications folder. The packaged copy is also in [rele
 1. **Add a book.** Click **Add books** or drag files or a folder from Finder. For a single document, Finder’s **Open With → Folio** imports it and opens the reader. Folio works with a local copy. Moving the original later will not affect your place. During a folder import, **Stop** keeps books already added and discards unfinished copies.
 2. **Arrange your shelf.** Drag a cover between books to reorder it. Drop it on a folder, the new-folder icon, or **Favorites**. Drop on **All books** to move it out of its folder. Hold **⌘** or **Shift** to select several. Right-click a cover to change the title, author or artwork, save a copy, mark it finished or remove it.
 3. **Click a cover.** Use the arrow keys, the outer margins or the controls at the bottom. Click the page number to jump. Open the contents panel for chapters, bookmarks, notes or document thumbnails.
-4. **Make the page yours.** In **Aa**, try Single page, Two pages or Scroll. Choose a paper color, brightness, typeface, spacing or width. Turn on **Customize for this book** first to keep its settings separate. A narrow window automatically fits one page.
+4. **Make the page yours.** In [**Aa**](docs/settings.png), try Single page, Two pages or Scroll. Choose a paper color, brightness, typeface, spacing or width. Turn on **Customize for this book** first to keep its settings separate. A narrow window automatically fits one page.
 5. **Come back to a passage.** Select words or right-click a paragraph. Choose a highlight color, add a note or ask Codex. Click a highlight to edit it. A footnote opens in place. Following a link, search result or citation gives you a way back.
 
 The ten starter books are complete editions. You can remove or restore them from **Settings**. Removing a book also deletes its local progress, notes and conversations. Your original files stay in place.
@@ -24,13 +24,23 @@ Press **⌘J**. The three menus below the question box select the **model**, **r
 
 - **Ask about the page.** Click its chip to preview the context. Pin it to refer back while turning pages. The **×** removes a reference.
 - **Ask about a passage.** Select it and choose **Ask Codex**. Explicit references replace automatic current-page context. Use **+** to add the current page alongside them.
-- **Compare passages without losing your place.** Choose **+ → Find a passage…** or press **⌘F**. Use **Ask Codex** beside a match to attach its surrounding text. Click the reference to preview it before sending.
+- **Compare passages without losing your place.** Choose **+ → Find a passage…** or press **⌘F**. Use **Ask Codex** beside a match to attach its surrounding text. Click the reference to [preview the match](docs/passage.png) before sending.
 - **Compare pages.** Choose **+ → Add pages…** and enter a number or range such as `12–14`. You can attach up to eight references, including saved notes and bookmarks.
 - **Inspect a figure.** Click an illustration or use **⇧⌘X** to draw a box over a diagram or scan. Enlarge it and move around to ask about a detail. Use **Include page image** for the whole page. Choose a model with image support.
 - **Check the answer.** Click a page reference to return to the supporting passage. The book lookup menu under an answer shows which searches or pages were used. The bookmark button saves the answer as an editable note.
 - **Follow up.** Pin references to keep them in view, or open a past reference and choose **Use in next question**. Conversations are grouped by book. Use the history button to switch, rename, export or delete them.
 
 Close the panel to keep reading while Codex works. Leaving the book stops the question. You can return to the conversation and retry an interrupted reply. A reply can be wrong, so check the cited text.
+
+### Try a diagram and a page lookup
+
+Drag the five-page [Harbor Almanac](output/pdf/Harbor-Almanac.pdf) onto the shelf. It’s a fictional field journal made for trying Folio. On page 3, press **⇧⌘X**, draw a box around the three markers and their labels, and select **Ask Codex**. With book search enabled and spoilers allowed, try this question.
+
+> Which of these markers is tallest? When did the keeper light the lamp on page 4? Check the book and cite both pages.
+
+The eastern marker is tallest. Click **p. 4** in the answer to [check the time in the journal](docs/citation.png). Page 3 is an image. Use **Recognize text** to highlight the field note below the diagram. On page 5, each log entry is a link back to its page.
+
+![A live Codex reply using a selected diagram and a page lookup](docs/example.png)
 
 ### What gets shared
 
