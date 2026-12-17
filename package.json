@@ -1,9 +1,11 @@
 {
   "name": "folio-reader",
   "productName": "Folio",
-  "version": "1.1.0",
-  "description": "A personal library, book reader and reading companion for macOS.",
+  "version": "1.2.0",
+  "description": "A personal library, book reader and Codex companion for macOS, Windows and Linux.",
   "private": true,
+  "homepage": "https://github.com/mkuziuk/folio",
+  "repository": "github:mkuziuk/folio",
   "author": "Folio",
   "type": "module",
   "main": "dist/main/index.cjs",
@@ -20,6 +22,8 @@
     "@codemirror/commands": "6.11.2",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/rus": "1.0.0",
     "@zip.js/zip.js": "2.27.0",
     "djvu-rs": "0.46.0",
     "dompurify": "3.5.1",
@@ -45,8 +49,10 @@
     "remark-math": "6.0.0",
     "remark-parse": "11.0.0",
     "remark-rehype": "11.1.2",
+    "tesseract.js-core": "6.1.2",
     "unified": "11.0.5",
     "unist-util-visit": "5.2.0",
+    "utif2": "4.1.0",
     "yaml": "2.9.1"
   },
   "devDependencies": {

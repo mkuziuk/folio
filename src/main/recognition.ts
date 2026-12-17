@@ -1,4 +1,5 @@
-import { type ChildProcessByStdio, spawn } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { Worker } from 'node:worker_threads'
 import { existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import type { Readable, Writable } from 'node:stream'
@@ -10,12 +11,28 @@ type Task = {
   resolve: (lines: OCRLine[]) => void
   reject: (error: Error) => void
 }
-type Worker = ChildProcessByStdio<Writable, Readable, null>
+type Engine = { stdin: Writable; stdout: Readable; kill(): void }
 
-/** Vision can take a while to warm up on some Macs. Reuse it across nearby
- * pages, and release the model after the reader has been idle for a bit. */
+function launch(program: string, failed: () => void): Engine {
+  if (program.endsWith('.cjs')) {
+    const worker = new Worker(program, { stdin: true, stdout: true })
+    worker.on('error', failed)
+    worker.on('exit', failed)
+    return {
+      stdin: worker.stdin!,
+      stdout: worker.stdout,
+      kill: () => void worker.terminate(),
+    }
+  }
+  const child = spawn(program, [], { stdio: ['pipe', 'pipe', 'ignore'] })
+  child.on('error', failed)
+  child.on('exit', failed)
+  return child
+}
+
+/** Reuse the local model across nearby pages and release it after idle time. */
 export class Recognition {
-  private worker?: Worker
+  private worker?: Engine
   private active?: Task
   private queue: Task[] = []
   private timer?: ReturnType<typeof setTimeout>
@@ -23,7 +40,7 @@ export class Recognition {
   constructor(private program: string) {}
 
   async recognize(image: string, preview: Task['preview']) {
-    if (!existsSync(this.program)) throw new Error('Text recognition requires the macOS build.')
+    if (!existsSync(this.program)) throw new Error('The local text recognition engine is missing.')
     if (image.length > 32_000_000 || !/^data:image\/(png|jpeg);base64,[a-zA-Z0-9+/=]+$/.test(image))
       throw new Error('This image cannot be recognized.')
     if (this.queue.length > 8) throw new Error('Please wait for text recognition to finish.')
@@ -33,15 +50,13 @@ export class Recognition {
     })
   }
   private start() {
-    const worker = spawn(this.program, [], { stdio: ['pipe', 'pipe', 'ignore'] })
-    this.worker = worker
     const failed = () => {
       if (worker === this.worker)
         this.close(new Error('Text recognition did not complete. Please try again.'))
     }
-    worker.on('error', failed)
+    const worker = launch(this.program, failed)
+    this.worker = worker
     worker.stdin.on('error', failed)
-    worker.on('exit', failed)
     createInterface({ input: worker.stdout }).on('line', (line) => {
       const task = this.active
       if (this.worker !== worker || !task) return
@@ -51,7 +66,7 @@ export class Recognition {
           if (result.lines.length) task.preview(result.lines)
           return
         }
-        if (result.failed) task.reject(new Error('macOS couldn’t recognize this page.'))
+        if (result.failed) task.reject(new Error('Folio couldn’t recognize this page.'))
         else task.resolve(result.lines)
         this.active = undefined
         this.run()

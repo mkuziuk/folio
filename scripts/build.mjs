@@ -65,5 +65,7 @@ if (process.platform === 'darwin') {
     if (!existsSync(out) || statSync(out).mtimeMs < statSync(src).mtimeMs)
       execFileSync('swiftc', ['-O', src, '-o', out], { stdio: 'inherit' })
   }
+} else {
+  await import('./ocr.mjs')
 }
 console.log('Folio is ready.')

@@ -710,7 +710,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               </Tip>
             )}
             {fixed && !scan.active && (reading?.noText || recognizing) && (
-              <Tip label="Recognize text on this page with macOS">
+              <Tip label="Recognize text on this page locally">
                 <button
                   onClick={() => void recognize()}
                   disabled={recognizing}

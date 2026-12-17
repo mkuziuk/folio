@@ -1,3 +1,4 @@
+import { shortcutLabel } from '../platform'
 import { forwardRef, useEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, ReactElement, ReactNode, Ref } from 'react'
 import { Dialog, DropdownMenu, Popover, Tooltip, Switch } from 'radix-ui'
@@ -42,7 +43,7 @@ export function Tip({
       <Tooltip.Portal>
         <Tooltip.Content className="tooltip" sideOffset={7} side={side} collisionPadding={8}>
           {label}
-          {shortcut && <kbd>{shortcut}</kbd>}
+          {shortcut && <kbd>{shortcutLabel(shortcut)}</kbd>}
         </Tooltip.Content>
       </Tooltip.Portal>
     </Tooltip.Root>
@@ -211,7 +212,7 @@ export function MenuItem({
     >
       {icon}
       <span className="grow">{children}</span>
-      {shortcut && <kbd>{shortcut}</kbd>}
+      {shortcut && <kbd>{shortcutLabel(shortcut)}</kbd>}
       {checked !== undefined &&
         (checked ? (
           <Check size={15} strokeWidth={2.2} className="accent" />

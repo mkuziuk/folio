@@ -1,3 +1,4 @@
+import { shortcutLabel } from '../platform'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Bookmark,
@@ -77,7 +78,7 @@ function ScanControl({ job }: { job: ScanJob }) {
                 ? 'Checking page ' + progress.page + ' of ' + progress.total
                 : 'Checking for scans…'}
           </strong>
-          <p>Text is saved on this Mac.</p>
+          <p>Text is saved on this device.</p>
         </div>
         <button className="text-btn" disabled={stopping} onClick={job.stop}>
           Stop
@@ -106,7 +107,7 @@ function ScanControl({ job }: { job: ScanJob }) {
       <ScanText size={17} />
       <div className="grow">
         <strong>Recognize scanned pages</strong>
-        <p>Make scans searchable on this Mac.</p>
+        <p>Make scans searchable offline.</p>
       </div>
       <ChevronRight size={14} />
     </button>
@@ -364,7 +365,7 @@ function Notes({
   if (!items.length)
     return bookmarks ? (
       <Blank icon={<Bookmark size={26} />} label="No bookmarks yet">
-        Click the bookmark above a page or press ⌘ D to save your place.
+        Click the bookmark above a page or press {shortcutLabel('⌘ D')} to save your place.
       </Blank>
     ) : (
       <>

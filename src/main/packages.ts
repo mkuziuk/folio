@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { openAsBlob } from 'node:fs'
 import { lstat, open, readdir, rm } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { BlobReader, TextReader, ZipWriter } from '@zip.js/zip.js'
 import type { ImportResult } from '../shared/model'
 
@@ -68,7 +68,7 @@ export async function packFiles(
       signal?.throwIfAborted()
       if (!(await lstat(path)).isFile())
         throw new Error('A book resource changed while it was being copied.')
-      await writer.add(name, new BlobReader(await openAsBlob(path)), {
+      await writer.add(name.split(sep).join('/'), new BlobReader(await openAsBlob(path)), {
         dataDescriptor: true,
         signal,
       })

@@ -40,6 +40,10 @@
   z-index: 5;
   color: var(--ink-sub);
 }
+.native-titlebar .reader-bar,
+.native-titlebar .opening-head {
+  padding-left: 16px;
+}
 .reader-left,
 .reader-right {
   display: flex;

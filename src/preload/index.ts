@@ -14,9 +14,10 @@ const watch = <T>(name: string, handler: (item: T) => void) => {
   return () => ipcRenderer.removeListener('folio:' + name, callback)
 }
 const api: Folio = {
+  platform: () => process.platform,
   library: () => invoke('library'),
   update: (action) => invoke('update', action),
-  choose: () => invoke('choose'),
+  choose: (directory) => invoke('choose', directory),
   drop: (files) => invoke('drop', files.map((f) => webUtils.getPathForFile(f)).filter(Boolean)),
   takeIncoming: () => invoke('takeIncoming'),
   cancelImport: () => invoke('cancelImport'),

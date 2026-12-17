@@ -329,7 +329,8 @@ function Application() {
     [alert, error, openBook, libraryRef, replace],
   )
   const addBooks = useCallback(
-    (folder?: string | null) => enqueue(() => window.folio.choose(), { folder }),
+    (folder?: string | null, directory = false) =>
+      enqueue(() => window.folio.choose(directory), { folder }),
     [enqueue],
   )
 
@@ -351,7 +352,8 @@ function Application() {
     if (cmd === 'settings') setModal('settings')
     if (cmd === 'help') setModal('help')
     if (cmd === 'library') closeBook()
-    if (cmd === 'import') addBooks(openId ? null : shelfActions.current?.destination)
+    if (cmd === 'import' || cmd === 'importDirectory')
+      addBooks(openId ? null : shelfActions.current?.destination, cmd === 'importDirectory')
   })
   useEffect(() => {
     document.title = opened ? opened.title + ' — Folio' : 'Folio'

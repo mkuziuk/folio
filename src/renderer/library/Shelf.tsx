@@ -1,3 +1,4 @@
+import { shortcutLabel } from '../platform'
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, Ref } from 'react'
 import {
@@ -110,14 +111,14 @@ function ShelfEmpty({
             ? [
                 FolderOpen,
                 'This folder is empty',
-                'Drag books here from All books, or add files from your Mac.',
+                'Drag books here from All books, or add files from your computer.',
               ]
             : filter === 'loose'
               ? [CircleCheck, 'All books are filed', 'Every book is in a folder.']
               : [
                   BookMarked,
                   'A shelf of your own',
-                  'Drop books here from Finder, or choose files to get started.',
+                  'Drop books here, or choose files to get started.',
                 ]
   const Icon = content[0] as typeof SearchX
   return (
@@ -547,7 +548,7 @@ export function Shelf({
                   <X size={14} />
                 </IconButton>
               ) : (
-                <kbd>⌘ F</kbd>
+                <kbd>{shortcutLabel('⌘ F')}</kbd>
               )}
             </label>
             <button

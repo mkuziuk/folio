@@ -1,8 +1,8 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { existsSync, mkdirSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join, delimiter, dirname, isAbsolute } from 'node:path'
+import { mkdirSync } from 'node:fs'
+import { codexCommand } from './platform'
+import { version } from '../../package.json'
 import { randomUUID } from 'node:crypto'
 import type {
   Ask,
@@ -40,29 +40,6 @@ const cliArgs = [
   '-c',
   'project_doc_max_bytes=0',
 ]
-
-function executable() {
-  if (process.env.FOLIO_CODEX) {
-    const path = process.env.FOLIO_CODEX
-    if (isAbsolute(path) && existsSync(path)) return path
-    throw new Error('FOLIO_CODEX does not point to a Codex executable.')
-  }
-  const options = [
-    ...[
-      join(homedir(), '.local/bin'),
-      '/opt/homebrew/bin',
-      '/usr/local/bin',
-      ...(process.env.PATH ?? '').split(delimiter),
-    ]
-      .filter(isAbsolute)
-      .map((d) => join(d, 'codex')),
-    join(homedir(), '.codex/packages/standalone/current/bin/codex'),
-    '/Applications/Codex.app/Contents/Resources/codex',
-  ]
-  const result = options.find((p) => p && isAbsolute(p) && existsSync(p))
-  if (!result) throw new Error('Install Codex CLI, then sign in with “codex login” to use chat.')
-  return result
-}
 
 type CatalogModel = {
   model: string
@@ -307,16 +284,13 @@ export class Codex {
   }
   private async launch() {
     mkdirSync(this.cwd, { recursive: true, mode: 0o700 })
-    const path = executable()
-    // The standalone CLI's tool bridge lives beside it. Finder launches apps
-    // with a minimal PATH, even when Codex works in a Terminal shell.
-    const env = {
-      ...process.env,
-      PATH: [dirname(path), '/opt/homebrew/bin', '/usr/local/bin', process.env.PATH]
-        .filter(Boolean)
-        .join(delimiter),
-    }
-    const child = spawn(path, cliArgs, { cwd: this.cwd, env, stdio: ['pipe', 'pipe', 'pipe'] })
+    const { file, args, env } = codexCommand()
+    const child = spawn(file, [...args, ...cliArgs], {
+      cwd: this.cwd,
+      env,
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    })
     this.child = child
     let diagnostic = ''
     child.stderr.setEncoding('utf8').on('data', (s) => {
@@ -347,7 +321,7 @@ export class Codex {
     await this.rpc(
       'initialize',
       {
-        clientInfo: { name: 'folio_reader', title: 'Folio', version: '1.0.0' },
+        clientInfo: { name: 'folio_reader', title: 'Folio', version },
         capabilities: { experimentalApi: true, requestAttestation: false },
       },
       15000,
@@ -383,7 +357,7 @@ export class Codex {
       return {
         models,
         connected: false,
-        problem: 'Sign in with “codex login” in Terminal, then reconnect.',
+        problem: 'Sign in with “codex login” in your terminal, then reconnect.',
       }
     if (!models.length)
       return {

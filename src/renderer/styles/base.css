@@ -1,5 +1,6 @@
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Segoe UI', system-ui, Arial, sans-serif;
   font-size: 14px;
   line-height: 1.4;
   font-synthesis: none;

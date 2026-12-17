@@ -223,7 +223,7 @@ function HistoryButton({
         <Confirm
           title="Delete this conversation?"
           description={
-            '“' + removing.title + '” and all its messages will be removed from this Mac.'
+            '“' + removing.title + '” and all its messages will be removed from this device.'
           }
           onClose={() => setRemoving(undefined)}
           onConfirm={() => void session.removeChat(removing)}

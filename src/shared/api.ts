@@ -17,6 +17,7 @@ import type {
 
 export type MenuCommand =
   | 'import'
+  | 'importDirectory'
   | 'folder'
   | 'find'
   | 'library'
@@ -40,9 +41,10 @@ export type ImportMetadata = { id: string; metadata: Meta }
 export type ImportOutcome = { book: Book } | { error: string }
 
 export interface Folio {
+  platform(): string
   library(): Promise<Library>
   update(action: LibraryAction): Promise<void>
-  choose(): Promise<ImportResult[]>
+  choose(directory?: boolean): Promise<ImportResult[]>
   drop(files: File[]): Promise<ImportResult[]>
   takeIncoming(): Promise<ImportResult[]>
   cancelImport(): Promise<void>

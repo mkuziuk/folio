@@ -14,6 +14,7 @@ import { basename, extname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { copyFile, readFile, writeFile, stat } from 'node:fs/promises'
 import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
 import { Codex } from './codex'
@@ -24,7 +25,9 @@ import type { MenuCommand, Folio } from '../shared/api'
 // Keep every launch path, including Finder events, invisible during testing.
 const hiddenTest = process.env.FOLIO_TEST_HIDDEN === '1' && !!process.env.FOLIO_USER_DATA
 if (hiddenTest && process.platform === 'darwin') app.setActivationPolicy('accessory')
+const isMac = process.platform === 'darwin'
 app.setName('Folio')
+if (process.platform === 'win32') app.setAppUserModelId('app.folio.reader')
 const home = process.env.FOLIO_USER_DATA || join(app.getPath('appData'), 'Folio Reader')
 mkdirSync(home, { recursive: true, mode: 0o700 })
 app.setPath('userData', home)
@@ -35,9 +38,11 @@ const origin = 'folio://app'
 let win: BrowserWindow | null = null
 let storage: Storage
 let codex: Codex
-const recognition = new Recognition(join(assets, 'native', 'recognize'))
+const recognition = new Recognition(join(assets, 'native', isMac ? 'recognize' : 'recognize.cjs'))
 let ready = false
-const pending: string[] = []
+const startupFiles = (argv: string[], cwd: string) =>
+  isMac ? [] : launchDocuments(argv.slice(app.isPackaged ? 1 : 2), cwd)
+const pending: string[] = startupFiles(process.argv, process.cwd())
 let incomingSent = false
 let importController: AbortController | undefined
 let importQueue = Promise.resolve()
@@ -147,6 +152,7 @@ function installMenus() {
     click: () => command(id),
   })
   const line: MenuItem = { type: 'separator' }
+  const macOnly = (...items: MenuItem[]) => (isMac ? items : [])
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
@@ -156,10 +162,7 @@ function installMenus() {
           line,
           item('Settings…', 'settings', 'CommandOrControl+,'),
           line,
-          { role: 'hide' },
-          { role: 'hideOthers' },
-          { role: 'unhide' },
-          line,
+          ...macOnly({ role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, line),
           { role: 'quit' },
         ],
       },
@@ -167,6 +170,7 @@ function installMenus() {
         label: 'File',
         submenu: [
           item('Add Books…', 'import', 'CommandOrControl+O'),
+          ...(!isMac ? [item('Add Folder of Books…', 'importDirectory', 'Control+Shift+O')] : []),
           item('New Folder…', 'folder', 'CommandOrControl+Shift+N'),
           line,
           item('Back to Library', 'library', 'CommandOrControl+L'),
@@ -217,7 +221,7 @@ function installMenus() {
           item('Next Page', 'next'),
         ],
       },
-      { role: 'windowMenu' },
+      ...macOnly({ role: 'windowMenu' }),
       { role: 'help', submenu: [item('Folio Guide & Shortcuts', 'help', 'CommandOrControl+/')] },
     ]),
   )
@@ -250,8 +254,10 @@ function createWindow() {
     focusable: !hiddenTest,
     skipTaskbar: hiddenTest,
     paintWhenInitiallyHidden: true,
-    titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 21, y: 21 },
+    titleBarStyle: isMac ? 'hiddenInset' : 'default',
+    trafficLightPosition: isMac ? { x: 21, y: 21 } : undefined,
+    autoHideMenuBar: !isMac,
+    icon: process.platform === 'linux' ? join(assets, 'Folio.png') : undefined,
     fullscreenable: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
@@ -366,18 +372,22 @@ function installHandlers() {
       update: async (a) => {
         storage.update(a)
       },
-      choose: async () => {
+      choose: async (directory = false) => {
         const owner = focused()
         const result = await dialog.showOpenDialog(owner, {
-          title: 'Add books',
+          title: directory ? 'Add folder of books' : 'Add books',
           buttonLabel: 'Add to Library',
-          properties: ['openFile', 'openDirectory', 'multiSelections'],
-          filters: [
-            {
-              name: 'Books and documents',
-              extensions: supportedExtensions.filter((e) => !e.includes('.')),
-            },
-          ],
+          properties: isMac
+            ? ['openFile', 'openDirectory', 'multiSelections']
+            : [directory ? 'openDirectory' : 'openFile', 'multiSelections'],
+          filters: directory
+            ? undefined
+            : [
+                {
+                  name: 'Books and documents',
+                  extensions: supportedExtensions.filter((e) => !e.includes('.')),
+                },
+              ],
         })
         return result.canceled || owner.isDestroyed() ? [] : importPaths(result.filePaths)
       },
@@ -394,7 +404,12 @@ function installHandlers() {
         const choice = await dialog.showOpenDialog(focused(), {
           title: 'Choose a cover',
           properties: ['openFile'],
-          filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'tiff', 'heic'] }],
+          filters: [
+            {
+              name: 'Images',
+              extensions: ['png', 'jpg', 'jpeg', 'webp', ...(isMac ? ['tiff', 'heic'] : [])],
+            },
+          ],
         })
         if (choice.canceled) return null
         const img = nativeImage.createFromPath(choice.filePaths[0])
@@ -424,7 +439,7 @@ function installHandlers() {
         const filename =
           storage
             .book(id)
-            .title.replace(/[\\/:]/g, '-')
+            .title.replace(/[\\/:*?"<>|]/g, '-')
             .slice(0, 92) +
           ' — ' +
           label +
@@ -484,7 +499,9 @@ function installHandlers() {
         storage.saveRecognition(id, page, result)
         return result
       },
-      defineSelection: async () => focused().webContents.showDefinitionForSelection(),
+      defineSelection: async () => {
+        if (isMac) focused().webContents.showDefinitionForSelection()
+      },
       openLink: async (raw) => {
         const url = new URL(raw)
         if (!['https:', 'http:'].includes(url.protocol))
@@ -533,11 +550,14 @@ app.on('open-file', (event, path) => {
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv, cwd) => {
+    pending.push(...startupFiles(argv, cwd))
     if (!hiddenTest) {
       createWindow()
+      if (win?.isMinimized()) win.restore()
       win?.focus()
     }
+    ingest()
   })
   app.whenReady().then(() => {
     storage = new Storage(home, join(assets, 'shelf'))

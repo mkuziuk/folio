@@ -1,3 +1,4 @@
+import { isMac } from '../platform'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import {
@@ -293,7 +294,7 @@ export function SelectionMenu({
           <Colors choose={save} current={mark?.color} />
         )}
         <span className="tool-rule" />
-        {!mark && !clip.image && clip.text.length <= 80 && (
+        {isMac && !mark && !clip.image && clip.text.length <= 80 && (
           <IconButton
             label="Look up in Dictionary"
             onClick={() => void window.folio.defineSelection().catch(error)}

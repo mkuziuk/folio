@@ -34,6 +34,10 @@ async function parse(
   const file = await fetchBook(info, signal)
   signal?.throwIfAborted()
   if (info.format === 'djvu') return { kind: 'fixed', fixed: await djvuSource(file, info) }
+  if (info.format === 'image' && ['tif', 'tiff'].includes(info.extension)) {
+    const { tiffSource } = await import('./tiff')
+    return { kind: 'fixed', fixed: await tiffSource(file, info) }
+  }
   if (info.format === 'image')
     return {
       kind: 'fixed',

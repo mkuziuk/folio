@@ -33,6 +33,7 @@ import { unpackCollection } from './bundle'
 import { packEpub } from './packages'
 import { packMarkdown, type ImportScope } from './markdown'
 import { kindleDocument } from './replica'
+import { calibreCommand } from './platform'
 
 const execute = promisify(execFile)
 const sampleFolders: Folder[] = [
@@ -245,13 +246,17 @@ export class Storage {
         info.format = 'pdf'
         info.contentSize = length
       }
-    } else if (info.format === 'rich') {
+    } else if (info.format === 'rich' && process.platform === 'darwin') {
       await execute(
         '/usr/bin/textutil',
         ['-convert', 'html', '-noload', '-output', converted, original],
         { timeout: 45000, signal },
       )
-    } else if (info.format === 'image' && ['tif', 'tiff'].includes(info.extension)) {
+    } else if (
+      process.platform === 'darwin' &&
+      info.format === 'image' &&
+      ['tif', 'tiff'].includes(info.extension)
+    ) {
       await execute(join(this.shelf, '..', 'native', 'scans'), [original, converted], {
         timeout: 180000,
         signal,
@@ -259,26 +264,29 @@ export class Storage {
       info.format = 'pdf'
       info.contentSize = (await stat(converted)).size
     } else if (info.format === 'image' && ['heif', 'heic'].includes(info.extension)) {
+      if (process.platform !== 'darwin')
+        throw new Error('Please save this HEIF picture as a JPEG or PNG before importing it.')
       await execute('/usr/bin/sips', ['-s', 'format', 'png', original, '--out', converted], {
         timeout: 45000,
         signal,
       })
-    } else if (info.format === 'calibre') {
-      const converter = [
-        '/Applications/calibre.app/Contents/MacOS/ebook-convert',
-        '/opt/homebrew/bin/ebook-convert',
-        '/usr/local/bin/ebook-convert',
-      ].find((p) => existsSync(p))
+    } else if (info.format === 'calibre' || info.format === 'rich') {
+      if (info.format === 'rich' && !['rtf', 'odt'].includes(info.extension))
+        throw new Error('Please save this document as DOCX, HTML or PDF before importing it.')
+      const converter = calibreCommand()
       if (!converter)
         throw new Error(
           'This format needs the optional calibre app. You can also import an unlocked EPUB or PDF edition.',
         )
       await execute(converter, [original, converted + '.epub'], {
+        windowsHide: true,
         timeout: 180000,
         signal,
         maxBuffer: 8 * 1024 * 1024,
       })
       await rename(converted + '.epub', converted)
+      info.format = 'calibre'
+      info.contentSize = (await stat(converted)).size
     }
   }
 

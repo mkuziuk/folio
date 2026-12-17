@@ -32,6 +32,11 @@ for (const [path, pkg] of Object.entries(lock.packages)) {
   if (known.has(key)) continue
   known.add(key)
   const notices = await licenses(path)
+  if (name.startsWith('@tesseract.js-data/'))
+    notices.push(
+      'Tesseract language data from https://github.com/naptha/tessdata, Apache License 2.0. ' +
+        'See tesseract.js-core below for the full license text.',
+    )
   if (name === 'pdfjs-dist')
     for (const dir of ['standard_fonts', 'cmaps', 'iccs', 'wasm']) {
       notices.push(...(await licenses(join(path, dir))).map((text) => dir + '/' + text))

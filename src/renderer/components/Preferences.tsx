@@ -1,3 +1,4 @@
+import { isMac, shortcutLabel } from '../platform'
 import { BookOpen, ChevronRight, Monitor, Moon, Sun } from 'lucide-react'
 import type { Appearance } from '../../shared/model'
 import { useApp } from '../state'
@@ -56,8 +57,8 @@ export function Preferences({ onClose, onGuide }: { onClose: () => void; onGuide
         />
       </Row>
       <div className="privacy-note">
-        Books, progress, notes, and conversations are saved on this Mac. Sending a question shares
-        its context through your signed-in Codex CLI. Reading works offline.
+        Books, progress, notes, and conversations are saved on this device. Sending a question
+        shares its context through your signed-in Codex CLI. Reading works offline.
       </div>
       <button className="help-link" onClick={onGuide}>
         <BookOpen size={17} /> Guide & keyboard shortcuts <span className="grow" />
@@ -68,6 +69,7 @@ export function Preferences({ onClose, onGuide }: { onClose: () => void; onGuide
 }
 const shortcuts = [
   ['Add books', '⌘ O'],
+  ...(!isMac ? [['Add a folder of books', '⇧ ⌘ O']] : []),
   ['Create a folder', '⇧ ⌘ N'],
   ['Search library or book', '⌘ F'],
   ['Back to library', '⌘ L'],
@@ -90,8 +92,9 @@ export function Guide({ onClose }: { onClose: () => void }) {
   return (
     <Modal title="Reading with Folio" className="preferences guide" onClose={onClose}>
       <p>
-        Drop files or a folder from Finder onto the shelf. Drag a cover to rearrange it or place it
-        in a folder. Drop on All books to move it out. Use ⌘ or Shift to select several books.
+        Drop files or a folder onto the shelf. Drag a cover to rearrange it or place it in a folder.
+        Drop on All books to move it out. Use {isMac ? '⌘' : 'Ctrl'} or Shift to select several
+        books.
       </p>
       <p>
         Click a book to read it. Select words to highlight, add a note, or ask Codex. Right-click a
@@ -112,7 +115,7 @@ export function Guide({ onClose }: { onClose: () => void }) {
         {shortcuts.map(([name, key]) => (
           <div key={name}>
             <span>{name}</span>
-            <kbd>{key}</kbd>
+            <kbd>{shortcutLabel(key)}</kbd>
           </div>
         ))}
       </div>
