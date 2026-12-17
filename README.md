@@ -32,7 +32,24 @@ The ten starter books are complete editions. You can remove or restore them in S
 
 Select text or right-click a paragraph to highlight it, add a note or ask a question. For a diagram, click the image or use **Select area** to draw a box. **Recognize text** makes scanned pages searchable offline with Apple Vision on macOS and English and Russian Tesseract models on Windows and Linux.
 
-Notes support Markdown. Type `$x^2$` or `$$x^2$$` and a preview appears under the expression as you edit. Click a rendered formula to change it. **Read** previews the full note. Chat and Markdown books also render equations. Export notes or a conversation as Markdown, including pictures.
+Notes, chat and Markdown books render equations. Export notes or chats as Markdown, including pictures.
+
+### Try a math note
+
+Open the [sample calculus page](output/pdf/Area-between-curves.pdf) in Folio. Right-click the question in **Exercise 5.3**, choose **Add note** and try this solution.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/math-notes.png">
+  <img src="docs/math-notes.gif" width="900" alt="Folio previews the integral as you type. The saved solution shows an area of one sixth beside the graph.">
+</picture>
+
+```markdown
+Each vertical strip has height $x-x^2$.
+
+$$A = \int_0^1 (x-x^2)\,dx = \frac{1}{6}$$
+```
+
+Folio previews inline math (`$…$`) and display math (`$$…$$`) just below what you type. Click a formula to edit it. Choose **Read** to check the whole note, then **Save**. Click the highlight to reopen your solution beside the graph.
 
 ## Ask about a book
 
