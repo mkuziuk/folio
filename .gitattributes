@@ -1,8 +1,7 @@
-* text=auto
+* text=auto eol=lf
 *.epub binary
-*.jpg binary
-*.png binary
-*.swift text eol=lf
-*.mjs text eol=lf
-
 *.pdf binary
+*.png binary
+*.jpg binary
+*.djvu binary
+*.woff2 binary

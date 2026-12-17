@@ -1,8 +1,8 @@
 # Folio
 
-A personal Mac reader with a single-window library, adjustable pages and a Codex conversation alongside the book.
+A desktop reader for books, PDFs and Markdown. Organize a shelf, annotate pages and ask questions about passages or diagrams alongside the book.
 
-Open **Folio** from your personal Applications folder (`~/Applications/Folio.app`). The packaged copy is also in [release/Folio.app](release/Folio.app). You can read offline without opening Terminal. Press **⌘/** at any time for the in-app guide.
+**Ask Codex requires [Codex CLI](https://developers.openai.com/codex/cli/).** Install it on the same computer, then run `codex` once to sign in. Books, highlights and notes work offline without Codex.
 
 ![Folio’s library with ten complete books](docs/library.png)
 
@@ -109,7 +109,7 @@ For a portable copy of annotations, open **Notes** and choose **Export**. Filter
 
 ## Development
 
-The Mac build uses Electron, TypeScript, React, Vite, SQLite and two small Swift helpers. Build on a Mac with a recent Node.js release, npm and Apple Command Line Tools. The current build was tested on Apple silicon with Node.js 26.
+Folio uses Electron, TypeScript, React, Vite, SQLite and two small Swift helpers. Build on a Mac with a recent Node.js release, npm and Apple Command Line Tools. The current build was tested on Apple silicon with Node.js 26.
 
 ```sh
 npm ci
@@ -119,7 +119,7 @@ npm run test:e2e
 npm run package
 ```
 
-The last command rebuilds and verifies [release/Folio.app](release/Folio.app). It uses a local ad hoc signature and is intended for this Mac. It does not publish the app or replace an installed copy.
+The last command rebuilds and verifies `release/Folio.app`. It uses a local ad hoc signature and is intended for this Mac. It does not publish the app or replace an installed copy.
 
 The end-to-end suite creates a separate, invisible macOS agent, temporary libraries and an isolated CLI protocol fixture. It checks that test windows stay offscreen and cannot take focus. Use `swift tests/fixtures/focus.swift npm run test:e2e` to also count macOS Space changes and fail if the test agent activates. It does not send questions to a live model. To exercise a packaged build, use `FOLIO_TEST_APP="$PWD/release/Folio.app" npx playwright test`. The manual launch commands `npm start` and `npm run dev` open a normal visible window. Use `FOLIO_USER_DATA` for a separate development library and `FOLIO_CODEX` for an absolute CLI executable path.
 
