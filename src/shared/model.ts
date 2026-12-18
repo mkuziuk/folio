@@ -294,7 +294,7 @@ export type Message = {
   lookups?: BookLookup[]
   referenceSources?: ReferenceSource[]
   revisionId?: string
-  notePages?: number[]
+  noteIds?: string[]
   time: number
   model?: string
   interrupted?: boolean

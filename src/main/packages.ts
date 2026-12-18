@@ -46,7 +46,7 @@ export async function packEpub(dir: string, staging: string, stage: Stage, signa
 
 export async function packFiles(
   target: string,
-  entries: { name: string; path: string }[],
+  entries: Array<{ name: string; path: string } | { name: string; load: () => Promise<Blob> }>,
   mime?: string,
   signal?: AbortSignal,
 ) {
@@ -64,11 +64,12 @@ export async function packFiles(
       options,
     )
     if (mime) await writer.add('mimetype', new TextReader(mime))
-    for (const { name, path } of entries) {
+    for (const entry of entries) {
       signal?.throwIfAborted()
-      if (!(await lstat(path)).isFile())
+      if ('path' in entry && !(await lstat(entry.path)).isFile())
         throw new Error('A book resource changed while it was being copied.')
-      await writer.add(name.split(sep).join('/'), new BlobReader(await openAsBlob(path)), {
+      const blob = 'path' in entry ? await openAsBlob(entry.path) : await entry.load()
+      await writer.add(entry.name.split(sep).join('/'), new BlobReader(blob), {
         dataDescriptor: true,
         signal,
       })

@@ -1,10 +1,12 @@
+import { openAsBlob } from 'node:fs'
+import { BlobReader, BlobWriter, ZipReader } from '@zip.js/zip.js'
 import { lstat, readFile } from 'node:fs/promises'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { decodeBytes } from '../shared/encoding'
 import { markdownImages } from '../shared/markdown'
 import { packFiles } from './packages'
 
-export type ImportScope = { root?: string; usedImages: Set<string> }
+export type ImportScope = { root?: string; usedImages: Set<string> } | { archive: string }
 
 // Resolve only explicitly referenced pictures under the selected folder, or
 // the document's own directory when the user selected an individual file.
@@ -50,6 +52,41 @@ export async function packMarkdown(
   scope: ImportScope,
   signal?: AbortSignal,
 ) {
+  if ('archive' in scope) {
+    // Illustrated Markdown is already a private, uncompressed Folio
+    // package. Replace the text and retain the original image locations.
+    // No archive paths are extracted to disk or resolved on the host.
+    const reader = new ZipReader(new BlobReader(await openAsBlob(scope.archive)), {
+      useWebWorkers: false,
+    })
+    try {
+      const entries = await reader.getEntries()
+      const isText = (name: string) => /(^|\/)index\.md$/.test(name)
+      if (entries.length > 5001 || entries.filter((e) => isText(e.filename)).length !== 1)
+        throw new Error('Invalid illustrated Markdown book.')
+      const files = entries.map((entry) => {
+        const name = entry.filename
+        if (isText(name)) return { name, path: copy }
+        if (
+          entry.directory ||
+          entry.encrypted ||
+          entry.uncompressedSize > 64 * 1024 * 1024 ||
+          entry.compressionMethod !== 0 ||
+          !/\.(jpe?g|png|gif|webp|bmp|svg|avif|jfif)$/i.test(name)
+        )
+          throw new Error('Invalid Markdown illustration.')
+        return {
+          name,
+          load: () =>
+            entry.getData(new BlobWriter(), { checkSignature: true, useWebWorkers: false, signal }),
+        }
+      })
+      await packFiles(output, files, undefined, signal)
+      return true
+    } finally {
+      await reader.close()
+    }
+  }
   // Prose, code and notes without images stay plain Markdown on disk.
   const text = decodeBytes(await readFile(copy, { signal }))
   const references = markdownImages(text)

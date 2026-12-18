@@ -38,13 +38,14 @@ type ActiveTurn = {
   lookups: BookLookup[]
   fullId?: string
   revisionId?: string
-  notePages?: number[]
+  noteIds?: string[]
   folderId?: string
   referenceSources: ReferenceSource[]
   limit: number
   contents: string
   controller: AbortController
   port: BookPages
+  chapters: ReadingState['chapters']
   sharing: boolean
   sent: boolean
   answer: string
@@ -72,7 +73,7 @@ function replyMessage(
     time: Date.now(),
     model: turn.model,
     revisionId: turn.revisionId,
-    notePages: turn.notePages,
+    noteIds: turn.noteIds,
     lookups: turn.lookups.length ? turn.lookups : undefined,
     referenceSources: turn.referenceSources.length ? turn.referenceSources : undefined,
     interrupted,
@@ -269,8 +270,8 @@ export function useChat(
           const { app, putNote } = writing.current
           let text: string
           if (tool.name === 'add_note') {
-            const mark = await saveNote(tool, app, port, putNote)
-            ;(turn.notePages ??= []).push(tool.page)
+            const mark = await saveNote(tool, app, port, turn.chapters, putNote)
+            turn.noteIds = [...(turn.noteIds ?? []), mark.id]
             text = 'Saved a note in Folio on page ' + mark.page + '.'
             app.alert('Note saved on page ' + mark.page)
           } else {
@@ -390,6 +391,7 @@ export function useChat(
       referenceSources: [],
       limit,
       port: pages,
+      chapters: reading.chapters,
       contents: settings.allowBookSearch ? contentsFor(reading, limit) : '',
       sharing: settings.allowBookSearch,
       sent: false,

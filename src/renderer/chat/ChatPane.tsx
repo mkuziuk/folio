@@ -11,6 +11,7 @@ import {
   List,
   MessageCircle,
   MessageSquarePlus,
+  NotebookPen,
   Pencil,
   RefreshCcw,
   Search,
@@ -46,6 +47,7 @@ export interface ChatProps {
   findPassage: () => void
   zoom: (clip: Clip) => void
   marks: Mark[]
+  readNote: (mark: Mark) => void
   saveNote: (mark: Mark) => Promise<boolean>
   saveAnswer: (answer: Message, question?: Message) => void
 }
@@ -332,6 +334,32 @@ function Welcome({
   )
 }
 
+function Changes({
+  message,
+  marks,
+  readNote,
+  port,
+}: Pick<ChatProps, 'marks' | 'readNote' | 'port'> & { message: Message }) {
+  const { library, openBook } = useApp()
+  const revision = message.revisionId && library.books.find((b) => b.id === message.revisionId)
+  const notes = marks.filter((mark) => message.noteIds?.includes(mark.id))
+  if (!notes.length && !revision) return null
+  return (
+    <div className="chat-changes">
+      {notes.map((mark) => (
+        <button type="button" key={mark.id} onClick={() => readNote(mark)}>
+          <NotebookPen size={14} /> Note saved · p. {port.pageFor(mark)}
+        </button>
+      ))}
+      {revision && (
+        <button type="button" onClick={() => openBook(revision)}>
+          <BookOpen size={14} /> Open revision
+        </button>
+      )}
+    </div>
+  )
+}
+
 function ResizeHandle({ width, save }: { width: number; save: (n: number) => void }) {
   const [drag, setDrag] = useState<number>()
   const max = () => Math.min(700, Math.max(318, window.innerWidth - 380))
@@ -522,6 +550,16 @@ export default function ChatPane(props: ChatProps) {
                   key={m.id}
                   go={jump}
                   message={m}
+                  changes={
+                    m.noteIds?.length || m.revisionId ? (
+                      <Changes
+                        message={m}
+                        marks={props.marks}
+                        readNote={props.readNote}
+                        port={port}
+                      />
+                    ) : undefined
+                  }
                   footer={
                     <IconButton
                       className="small"

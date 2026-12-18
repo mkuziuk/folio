@@ -1,7 +1,7 @@
-import { readFile, readdir } from 'node:fs/promises'
+import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { test, expect, type ReaderApp } from './app'
 
-async function requestAccess(reader: ReaderApp, allow = true) {
+async function requestAccess(reader: ReaderApp, allow = true, viaPlus = false) {
   // Native consent is always mocked on the hidden test desktop.
   await reader.app.evaluate(({ dialog }, allow) => {
     dialog.showMessageBox = async (...args: unknown[]) => {
@@ -17,7 +17,7 @@ async function requestAccess(reader: ReaderApp, allow = true) {
       return { response: allow ? 1 : 0, checkboxChecked: false }
     }
   }, allow)
-  await reader.button('Book access').click()
+  await reader.button(viaPlus ? 'Add a reference' : 'Book access').click()
   await reader.button('Enable full access…').click()
   await expect(reader.button(allow ? 'Full access' : 'Book access')).toBeVisible()
 }
@@ -40,7 +40,10 @@ test('requires native consent, saves a real note and revokes full access when ch
   })
   await requestAccess(r)
   await r.ask('Save a page note')
-  await expect(r.button('Note saved · p. 2')).toBeVisible()
+  await r.button('Note saved · p. 2').click()
+  await expect(r.page.locator('.note-editor')).toContainText('Независимые приращения')
+  await r.page.keyboard.press('Escape')
+  await expect(r.page.locator('.note-editor')).toHaveCount(0)
   expect(await r.marks(book.id)).toMatchObject([
     { type: 'note', page: 2, note: 'Независимые приращения $W_t$' },
   ])
@@ -130,4 +133,29 @@ test('discards an unreadable revision and stops a full access turn on revocation
   await r.ask('Revise the open document')
   expect((await r.audit()).at(-1).success).toBe(false)
   expect((await r.shelf()).books.map((b) => b.id)).toEqual(original)
+})
+
+test('full access replaces a folder only on approval and does not survive reopening the book', async ({
+  reader: r,
+}) => {
+  await mkdir(r.path('CU'))
+  await r.pdf()
+  await r.button('Ask Codex').click()
+  await r.picker([r.path('CU')])
+  await r.button('Add a reference').click()
+  await r.button('Connect folder…').click()
+  await r.button('Choose folder…').click()
+  await expect(r.page.locator('.folder-ref')).toBeVisible()
+  await requestAccess(r, false, true)
+  await expect(r.page.locator('.folder-ref')).toBeVisible()
+  await requestAccess(r, true, true)
+  await expect(r.page.locator('.folder-ref')).toHaveCount(0)
+  await r.ask('Save a page note')
+  await r.page.reload()
+  await r.open('Harbor Almanac')
+  await r.button('Ask Codex').click()
+  await expect(r.button('Book access')).toBeVisible()
+  await expect(r.button('Note saved · p. 1')).toBeVisible()
+  await r.ask('Save a page note')
+  expect((await r.audit()).at(-1).success).toBe(false)
 })

@@ -11,7 +11,6 @@ import {
   FileText,
   FolderOpen,
   Image,
-  NotebookPen,
   Pin,
   PinOff,
   Plus,
@@ -407,48 +406,18 @@ export function BookLookups({
   )
 }
 
-function Changes({
-  message,
-  go,
-}: {
-  message: Pick<Message, 'notePages' | 'revisionId'>
-  go: ReferenceActions['go']
-}) {
-  const { library, openBook } = useApp()
-  const revision = message.revisionId && library.books.find((b) => b.id === message.revisionId)
-  return (
-    <div className="chat-changes">
-      {message.notePages?.map((page, i) => (
-        <button type="button" key={i} onClick={() => go({ page })}>
-          <NotebookPen size={14} /> Note saved · p. {page}
-        </button>
-      ))}
-      {revision && (
-        <button type="button" onClick={() => openBook(revision)}>
-          <BookOpen size={14} /> Open revision
-        </button>
-      )}
-    </div>
-  )
-}
-
 export const Answer = memo(function Answer({
   message,
   go,
+  changes,
   footer,
 }: {
   message: Pick<
     Message,
-    | 'text'
-    | 'citations'
-    | 'model'
-    | 'interrupted'
-    | 'lookups'
-    | 'referenceSources'
-    | 'notePages'
-    | 'revisionId'
+    'text' | 'citations' | 'model' | 'interrupted' | 'lookups' | 'referenceSources'
   >
   go: ReferenceActions['go']
+  changes?: ReactNode
   footer?: ReactNode
 }) {
   return (
@@ -472,9 +441,7 @@ export const Answer = memo(function Answer({
           ))}
         </div>
       )}
-      {message.notePages?.length || message.revisionId ? (
-        <Changes message={message} go={go} />
-      ) : null}
+      {changes}
       {message.model && (
         <div className="answer-actions">
           <CopyAnswer text={message.text} />

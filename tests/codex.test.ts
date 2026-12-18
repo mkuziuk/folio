@@ -5,6 +5,8 @@ import { PassThrough } from 'node:stream'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { WritingSession, noteRequest } from '../src/main/writing'
+import type { Storage } from '../src/main/storage'
 import { Codex } from '../src/main/codex'
 import type { Ask, Book, ChatEvent } from '../src/shared/model'
 
@@ -101,6 +103,56 @@ describe('Codex process recovery', () => {
     vi.useRealTimers()
     vi.unstubAllEnvs()
     rmSync(cwd, { force: true, recursive: true })
+  })
+
+  it('rejects a fabricated full-access flag before even launching the CLI', async () => {
+    const fullAccess = { full: true as const, id: 'forged', chatId: 'chat' }
+    await expect(codex.ask({ ...ask, fullAccess }, book)).rejects.toThrow('Full access is off')
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it('checks book, chat and token, and never reuses a full-access CLI in a normal conversation', async () => {
+    const storage = { chats: () => [{ id: 'chat' }] } as unknown as Storage
+    const session = new WritingSession(storage, ask.bookId, 'chat', join(cwd, 'draft'))
+    const fullAccess = codex.enableWriting(session)
+    for (const invalid of [
+      { bookId: 'other', fullAccess },
+      { fullAccess: { ...fullAccess, chatId: 'other' } },
+      { fullAccess: { ...fullAccess, id: 'replaced' } },
+      { fullAccess, folder: { id: 'folder', chatId: 'chat' } },
+    ])
+      await expect(codex.ask({ ...ask, ...invalid }, book)).rejects.toThrow('Full access is off')
+    expect(spawn).not.toHaveBeenCalled()
+    await codex.ask({ ...ask, fullAccess }, book)
+    expect(vi.mocked(spawn).mock.calls[0][1]).toContain('features.shell_tool=true')
+    server.finish(1, 'OK')
+    const replacement = transport()
+    vi.mocked(spawn).mockReturnValue(replacement.child)
+    await codex.ask({ ...ask, id: 'limited' }, book)
+    expect(server.kill).toHaveBeenCalledOnce()
+    expect(vi.mocked(spawn).mock.calls[1][1]).toContain('features.shell_tool=false')
+    replacement.finish(1, 'Limited')
+    await expect(codex.ask({ ...ask, fullAccess }, book)).rejects.toThrow('Full access is off')
+  })
+
+  it('limits notes to valid pages and preserves Markdown formatting', () => {
+    const signed = { ...ask, fullAccess: { full: true as const, id: 'access', chatId: 'chat' } }
+    const text = '    code block  '
+    expect(noteRequest({ text }, signed, 2)).toEqual({
+      name: 'add_note',
+      text,
+      page: 1,
+      accessId: 'access',
+    })
+    for (const args of [
+      { text, page: 0 },
+      { text, page: 1.5 },
+      { text, page: 3 },
+      { text: '  ' },
+      { text: 'x'.repeat(30001) },
+    ])
+      expect(() => noteRequest(args, signed, 2)).toThrow()
+    expect(() => noteRequest({ text }, ask, 2)).toThrow()
   })
 
   it('restarts a hung model catalog on reconnect, even if the original process exits late', async () => {

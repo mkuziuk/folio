@@ -346,7 +346,10 @@ export class Storage {
   // expands as a directory, a collection or a set of neighboring files.
   stageRevision(bookId: string, file: string, signal: AbortSignal) {
     const source = this.book(bookId)
-    return this.stage(file, 'Revision.' + source.extension, undefined, signal)
+    const scope = source.packed
+      ? { archive: this.file(bookId, 'content') }
+      : { usedImages: new Set<string>() }
+    return this.stage(file, 'Revision.' + source.extension, scope, signal)
   }
 
   async import(paths: string[], signal?: AbortSignal, progress?: (count: number) => void) {

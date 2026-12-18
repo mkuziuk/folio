@@ -1,0 +1,170 @@
+// Optional integration check with an installed Codex CLI. The model endpoint
+// is a local, scripted SSE server. Use a fresh home and no account or API key.
+// The only requested command writes a constant to the test's temporary file.
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import { buildSync } from 'esbuild'
+import { createRequire } from 'node:module'
+
+const cli = process.argv[2]
+assert(cli && isAbsolute(cli), 'Supply an absolute path to the Codex executable')
+const root = mkdtempSync(join(tmpdir(), 'folio-cli-'))
+const home = join(root, 'codex')
+mkdirSync(home)
+const bundled = join(root, 'reader.cjs')
+buildSync({
+  stdin: {
+    contents:
+      "export { Codex } from './src/main/codex'; export { WritingSession } from './src/main/writing'",
+    resolveDir: process.cwd(),
+  },
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  outfile: bundled,
+})
+const { Codex, WritingSession } = createRequire(import.meta.url)(bundled)
+let mode, count, complete
+const output = () => join(root, mode + '.txt')
+const server = createServer(async (req, res) => {
+  for await (const _ of req) {
+    /* Synthetic input only. */
+  }
+  if (req.method !== 'POST' || !req.url.endsWith('/responses')) {
+    res.writeHead(404).end()
+    return
+  }
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', Connection: 'close' })
+  const emit = (type, fields) =>
+    res.write('event: ' + type + '\ndata: ' + JSON.stringify({ type, ...fields }) + '\n\n')
+  const response = {
+    id: 'resp_' + mode + ++count,
+    object: 'response',
+    status: 'in_progress',
+    output: [],
+  }
+  const call = (name, args) => ({
+    type: 'function_call',
+    name,
+    id: 'fc' + count,
+    call_id: 'call' + count,
+    arguments: JSON.stringify(args),
+  })
+  const cmd =
+    process.platform === 'win32'
+      ? "Set-Content -NoNewline -Value sample -LiteralPath '" + output().replaceAll("'", "''") + "'"
+      : "printf sample > '" + output().replaceAll("'", "'\\''") + "'"
+  // Deliberately request a command even when it is absent from the model's
+  // tool catalog. Only a granted chat should be able to run it.
+  const item =
+    count === 1
+      ? call('exec_command', { cmd, login: false })
+      : count === 2
+        ? mode === 'full'
+          ? call('add_note', { page: 1, text: 'Synthetic note' })
+          : call('read_pages', { first: 1 })
+        : {
+            type: 'message',
+            role: 'assistant',
+            id: 'answer',
+            status: 'completed',
+            content: [{ type: 'output_text', text: 'Done.', annotations: [] }],
+          }
+  emit('response.created', { response })
+  emit('response.output_item.added', { output_index: 0, item })
+  emit('response.output_item.done', { output_index: 0, item })
+  emit('response.completed', { response: { ...response, status: 'completed', output: [item] } })
+  res.end()
+})
+
+const calls = []
+const agent = new Codex(
+  join(root, 'workspace'),
+  (event) => {
+    if (['result', 'error', 'stopped'].includes(event.type)) complete(event)
+  },
+  (request) => {
+    calls.push(request.tool.name)
+    agent.answer(request.callId, { text: 'Synthetic response.' })
+  },
+)
+
+try {
+  await new Promise((resolve, reject) =>
+    server.once('error', reject).listen(0, '127.0.0.1', resolve),
+  )
+  const port = server.address().port
+  writeFileSync(
+    join(home, 'config.toml'),
+    [
+      'model_provider = "folio_fixture"',
+      '[model_providers.folio_fixture]',
+      'name = "Folio fixture"',
+      'base_url = "http://127.0.0.1:' + port + '/v1"',
+      'wire_api = "responses"',
+      'requires_openai_auth = false',
+    ].join('\n'),
+  )
+  // This script runs once in its own Node process. Do not pass sign-in
+  // variables, user configuration or credentials to the local CLI.
+  for (const key of Object.keys(process.env))
+    if (!/^(PATH|SystemRoot|WINDIR|COMSPEC|PATHEXT|LANG)$/i.test(key)) delete process.env[key]
+  Object.assign(process.env, {
+    HOME: root,
+    USERPROFILE: root,
+    CFFIXED_USER_HOME: root,
+    TMPDIR: root,
+    TEMP: root,
+    TMP: root,
+    CODEX_HOME: home,
+    FOLIO_CODEX: cli,
+  })
+  const status = await agent.models()
+  assert(status.connected && status.models.length, status.problem)
+  const session = new WritingSession(
+    { chats: () => [{ id: 'test' }] },
+    'book',
+    'test',
+    join(root, 'draft'),
+  )
+  for (mode of ['attached', 'book', 'full', 'revoked']) {
+    count = 0
+    calls.length = 0
+    if (mode === 'revoked') agent.disableWriting(session.grant.id)
+    const result = new Promise((resolve) => {
+      complete = resolve
+    })
+    const request = {
+      id: mode,
+      bookId: 'book',
+      question: 'Test',
+      current: { page: 1, pages: 3 },
+      history: [],
+      contents: '',
+      clips: [],
+      allowBookSearch: mode !== 'attached',
+      preventSpoilers: true,
+      options: { model: status.models[0].id, effort: 'low', speed: 'default' },
+      fullAccess: mode === 'full' ? agent.enableWriting(session) : undefined,
+    }
+    await agent.ask(request, { title: 'Sample', author: 'Test' })
+    const event = await result
+    assert.equal(event.type, 'result', event.text)
+    assert.equal(count, 3)
+    assert.deepEqual(
+      calls,
+      mode === 'attached' ? [] : mode === 'full' ? ['add_note'] : ['read_pages'],
+    )
+    if (mode === 'full') assert.equal(readFileSync(output(), 'utf8'), 'sample')
+    else assert(!existsSync(output()))
+    console.log(mode, 'passed')
+  }
+} finally {
+  agent.close()
+  server.closeAllConnections()
+  server.close()
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 })
+}

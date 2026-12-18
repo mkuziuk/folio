@@ -93,7 +93,7 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 **Book access** controls page lookups. **Avoid spoilers** limits them to pages you’ve reached.
 
 - **+ → Connect folder…** gives this chat read-only access to PDF, text and Markdown references. Replies list the files and pages used.
-- **Book access → Enable full access…** lets Codex write notes, make revised editions, run commands and edit local files. It can also delete files and use the network. Enable it only for a trusted task. It turns off when you change chats or leave the book.
+- **+ → Enable full access…** lets Codex write notes, make revised editions, run commands and edit local files. It can also delete files and use the network. Enable it only for a trusted task. It turns off when you change chats or leave the book.
 
 ### Capture an area
 
@@ -123,7 +123,7 @@ To back up your books and notes, quit Folio and copy the entire [library folder]
 
 ## Development
 
-Build on the target OS and CPU with Node.js 26 and npm. Packages go to `release/files`.
+Build on the target OS and CPU with Node.js 26 and npm. If you use nvm, run `nvm install` in the project directory to select the pinned version. Packages go to `release/files`.
 
 ```sh
 npm ci
@@ -139,7 +139,7 @@ npm run test:package
 - **Windows** — Inno Setup 6 for the installer
 - **Linux** — `dpkg-deb` and GNU tar
 
-Package tests run offscreen with a temporary library and a simulated Codex CLI.
+Package tests run offscreen with a temporary library and a simulated Codex CLI. To check the command boundary with an installed Codex CLI, run `node tests/fixtures/cli-access.mjs "$(command -v codex)"` on macOS or Linux. This uses a temporary CLI home and a local test endpoint that requests one sample write before, during and after a grant.
 
 - On headless Linux, run `xvfb-run -a npm run test:package`.
 - `npm run test:e2e` requires macOS tools.

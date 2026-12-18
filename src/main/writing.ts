@@ -34,10 +34,6 @@ export class WritingSession {
 
   private async copy() {
     const book = this.storage.book(this.bookId)
-    if (book.packed)
-      throw new Error(
-        'This Markdown book includes local images. Ask for the path to the source folder to edit it with its images.',
-      )
     const file = join(this.directory, 'Revision.' + book.extension)
     await mkdir(this.directory, { mode: 0o700 })
     await copyFile(this.storage.file(book.id, 'original'), file)
@@ -104,5 +100,5 @@ export function noteRequest(args: Record<string, unknown>, ask: Ask, limit: numb
     args.text.length > 30000
   )
     throw new Error('Use an accessible page and a note of 1 to 30,000 characters.')
-  return { name: 'add_note', accessId: ask.fullAccess.id, page, text: args.text.trim() }
+  return { name: 'add_note', accessId: ask.fullAccess.id, page, text: args.text }
 }

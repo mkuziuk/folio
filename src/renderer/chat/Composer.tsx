@@ -195,12 +195,25 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
             <span className="grow" />
             <span className="subtle">{marks.length}</span>
           </button>
+          {!session.fullAccess && (
+            <button
+              disabled={!!session.working || session.switching}
+              onClick={() => setTab('folder')}
+            >
+              <FolderOpen size={16} />
+              {session.folder ? 'Change folder…' : 'Connect folder…'}
+            </button>
+          )}
           <button
-            disabled={!!session.working || session.switching || !!session.fullAccess}
-            onClick={() => setTab('folder')}
+            disabled={!session.fullAccess && (!!session.working || session.switching)}
+            onClick={() => {
+              setOpen(false)
+              if (session.fullAccess) session.disconnectFullAccess()
+              else void session.enableFullAccess()
+            }}
           >
-            <FolderOpen size={16} />
-            {session.folder ? 'Change folder…' : 'Connect folder…'}
+            <LockKeyholeOpen size={16} />
+            {session.fullAccess ? 'Turn off full access' : 'Enable full access…'}
           </button>
         </>
       ) : (

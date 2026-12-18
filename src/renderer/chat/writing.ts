@@ -1,5 +1,5 @@
 import type { Book, Mark, WritingTool } from '../../shared/model'
-import type { BookPages } from '../reader/viewer'
+import { chapterAt, type BookPages, type ReadingState } from '../reader/viewer'
 import type { AppState } from '../state'
 
 // Reuse the normal note editor's store and the regular, sandboxed import path.
@@ -8,6 +8,7 @@ export async function saveNote(
   tool: Extract<WritingTool, { name: 'add_note' }>,
   app: AppState,
   port: BookPages,
+  chapters: ReadingState['chapters'],
   put: (mark: Mark) => Promise<boolean>,
 ) {
   const {
@@ -15,14 +16,15 @@ export async function saveNote(
     library: { settings },
   } = app
   if (!opened) throw new Error('The book has closed.')
+  const location = port.locationFor(tool.page)
   const mark: Mark = {
-    ...port.locationFor(tool.page),
+    ...location,
     id: crypto.randomUUID(),
     bookId: opened.id,
     type: 'note',
     color: settings.highlightColor,
     quote: '',
-    chapter: '',
+    chapter: chapterAt(chapters, location),
     note: tool.text,
     created: Date.now(),
   }

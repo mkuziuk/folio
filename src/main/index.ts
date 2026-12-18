@@ -294,6 +294,10 @@ function createWindow() {
   })
   win = w
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  // A reloaded renderer cannot inherit the last document’s access.
+  w.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
+    if (isMainFrame && !isSameDocument) codex.close()
+  })
   w.webContents.on('will-navigate', (e) => e.preventDefault())
   w.webContents.on('will-attach-webview', (e) => e.preventDefault())
   w.webContents.on('render-process-gone', (_e, info) => {

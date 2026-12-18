@@ -3,7 +3,8 @@ import { mkdtemp, readFile, writeFile, mkdir, rm, readdir, symlink } from 'node:
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { Chat, Mark, Message, OCRLine } from '../src/shared/model'
-import { strToU8, zipSync } from 'fflate'
+import { strToU8, zipSync, unzipSync } from 'fflate'
+import { WritingSession } from '../src/main/writing'
 import { Storage } from '../src/main/storage'
 
 let temp: string, db: Storage, source: string
@@ -28,6 +29,46 @@ async function add() {
 }
 
 describe('library storage', () => {
+  it('revises Markdown while retaining the imported illustrations, even if the source moved', async () => {
+    const path = join(temp, 'Notes.md')
+    const original = '![Illustration](diagram.png)'
+    await writeFile(path, original)
+    await writeFile(join(temp, 'diagram.png'), 'original picture')
+    const [item] = await db.import([path])
+    expect(item.info?.packed).toBe(true)
+    const source = await db.finish(item.info!.id, { title: 'Notes', author: '' }, null)
+    await rm(join(temp, 'diagram.png'))
+    const session = new WritingSession(db, source.id, 'conversation', join(temp, 'draft'))
+    const copy = await session.prepare()
+    expect(await session.prepare()).toBe(copy)
+    await expect(session.stage()).rejects.toThrow('unchanged')
+    await writeFile(copy, 'Added text.\n' + original)
+    const tool = await session.stage()
+    if (tool.name !== 'save_book_revision') throw new Error('Expected a revision')
+    const added = await db.finish(tool.info.id, { title: 'Revision', author: '' }, null)
+    const files = unzipSync(await readFile(db.file(added.id, 'content')))
+    expect(files['diagram.png']).toEqual(strToU8('original picture'))
+    expect(files['index.md']).toEqual(strToU8('Added text.\n' + original))
+    expect(await readFile(path, 'utf8')).toBe(original)
+    expect(await readFile(db.file(source.id, 'original'), 'utf8')).toBe(original)
+    session.revoke()
+    await expect(session.prepare()).rejects.toThrow()
+  })
+
+  it('rejects empty or redirected drafts before staging a new edition', async () => {
+    const book = await add()
+    const session = new WritingSession(db, book.id, 'c', join(temp, 'editing'))
+    await expect(session.stage()).rejects.toThrow('Prepare')
+    const draft = await session.prepare()
+    await writeFile(draft, '')
+    await expect(session.stage()).rejects.toThrow('regular')
+    await rm(draft)
+    await symlink(join(temp, 'shelf'), draft, 'junction')
+    await expect(session.stage()).rejects.toThrow('regular')
+    session.revoke()
+    expect(await readFile(db.file(book.id, 'original'), 'utf8')).toContain('copper')
+  })
+
   it('stops folder and archive imports without deleting previous staging or original files', async () => {
     const [existing] = await db.import([source])
     const folder = join(temp, 'Dropped')
