@@ -34,7 +34,8 @@ const version = () =>
     'raw',
     join(installed, 'Contents/Info.plist'),
   )
-assert.equal(version(), '1.3.0')
+assert(['1.3.0', '1.4.0'].includes(env.FOLIO_BASE_VERSION))
+assert.equal(version(), env.FOLIO_BASE_VERSION)
 assert.equal(spawnSync('/usr/bin/pgrep', ['-x', 'Folio']).status, 1)
 run('swiftc', 'tests/fixtures/updates/observe-mac.swift', '-o', observer)
 const { app, page, state } = await launch(executable, home, true)
@@ -44,7 +45,7 @@ app.once('close', () => {
   closed = true
 })
 try {
-  assert.equal(state.current, '1.3.0')
+  assert.equal(state.current, env.FOLIO_BASE_VERSION)
   assert.equal(state.kind, 'mac')
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile)
   const before = await seed(page)
