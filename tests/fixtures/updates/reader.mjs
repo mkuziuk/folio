@@ -82,57 +82,62 @@ export async function launch(executablePath, home, native = false) {
 }
 
 export async function seed(page) {
-  await page.evaluate(async () => {
-    const f = window.folio
-    const [file] = await f.choose()
-    const [{ book, error }] = await f.finishImports(
-      [{ id: file.info.id, metadata: { title: 'Update log', author: 'Test' } }],
-      null,
-    )
-    if (!book) throw new Error(error)
-    const bookId = book.id
-    const position = { page: 2, pages: 3, fraction: 0.5, chapter: 'Harbor' }
-    await f.update({ type: 'edit', ids: [bookId], changes: { favorite: true, position } })
-    await f.putMark({
-      id: 'm',
-      bookId,
-      type: 'note',
-      color: 'mint',
-      quote: 'tide',
-      note: 'Area $x^2$\n\n$$y=2x$$',
-      page: 2,
-      chapter: 'Harbor',
-      created: 1,
-    })
-    const image = await f.capture({ x: 20, y: 20, width: 110, height: 85 })
-    await f.saveMessage(
-      {
-        id: 'q',
-        role: 'user',
-        text: 'Which tide?',
+  // Use the same image on every runner, regardless of when the virtual
+  // display starts painting. This test compares the stored bytes after restart.
+  const image = readFileSync('docs/select-area.png')
+  await page.evaluate(
+    async (image) => {
+      const f = window.folio
+      const [file] = await f.choose()
+      const [{ book, error }] = await f.finishImports(
+        [{ id: file.info.id, metadata: { title: 'Update log', author: 'Test' } }],
+        null,
+      )
+      if (!book) throw new Error(error)
+      const bookId = book.id
+      const position = { page: 2, pages: 3, fraction: 0.5, chapter: 'Harbor' }
+      await f.update({ type: 'edit', ids: [bookId], changes: { favorite: true, position } })
+      await f.putMark({
+        id: 'm',
         bookId,
-        time: 2,
+        type: 'note',
+        color: 'mint',
+        quote: 'tide',
+        note: 'Area $x^2$\n\n$$y=2x$$',
+        page: 2,
+        chapter: 'Harbor',
+        created: 1,
+      })
+      await f.saveMessage(
+        {
+          id: 'q',
+          role: 'user',
+          text: 'Which tide?',
+          bookId,
+          time: 2,
+          chatId: 'c',
+          clips: [{ kind: 'area', text: '', label: 'Capture', page: 2, image }],
+        },
+        { id: 'c', title: 'Tides', bookId, updated: 2 },
+      )
+      await f.saveMessage({
+        id: 'a',
+        bookId,
         chatId: 'c',
-        clips: [{ kind: 'area', text: '', label: 'Capture', page: 2, image }],
-      },
-      { id: 'c', title: 'Tides', bookId, updated: 2 },
-    )
-    await f.saveMessage({
-      id: 'a',
-      bookId,
-      chatId: 'c',
-      role: 'assistant',
-      text: 'A test answer.',
-      time: 3,
-    })
-  })
+        role: 'assistant',
+        text: 'A test answer.',
+        time: 3,
+      })
+    },
+    'data:image/png;base64,' + image.toString('base64'),
+  )
   const before = await snapshot(page)
   assert.equal(before.pdf, digest)
   assert.equal(before.book.position.page, 2)
   assert.equal(before.marks[0].color, 'mint')
   assert.equal(before.marks[0].note, 'Area $x^2$\n\n$$y=2x$$')
   assert.equal(before.messages.length, 2)
-  assert.equal(before.image, before.messages[0].clips[0].image.split('/').pop())
+  assert.equal(before.image, createHash('sha256').update(image).digest('hex'))
   return before
 }
 

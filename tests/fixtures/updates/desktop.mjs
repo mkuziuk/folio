@@ -90,10 +90,11 @@ async function update(folder, kind) {
     if (win) assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
     // Observe the actual OS handoff. A desktop file manager is not required
     // for the portable paths, which end at Show in Folder.
-    const marker = join(home, 'handoff.json')
+    const marker = join(home, 'handoff.jsonl')
     await app.evaluate(({ shell }, marker) => {
       const fs = process.getBuiltinModule('fs')
-      const record = (action, path) => fs.writeFileSync(marker, JSON.stringify({ action, path }))
+      const record = (action, path) =>
+        fs.appendFileSync(marker, JSON.stringify({ action, path }) + '\n')
       const open = shell.openPath
       const reveal = shell.showItemInFolder
       shell.openPath = async (path) => {
@@ -108,14 +109,19 @@ async function update(folder, kind) {
     const action = portable ? 'Show in Folder' : win ? 'Open Setup and Quit' : 'Open Installer'
     await button(page, action).click()
     for (let n = 0; n < 300 && !existsSync(marker); n++) await pause(100)
-    assert.deepEqual(JSON.parse(read(marker)), { action: portable ? 'reveal' : 'open', path: file })
+    assert.deepEqual(JSON.parse(read(marker).split('\n')[0]), {
+      action: portable ? 'reveal' : 'open',
+      path: file,
+    })
     console.log(action, file)
     if (kind === 'setup') {
       if (!closed) await app.waitForEvent('close', { timeout: 60000 })
+      for (let n = 0; n < 100 && app.process().exitCode === null; n++) await pause(100)
       assert.equal(app.process().exitCode, 0)
     } else {
       for (let n = 0; n < 200 && (await status(page)).phase === 'installing'; n++) await pause(100)
       assert.equal((await status(page)).phase, 'ready')
+      console.log('After handoff', (await status(page)).detail ?? 'ready')
       assert(!closed)
     }
     return { before, version, file }
