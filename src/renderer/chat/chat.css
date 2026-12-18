@@ -230,7 +230,45 @@
   color: var(--sub);
   background: var(--hover);
 }
+.access-btn.full-access,
+.chat-changes button {
+  background: var(--accent-tint);
+  color: var(--accent-bold);
+}
+.access-btn.full-access {
+  font-weight: 600;
+}
+.chat-changes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.chat-changes button {
+  padding: 6px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  gap: 6px;
+}
+.chat-changes button:hover {
+  background: var(--hover);
+}
+.access-choice {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.access-choice p {
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 6px 0 10px;
+}
+.access-choice .btn {
+  width: 100%;
+}
 .book-access {
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
   width: 300px;
   padding: 18px 19px;
 }
@@ -421,6 +459,26 @@
 .chat-reference .remove-ref:hover {
   opacity: 1;
 }
+.folder-ref svg,
+.folder-ref .ref-button > span:last-child {
+  flex: none;
+}
+.folder-sources {
+  margin-top: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.folder-sources > div {
+  display: flex;
+  gap: 6px;
+}
+.folder-sources svg {
+  flex: none;
+  margin-top: 2px;
+}
 .ref-preview {
   width: 300px;
   padding: 12px 14px;
@@ -495,6 +553,14 @@
 .attach-pages {
   padding: 6px 10px 10px;
   width: 235px;
+}
+.folder-consent {
+  width: 260px;
+}
+.folder-consent p {
+  margin: 0 0 10px;
+  line-height: 1.45;
+  color: var(--sub);
 }
 .attach-pages .setting-row {
   font-size: 12.5px;

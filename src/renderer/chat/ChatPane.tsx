@@ -46,6 +46,7 @@ export interface ChatProps {
   findPassage: () => void
   zoom: (clip: Clip) => void
   marks: Mark[]
+  saveNote: (mark: Mark) => Promise<boolean>
   saveAnswer: (answer: Message, question?: Message) => void
 }
 
@@ -390,7 +391,7 @@ export default function ChatPane(props: ChatProps) {
     setClips([])
     setSharePage(true)
   }
-  const session = useChat(book.id, reading, port, resetDraft)
+  const session = useChat(book.id, reading, port, resetDraft, props.saveNote)
   const { chat, messages, working, switching, connected, problem, ask } = session
   const [value, setValue] = useState('')
   const [sharePage, setSharePage] = useState(true)

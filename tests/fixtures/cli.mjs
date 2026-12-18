@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Protocol fixture for automated tests only. Never invoke a network service.
 import { createInterface } from 'node:readline'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
 let partialSent = false
@@ -35,6 +36,7 @@ const models = [
   ),
 ]
 let threadId, turnId, question, timeout
+let referenceId, readingExcerpt
 function finish(text) {
   const item = { id: 'article', type: 'agentMessage', phase: 'final_answer', text }
   notify('item/started', { item: { ...item, text: '' } })
@@ -64,6 +66,8 @@ createInterface({ input: process.stdin })
       threadId = randomUUID()
       audit({
         type: 'thread',
+        shell: process.argv.includes('features.shell_tool=true'),
+        turnsOffShell: process.argv.includes('features.shell_tool=false'),
         methods: p.dynamicTools.map((t) => t.name),
         environment: p.environments,
         policy: p.approvalPolicy,
@@ -75,7 +79,7 @@ createInterface({ input: process.stdin })
     if (method === 'turn/start') {
       turnId = randomUUID()
       question = p.input.at(-1).text.split('\n').slice(1).join('\n')
-      const { openPage, references, earlierConversation, contents } = JSON.parse(
+      const { openPage, references, earlierConversation, contents, referenceFolder } = JSON.parse(
         p.input[0].text.split('\n')[1],
       )
       const images = p.input.filter((item) => item.type === 'image').length
@@ -85,6 +89,7 @@ createInterface({ input: process.stdin })
         openPage,
         references,
         earlierConversation,
+        referenceFolder,
         contents,
         images,
         model: p.model,
@@ -93,6 +98,10 @@ createInterface({ input: process.stdin })
       })
       respond(id, { turn: { id: turnId, status: 'inProgress' } })
       notify('turn/started', { turn: { id: turnId } })
+      if (['Compare CU', 'Read CU notes', 'Check CU'].includes(question)) {
+        tool('find_references', { query: question === 'Read CU notes' ? 'заметки' : 'стох' })
+        return
+      }
       if (question === 'First attempt is interrupted') {
         if (partialSent) {
           finish('The complete answer [p. 1].')
@@ -103,6 +112,17 @@ createInterface({ input: process.stdin })
           notify('item/agentMessage/delta', { itemId: item.id, delta: 'Partial evidence [p. 1]' })
           timeout = setTimeout(() => finish('Delayed reply'), 20000)
         }
+        return
+      }
+      if (question === 'Save a page note' || question === 'Save a future note') {
+        tool('add_note', {
+          text: 'Независимые приращения $W_t$',
+          page: question === 'Save a page note' ? openPage : 5,
+        })
+        return
+      }
+      if (question === 'Revise the open document' || question === 'Break the PDF') {
+        tool('prepare_book_edit', {})
         return
       }
       if (question === 'Hold reply') {
@@ -190,6 +210,45 @@ $$\underbrace{a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{
       const text = result.contentItems[0].text
       const hasImage = result.contentItems.some((item) => item.type === 'inputImage')
       audit({ type: 'result', text, hasImage, success: result.success })
+      if (result.success && question === 'Save a page note') {
+        finish('Your note is ready.')
+        return
+      }
+      if (result.success && ['Revise the open document', 'Break the PDF'].includes(question)) {
+        if (text.startsWith('{')) {
+          const { workingCopy } = JSON.parse(text)
+          const base = join(process.env.FOLIO_USER_DATA, 'Imports')
+          if (
+            dirname(dirname(workingCopy)) !== base ||
+            relative(base, workingCopy).startsWith('..')
+          )
+            throw new Error('Expected a disposable working copy')
+          writeFileSync(
+            workingCopy,
+            question === 'Break the PDF' ? 'broken' : 'A newly revised paragraph.',
+          )
+          tool('save_book_revision', {})
+        } else finish('The edited copy is on the shelf.')
+        return
+      }
+      if (result.success && ['Compare CU', 'Read CU notes'].includes(question)) {
+        const { files, excerpts } = JSON.parse(text)
+        if (files?.length) {
+          referenceId = files[0].id
+          readingExcerpt = false
+          tool('search_reference', {
+            fileId: referenceId,
+            query: question === 'Read CU notes' ? 'ПРИРАЩЕНИЯ' : 'increments',
+          })
+        } else if (!excerpts?.length) finish('Reference not found.')
+        else if (question === 'Read CU notes') finish('Заметки.md, раздел 1.')
+        else if (hasImage) finish('Compare [p. 1] with Лекция.pdf, page 2.')
+        else if (!readingExcerpt) {
+          readingExcerpt = true
+          tool('read_reference', { fileId: referenceId, first: excerpts[0].number })
+        } else tool('view_reference', { fileId: referenceId, page: excerpts[0].number })
+        return
+      }
       finish(
         !result.success
           ? 'Access limited.'

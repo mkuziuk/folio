@@ -4,6 +4,7 @@ import type {
   Chat,
   ChatEvent,
   CodexStatus,
+  FullAccess,
   ImportResult,
   Library,
   LibraryAction,
@@ -11,6 +12,7 @@ import type {
   Message,
   Meta,
   OCRLine,
+  ReferenceFolder,
   ToolRequest,
   ToolResult,
 } from './model'
@@ -69,6 +71,10 @@ export interface Folio {
   history(chatId: string): Promise<Message[]>
   saveMessage(message: Message, conversation?: Chat): Promise<Message>
   deleteChat(chatId: string): Promise<void>
+  chooseReferenceFolder(bookId: string, chatId: string): Promise<ReferenceFolder | null>
+  disconnectReferenceFolder(id: string): Promise<void>
+  enableFullAccess(bookId: string, chatId: string): Promise<FullAccess | null>
+  disableFullAccess(id: string): Promise<void>
   models(): Promise<CodexStatus>
   ask(request: Ask): Promise<void>
   stop(requestId: string): Promise<void>

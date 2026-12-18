@@ -9,7 +9,9 @@ import {
   Check,
   Copy,
   FileText,
+  FolderOpen,
   Image,
+  NotebookPen,
   Pin,
   PinOff,
   Plus,
@@ -405,12 +407,47 @@ export function BookLookups({
   )
 }
 
+function Changes({
+  message,
+  go,
+}: {
+  message: Pick<Message, 'notePages' | 'revisionId'>
+  go: ReferenceActions['go']
+}) {
+  const { library, openBook } = useApp()
+  const revision = message.revisionId && library.books.find((b) => b.id === message.revisionId)
+  return (
+    <div className="chat-changes">
+      {message.notePages?.map((page, i) => (
+        <button type="button" key={i} onClick={() => go({ page })}>
+          <NotebookPen size={14} /> Note saved · p. {page}
+        </button>
+      ))}
+      {revision && (
+        <button type="button" onClick={() => openBook(revision)}>
+          <BookOpen size={14} /> Open revision
+        </button>
+      )}
+    </div>
+  )
+}
+
 export const Answer = memo(function Answer({
   message,
   go,
   footer,
 }: {
-  message: Pick<Message, 'text' | 'citations' | 'model' | 'interrupted' | 'lookups'>
+  message: Pick<
+    Message,
+    | 'text'
+    | 'citations'
+    | 'model'
+    | 'interrupted'
+    | 'lookups'
+    | 'referenceSources'
+    | 'notePages'
+    | 'revisionId'
+  >
   go: ReferenceActions['go']
   footer?: ReactNode
 }) {
@@ -422,6 +459,22 @@ export const Answer = memo(function Answer({
         citations={message.citations}
         go={go}
       />
+      {!!message.referenceSources?.length && (
+        <div className="folder-sources" aria-label="Folder sources">
+          {message.referenceSources.map(({ name, pages }) => (
+            <div key={name}>
+              <FolderOpen size={13} />
+              <span>
+                {name} · {/\.pdf$/i.test(name) ? 'PDF page' : 'Section'}
+                {pages.length === 1 ? '' : 's'} {pages.join(', ')}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {message.notePages?.length || message.revisionId ? (
+        <Changes message={message} go={go} />
+      ) : null}
       {message.model && (
         <div className="answer-actions">
           <CopyAnswer text={message.text} />

@@ -816,6 +816,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             }}
             zoom={setLightbox}
             marks={annotations.marks}
+            saveNote={annotations.put}
             saveAnswer={saveAnswer}
           />
         </Suspense>

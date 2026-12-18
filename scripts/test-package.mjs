@@ -6,7 +6,14 @@ const packaged =
   resolve('release', process.platform === 'darwin' ? '.mac.noindex/Folio.app' : 'Folio')
 execFileSync(
   process.execPath,
-  ['node_modules/@playwright/test/cli.js', 'test', 'distribution.spec.ts', 'updates.spec.ts'],
+  [
+    'node_modules/@playwright/test/cli.js',
+    'test',
+    'distribution.spec.ts',
+    'updates.spec.ts',
+    'reference-folder.spec.ts',
+    'full-access.spec.ts',
+  ],
   {
     env: { ...process.env, FOLIO_TEST_APP: packaged },
     stdio: 'inherit',

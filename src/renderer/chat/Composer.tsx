@@ -9,7 +9,9 @@ import {
   EyeOff,
   FilePlus2,
   FileText,
+  FolderOpen,
   Image,
+  LockKeyholeOpen,
   NotebookPen,
   Plus,
   Scan,
@@ -46,7 +48,7 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
   const { port, reading, session, marks, selectArea, clips, setClips, setSharePage } = props
   const { alert, error } = useApp()
   const [open, setOpen] = useState(false)
-  const [tab, setTab] = useState<'main' | 'pages' | 'marks'>('main')
+  const [tab, setTab] = useState<'main' | 'pages' | 'marks' | 'folder'>('main')
   const [range, setRange] = useState('')
   const [useLabels, setUseLabels] = useState(false)
   const [includeImage, setIncludeImage] = useState(false)
@@ -193,6 +195,13 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
             <span className="grow" />
             <span className="subtle">{marks.length}</span>
           </button>
+          <button
+            disabled={!!session.working || session.switching || !!session.fullAccess}
+            onClick={() => setTab('folder')}
+          >
+            <FolderOpen size={16} />
+            {session.folder ? 'Change folder…' : 'Connect folder…'}
+          </button>
         </>
       ) : (
         <>
@@ -205,9 +214,33 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
             >
               <ChevronLeft size={17} />
             </IconButton>
-            {tab === 'pages' ? 'Add pages' : 'Notes & bookmarks'}
+            {tab === 'pages'
+              ? 'Add pages'
+              : tab === 'folder'
+                ? 'Read-only folder'
+                : 'Notes & bookmarks'}
           </div>
-          {tab === 'pages' ? (
+          {tab === 'folder' ? (
+            <div className="attach-pages folder-consent">
+              <p>
+                Codex can see matching filenames, requested excerpts and PDF page images from this
+                folder and its subfolders.
+              </p>
+              <p>
+                PDF, Markdown and text files only. Access ends when you disconnect or switch chats.
+              </p>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  setOpen(false)
+                  void session.chooseFolder()
+                }}
+              >
+                Choose folder…
+              </button>
+            </div>
+          ) : tab === 'pages' ? (
             <div className="attach-pages">
               {reading.pageLabels && (
                 <PageNumbering
@@ -296,7 +329,9 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
   )
 }
 
-export function Permissions() {
+export function Permissions({ session }: { session: ChatSession }) {
+  const [open, setOpen] = useState(false)
+  const full = !!session.fullAccess
   const {
     library: { settings },
     configure,
@@ -304,23 +339,34 @@ export function Permissions() {
   return (
     <Pop
       label="Book access"
+      open={open}
+      onOpenChange={setOpen}
       className="book-access"
       align="end"
       side="top"
       trigger={
-        <button className="access-btn" aria-label="Book access" type="button" title="Book access">
-          {settings.preventSpoilers ? (
+        <button
+          className={cx('access-btn', full && 'full-access')}
+          aria-label={full ? 'Full access' : 'Book access'}
+          type="button"
+          title={full ? 'Full computer access is on for this chat' : 'Book access'}
+        >
+          {full ? (
+            <LockKeyholeOpen size={13} />
+          ) : settings.preventSpoilers ? (
             <EyeOff size={13} />
           ) : settings.allowBookSearch ? (
             <BookOpen size={13} />
           ) : (
             <ShieldCheck size={13} />
           )}
-          {settings.allowBookSearch
-            ? settings.preventSpoilers
-              ? 'No spoilers'
-              : 'Book access'
-            : 'Attached only'}
+          {full
+            ? 'Full access'
+            : settings.allowBookSearch
+              ? settings.preventSpoilers
+                ? 'No spoilers'
+                : 'Book access'
+              : 'Attached only'}
         </button>
       }
     >
@@ -342,9 +388,29 @@ export function Permissions() {
           onChange={(preventSpoilers) => configure({ preventSpoilers })}
         />
       </Row>
+      <div className="access-choice">
+        <h3>{full ? 'Full access is on' : 'Full access'}</h3>
+        <p>
+          {full
+            ? 'Commands can reach files outside this book and bypass page limits. Access ends when you change chats or leave the book.'
+            : 'Let Codex run commands, edit files on this computer, write notes and revise this book.'}
+        </p>
+        <button
+          type="button"
+          className="btn toned"
+          disabled={!full && (!!session.working || session.switching)}
+          onClick={() => {
+            setOpen(false)
+            if (full) session.disconnectFullAccess()
+            else void session.enableFullAccess()
+          }}
+        >
+          {full ? 'Turn off full access' : 'Enable full access…'}
+        </button>
+      </div>
       <p>
-        Sending a question shares book details, attached material, and recent chat history through
-        your signed-in Codex CLI. Changes apply to the next question.
+        Your question, attachments, book details and recent chat history go to your signed-in Codex
+        CLI. Files it reads may also be shared.
       </p>
     </Pop>
   )
@@ -401,8 +467,32 @@ export function Composer(props: Props) {
         </div>
       )}
       <div className="composer">
-        {(automatic || !!clips.length || busy) && (
+        {(automatic || !!clips.length || busy || session.folder) && (
           <div className="chat-references">
+            {session.folder && (
+              <div
+                className="chat-reference removable folder-ref"
+                title={
+                  session.folder.name +
+                  ' · Read-only for this chat. Codex can see matching filenames, excerpts and PDF page images.'
+                }
+              >
+                <span className="ref-button">
+                  <FolderOpen size={14} />
+                  <span className="ellipsis">{session.folder.name}</span>
+                  <span>· Read-only</span>
+                </span>
+                <button
+                  type="button"
+                  className="remove-ref"
+                  aria-label="Disconnect folder"
+                  title={working ? 'Stop answer and disconnect folder' : 'Disconnect folder'}
+                  onClick={session.disconnectFolder}
+                >
+                  <X size={12} />
+                </button>
+              </div>
+            )}
             {busy && (
               <div className="chat-reference current-ref">
                 <span className="ref-button" role="status">
@@ -478,7 +568,7 @@ export function Composer(props: Props) {
         />
         <div className="compose-actions">
           <Attach key={session.chat?.id ?? 'new'} props={props} onAdded={focus} />
-          <Permissions />
+          <Permissions session={session} />
           <span className="grow" />
           {working ? (
             <IconButton className="send-btn" label="Stop answer" onClick={session.stop}>

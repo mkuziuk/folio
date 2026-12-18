@@ -28,6 +28,8 @@ Press **⌘J**. The three menus below the question box select the **model**, **r
 - **Ask about the page.** Click its chip to preview the context. Pin it to refer back while turning pages. The **×** removes a reference.
 - **Ask about a passage.** Select it and choose **Ask Codex**. Explicit references replace automatic current-page context. Use **+** to add the current page alongside them.
 - **Compare passages without losing your place.** Choose **+ → Find a passage…** or press **⌘F**. Use **Ask Codex** beside a match to attach its surrounding text. Click the reference to [preview the match](passage.png) before sending.
+- **Write a note or revise a book.** Click the access control beside **+** (it may say **No spoilers** or **Attached only**). Choose **Enable full access…** and review the prompt. Try “Save a note on this page summarizing the conditions” or “Correct the typo in this chapter and save a revised edition.” Use **Open revision** to read the edited copy. The previous edition keeps its notes, chats and reading position.
+- **Compare a book with course notes.** Choose **+ → Connect folder… → Choose folder…** and select a course folder. Try “Compare the definition on this page with the lecture on Brownian motion in CU.” Below the reply, Folio lists the files and PDF pages or text sections that Codex consulted. Click **×** beside the folder to disconnect.
 - **Compare pages.** Choose **+ → Add pages…** and enter a number or range such as `12–14`. You can attach up to eight references, including saved notes and bookmarks.
 - **Inspect a figure.** Click an illustration or use **⇧⌘X** to draw a box over a diagram or scan. Enlarge it and move around to ask about a detail. Use **Include page image** for the whole page. Choose a model with image support.
 - **Check the answer.** Click a page reference to return to the supporting passage. The book lookup menu under an answer shows which searches or pages were used. The bookmark button saves the answer as an editable note.
@@ -51,7 +53,17 @@ Reading, search, highlights and scan recognition work locally. Opening the chat 
 
 Under **Book access**, **Search the open book** lets Codex see chapter information and request relevant pages, searches and page images. Turn it off to disable those lookups. **Avoid spoilers** limits lookups to the visible and earlier pages. It also asks the model to avoid later events, although the model may already know the book. These settings apply to the next question. Start a new chat for a fresh conversation.
 
-Folio starts the CLI through its local app server with an ephemeral, read-only session, no working environment and a small set of book tools. Folio stores its own chat history locally. If the CLI is unavailable, you can still read. Check `codex login status` in a terminal and use `codex login` if needed, then select **Reconnect**. See the [Codex CLI guide](https://developers.openai.com/codex/cli/) for installation.
+A connected folder is read-only for this chat. Codex can request matching filenames and subfolder names, excerpts and individual PDF page images. Book spoiler limits apply only to the open book. Choose a folder whose contents you are comfortable sharing. Disconnecting, switching chats or leaving the book ends access. Earlier replies and source labels stay in chat history.
+
+Folio looks for PDFs up to 32 MiB and UTF-8 text or Markdown files up to 2 MiB. It skips dotfiles and links. If a folder is large, choose a smaller subfolder. Reconnect to refresh the file list after adding or editing files.
+
+**Full access** is off by default and replaces any connected folder. It lets Codex run commands, use the network, and read, change or delete files accessible to your account without further confirmation. Files and command output may be sent to Codex. Page limits and the book search switch only govern Folio’s own lookups. They cannot constrain shell commands. Use this mode only for work and documents you trust.
+
+Folio stores an imported copy of a book. Its revision tool gives Codex a working copy and saves changes as a new edition on your shelf. For a direct edit to a file outside Folio, specify its path. Back up important files first. For Markdown with local pictures, use the original source folder. The ability to edit particular formats, including PDFs, depends on the tools available on your computer.
+
+Choose **Full access → Turn off full access**, switch chats or leave the book to end access. Hiding the chat panel keeps the session open. Revoking access stops the active reply and discards the working copy. It cannot undo completed writes to external files.
+
+Without Full access, Folio starts the CLI with an ephemeral, read-only session, no command environment and the enabled reader tools. Folio stores its own chat history locally. If the CLI is unavailable, you can still read. Check `codex login status` in a terminal and use `codex login` if needed, then select **Reconnect**. See the [Codex CLI guide](https://developers.openai.com/codex/cli/) for installation.
 
 ## Books, documents and scans
 

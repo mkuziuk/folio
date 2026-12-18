@@ -342,6 +342,13 @@ export class Storage {
     }
   }
 
+  // The trusted edit session supplies one working copy. A revision never
+  // expands as a directory, a collection or a set of neighboring files.
+  stageRevision(bookId: string, file: string, signal: AbortSignal) {
+    const source = this.book(bookId)
+    return this.stage(file, 'Revision.' + source.extension, undefined, signal)
+  }
+
   async import(paths: string[], signal?: AbortSignal, progress?: (count: number) => void) {
     const results: ImportResult[] = []
     const usedImages = new Set<string>()

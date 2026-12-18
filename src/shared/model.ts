@@ -268,6 +268,20 @@ export type BookLookup = {
   query?: string
   locations: Citation[]
 }
+export type ReferenceFolder = { id: string; name: string; chatId: string }
+// A session capability, issued in the main process. Never persist it in history.
+export type FullAccess = { id: string; chatId: string; full: true }
+export type ReferenceSource = { name: string; pages: number[] }
+export type ReferenceAction =
+  | { name: 'read_reference'; first: number; last: number }
+  | { name: 'search_reference'; query: string; first: number }
+  | { name: 'view_reference'; page: number }
+export type ReferenceTool = {
+  name: 'reference'
+  folderId: string
+  file: { name: string; bytes: Uint8Array }
+  action: ReferenceAction
+}
 export type Message = {
   id: string
   bookId: string
@@ -278,6 +292,9 @@ export type Message = {
   readAt?: Location
   citations?: Citation[]
   lookups?: BookLookup[]
+  referenceSources?: ReferenceSource[]
+  revisionId?: string
+  notePages?: number[]
   time: number
   model?: string
   interrupted?: boolean
@@ -300,13 +317,23 @@ export interface Ask {
   contents: string
   preventSpoilers: boolean
   allowBookSearch: boolean
+  folder?: Pick<ReferenceFolder, 'id' | 'chatId'>
+  fullAccess?: FullAccess
 }
 export type BookTool =
   | { name: 'read_pages'; first: number; last?: number }
   | { name: 'search_book'; query: string }
   | { name: 'view_page'; page: number }
   | { name: 'book_contents' }
-export type ToolRequest = { requestId: string; bookId: string; callId: string; tool: BookTool }
+export type WritingTool =
+  | { name: 'add_note'; accessId: string; page: number; text: string }
+  | { name: 'save_book_revision'; accessId: string; info: FileInfo }
+export type ToolRequest = {
+  requestId: string
+  bookId: string
+  callId: string
+  tool: BookTool | ReferenceTool | WritingTool
+}
 export type ToolResult = { text: string; image?: string; error?: boolean }
 export type ChatEvent =
   | { id: string; type: 'delta'; text: string }

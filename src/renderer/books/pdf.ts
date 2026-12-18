@@ -81,23 +81,26 @@ class LocalRanges extends PDFDataRangeTransport {
     this.aborter.abort()
   }
 }
+async function bookData(info: FileInfo, signal?: AbortSignal) {
+  const url = sourceURL(info.id)
+  const length = info.contentSize ?? info.size
+  return length > 16 * 1024 * 1024
+    ? {
+        range: new LocalRanges(url, length),
+        rangeChunkSize: 262144,
+        disableStream: true,
+        disableAutoFetch: true,
+      }
+    : { data: new Uint8Array(await (await fetch(url, { signal })).arrayBuffer()) }
+}
 export async function pdfSource(
-  info: FileInfo,
+  info: FileInfo | { name: string; bytes: Uint8Array },
   askPassword?: PasswordRequest,
   metadataOnly = false,
   signal?: AbortSignal,
 ): Promise<FixedSource> {
-  const url = sourceURL(info.id)
-  const length = info.contentSize ?? info.size
   const loading = getDocument({
-    ...(length > 16 * 1024 * 1024
-      ? {
-          range: new LocalRanges(url, length),
-          rangeChunkSize: 262144,
-          disableStream: true,
-          disableAutoFetch: true,
-        }
-      : { data: new Uint8Array(await (await fetch(url, { signal })).arrayBuffer()) }),
+    ...('bytes' in info ? { data: info.bytes } : await bookData(info, signal)),
     cMapUrl: base + 'cmaps/',
     cMapPacked: true,
     standardFontDataUrl: base + 'standard_fonts/',

@@ -48,7 +48,7 @@ export function Preferences({
       <h3>Reading companion</h3>
       <Row
         label="Search the open book"
-        description="Let Codex find relevant passages and look at other pages when you ask a question. Turn off to limit context to book details, attached material, and recent chat history."
+        description="Let Codex find passages and view pages. Turning this off disables book lookups. Folder and computer access are separate choices in chat."
       >
         <Toggle
           label="Search the open book"
@@ -68,7 +68,8 @@ export function Preferences({
       </Row>
       <div className="privacy-note">
         Books, progress, notes, and conversations are saved on this device. Sending a question
-        shares its context through your signed-in Codex CLI. Reading works offline.
+        shares its context through your signed-in Codex CLI. Full access permits commands and file
+        changes outside Folio. Reading works offline.
       </div>
       <button className="help-link" onClick={onGuide}>
         <BookOpen size={17} /> Guide & keyboard shortcuts <span className="grow" />

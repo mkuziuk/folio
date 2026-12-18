@@ -7,12 +7,18 @@ import type {
   Citation,
   Clip,
   CodexStatus,
+  FullAccess,
+  Mark,
   Message,
+  ReferenceFolder,
+  ReferenceSource,
 } from '../../shared/model'
 import { clean, errorMessage } from '../../shared/model'
 import { useApp } from '../state'
 import { useCurrent } from '../components/UI'
 import type { BookPages, ReadingState, ViewPort } from '../reader/viewer'
+import { saveNote, saveRevision } from './writing'
+import { consultReference } from './reference'
 import {
   citationsFor,
   clipAt,
@@ -30,6 +36,11 @@ type ActiveTurn = {
   images: boolean
   anchors: Map<number, Citation>
   lookups: BookLookup[]
+  fullId?: string
+  revisionId?: string
+  notePages?: number[]
+  folderId?: string
+  referenceSources: ReferenceSource[]
   limit: number
   contents: string
   controller: AbortController
@@ -39,6 +50,11 @@ type ActiveTurn = {
   answer: string
 }
 type Working = { status: string; answer: string }
+type Access = ReferenceFolder | FullAccess
+const revokeAccess = (grant: Access) =>
+  'full' in grant
+    ? window.folio.disableFullAccess(grant.id)
+    : window.folio.disconnectReferenceFolder(grant.id)
 
 function replyMessage(
   turn: ActiveTurn,
@@ -55,7 +71,10 @@ function replyMessage(
     text,
     time: Date.now(),
     model: turn.model,
+    revisionId: turn.revisionId,
+    notePages: turn.notePages,
     lookups: turn.lookups.length ? turn.lookups : undefined,
+    referenceSources: turn.referenceSources.length ? turn.referenceSources : undefined,
     interrupted,
     // At teardown the reading view can already be detached. The question,
     // page lookups and matches have source anchors captured before that.
@@ -68,16 +87,22 @@ export function useChat(
   reading: ReadingState,
   port: ViewPort,
   resetDraft: () => void,
+  putNote: (mark: Mark) => Promise<boolean>,
 ) {
+  const app = useApp()
+  const writing = useCurrent({ app, putNote })
   const {
     library: { settings },
     error,
     alert,
-  } = useApp()
+  } = app
   const [service, setService] = useState<CodexStatus>()
   const selection = resolveOptions(service?.models ?? [], settings.chat)
   const [chats, setChats] = useState<Chat[]>([])
   const [chat, setChat] = useState<Chat>()
+  const [grant, setGrant] = useState<Access>()
+  const folder = grant && !('full' in grant) ? grant : undefined
+  const fullAccess = grant && 'full' in grant ? grant : undefined
   const [messages, setMessages] = useState<Message[]>([])
   const [switching, setSwitching] = useState(true)
   const [working, setWorking] = useState<Working>()
@@ -88,6 +113,37 @@ export function useChat(
   const page = reading.position.page
   const toPage = Math.min(page + reading.spread - 1, reading.position.pages)
   const limit = settings.preventSpoilers ? toPage : reading.position.pages
+
+  // A new chat has no stored ID until its first message. Reserve one when
+  // granting access, without creating an empty entry in chat history.
+  async function requestAccess(full: boolean) {
+    if (switching || active.current || fullAccess) return
+    const version = openVersion.current
+    const id = chat?.id ?? grant?.chatId ?? crypto.randomUUID()
+    try {
+      const chosen = full
+        ? await window.folio.enableFullAccess(bookId, id)
+        : await window.folio.chooseReferenceFolder(bookId, id)
+      if (!chosen) return
+      if (version !== openVersion.current || active.current) {
+        await revokeAccess(chosen)
+        return
+      }
+      setGrant(chosen)
+    } catch (e) {
+      error(e)
+    }
+  }
+  function disconnectAccess() {
+    if (active.current) stop()
+    setGrant(undefined)
+  }
+  useEffect(() => {
+    if (!grant) return
+    return () => {
+      void revokeAccess(grant).catch(error)
+    }
+  }, [grant, error])
 
   const connect = useCallback(async () => {
     setService(undefined)
@@ -103,6 +159,7 @@ export function useChat(
     async (next?: Chat) => {
       if (active.current) return
       const version = ++openVersion.current
+      setGrant(undefined)
       setSwitching(true)
       try {
         const history = next ? await window.folio.history(next.id) : []
@@ -198,11 +255,55 @@ export function useChat(
     const off = window.folio.onChat((event) => receive.current(event))
     const detach = window.folio.onTool(async (request) => {
       const turn = active.current
-      if (!turn || request.requestId !== turn.id || request.bookId !== bookId || !turn.sharing)
-        return
+      if (!turn || request.requestId !== turn.id || request.bookId !== bookId) return
       const { port, limit, contents, controller, images, anchors } = turn
       try {
-        const result = await consultBook(request.tool, {
+        const { tool } = request
+        if (tool.name === 'add_note' || tool.name === 'save_book_revision') {
+          if (
+            !turn.fullId ||
+            tool.accessId !== turn.fullId ||
+            writing.current.app.opened?.id !== bookId
+          )
+            return
+          const { app, putNote } = writing.current
+          let text: string
+          if (tool.name === 'add_note') {
+            const mark = await saveNote(tool, app, port, putNote)
+            ;(turn.notePages ??= []).push(tool.page)
+            text = 'Saved a note in Folio on page ' + mark.page + '.'
+            app.alert('Note saved on page ' + mark.page)
+          } else {
+            const revision = await saveRevision(tool, app, controller.signal)
+            turn.revisionId = revision.id
+            text =
+              'Saved the revised edition “' +
+              revision.title +
+              '” on the shelf. The original is unchanged.'
+            app.alert({
+              message: 'Revised edition saved',
+              action: 'Open revision',
+              onAction: () => app.openBook(revision),
+            })
+          }
+          if (active.current === turn) window.folio.answerTool(request.callId, { text })
+          return
+        }
+        if (tool.name === 'reference') {
+          if (tool.folderId !== turn.folderId) return
+          const result = await consultReference(tool, controller.signal, (source) => {
+            const previous = turn.referenceSources.find((s) => s.name === source.name)
+            if (previous)
+              previous.pages = [...new Set([...previous.pages, ...source.pages])].sort(
+                (a, b) => a - b,
+              )
+            else turn.referenceSources.push(source)
+          })
+          if (active.current === turn) window.folio.answerTool(request.callId, result)
+          return
+        }
+        if (!turn.sharing) return
+        const result = await consultBook(tool, {
           port,
           last: limit,
           contents,
@@ -215,7 +316,7 @@ export function useChat(
       } catch (e) {
         if (active.current === turn)
           window.folio.answerTool(request.callId, {
-            text: 'Could not read the requested content. ' + errorMessage(e),
+            text: 'Folio could not complete this request. ' + errorMessage(e),
             error: true,
           })
       }
@@ -238,7 +339,7 @@ export function useChat(
       window.removeEventListener('beforeunload', leave)
       leave()
     }
-  }, [bookId, receive, error])
+  }, [bookId, receive, error, writing])
 
   function stop() {
     const turn = active.current
@@ -268,7 +369,12 @@ export function useChat(
     const now = Date.now()
     const next: Chat = chat
       ? { ...chat, updated: now }
-      : { id: crypto.randomUUID(), bookId, title: clean(question).slice(0, 100), updated: now }
+      : {
+          id: grant?.chatId ?? crypto.randomUUID(),
+          bookId,
+          title: clean(question).slice(0, 100),
+          updated: now,
+        }
     const controller = new AbortController()
     const pages = port.snapshot?.(controller.signal, limit) ?? port
     const turn: ActiveTurn = {
@@ -279,6 +385,9 @@ export function useChat(
       images: model.images,
       anchors: new Map(),
       lookups: [],
+      fullId: fullAccess?.id,
+      folderId: folder?.id,
+      referenceSources: [],
       limit,
       port: pages,
       contents: settings.allowBookSearch ? contentsFor(reading, limit) : '',
@@ -333,6 +442,8 @@ export function useChat(
         contents: turn.contents,
         preventSpoilers: settings.preventSpoilers,
         allowBookSearch: turn.sharing,
+        folder: folder && { id: folder.id, chatId: next.id },
+        fullAccess,
       }
       const user: Message = retry ?? {
         role: 'user',
@@ -370,6 +481,12 @@ export function useChat(
   return {
     chats,
     chat,
+    folder,
+    chooseFolder: () => requestAccess(false),
+    disconnectFolder: disconnectAccess,
+    fullAccess,
+    enableFullAccess: () => requestAccess(true),
+    disconnectFullAccess: disconnectAccess,
     messages,
     changeChat,
     removeChat,

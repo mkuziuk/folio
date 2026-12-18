@@ -23,6 +23,9 @@ import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
 import { Codex } from './codex'
+import { randomUUID } from 'node:crypto'
+import { WritingSession } from './writing'
+import { FolderGrant } from './referenceFolder'
 import { clamp, supportedExtensions, type OCRLine } from '../shared/model'
 import type { MenuCommand, Folio } from '../shared/api'
 
@@ -381,6 +384,12 @@ type AsyncApi = {
     K in keyof Folio as Folio[K] extends (...args: never[]) => Promise<unknown> ? K : never
   ]: Folio[K]
 }
+function grantTarget(bookId: string, chatId: string) {
+  if (typeof chatId !== 'string' || !/^[a-zA-Z0-9_-]{1,120}$/.test(chatId))
+    throw new Error('Invalid conversation.')
+  if (codex.busy) throw new Error('Wait for the current reply or stop it first.')
+  return storage.book(bookId)
+}
 function installHandlers() {
   const actions: Omit<AsyncApi, 'drop'> & { drop: (paths: string[]) => ReturnType<Folio['drop']> } =
     {
@@ -483,6 +492,44 @@ function installHandlers() {
       saveChat: async (chat) => storage.saveChat(chat),
       saveMessage: async (message, conversation) => storage.saveMessage(message, conversation),
       deleteChat: async (id) => storage.deleteChat(id),
+      chooseReferenceFolder: async (bookId, chatId) => {
+        grantTarget(bookId, chatId)
+        const owner = focused()
+        const choice = await dialog.showOpenDialog(owner, {
+          title: 'Choose a read-only folder for this chat',
+          buttonLabel: 'Connect Folder',
+          properties: ['openDirectory', 'noResolveAliases'],
+        })
+        if (choice.canceled || !choice.filePaths[0] || owner.isDestroyed()) return null
+        const folder = await FolderGrant.create(choice.filePaths[0], bookId, chatId)
+        if (owner.isDestroyed() || win !== owner) return null
+        grantTarget(bookId, chatId)
+        return codex.connectFolder(folder)
+      },
+      disconnectReferenceFolder: async (id) => codex.disconnectFolder(id),
+      enableFullAccess: async (bookId, chatId) => {
+        const book = grantTarget(bookId, chatId)
+        const owner = focused()
+        const { response } = await dialog.showMessageBox(owner, {
+          type: 'warning',
+          title: 'Full access',
+          message: 'Allow full computer access for this chat?',
+          detail:
+            'Codex can run commands, use the network, and read, change or delete files your account can access without asking again. Files and command output may be sent to Codex. Book and folder limits cannot restrict commands. Only enable this for material you trust.\n\nAccess ends when you turn it off, change chats or leave “' +
+            book.title.slice(0, 100) +
+            '”.',
+          buttons: ['Cancel', 'Allow Full Access'],
+          cancelId: 0,
+          defaultId: 0,
+          noLink: true,
+        })
+        if (response !== 1 || owner.isDestroyed() || win !== owner) return null
+        storage.book(bookId)
+        return codex.enableWriting(
+          new WritingSession(storage, bookId, chatId, join(home, 'Imports', randomUUID())),
+        )
+      },
+      disableFullAccess: async (id) => codex.disableWriting(id),
       models: () => codex.models(true),
       ask: (req) =>
         codex.ask(
