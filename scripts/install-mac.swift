@@ -34,12 +34,26 @@ func verify(_ app: URL) throws -> String {
     return version
 }
 
+// Never report success after copying a quarantined download into Applications.
+// Check the new bundle only. An existing blocked copy may be replaced explicitly.
+func checkLocalBuild(_ app: URL) throws {
+    for path in [app.path, app.appendingPathComponent("Contents/MacOS/Folio").path] {
+        if getxattr(path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) >= 0 {
+            throw Failure("macOS marked this build as quarantined. No app was installed. See the local build instructions in docs/install.md.")
+        }
+        guard errno == ENOATTR || errno == ENOTSUP else {
+            throw Failure("Could not check the new app’s quarantine status at \(path).")
+        }
+    }
+}
+
 func install() throws {
     let arguments = Array(CommandLine.arguments.dropFirst())
     guard arguments.isEmpty || arguments == ["--replace"] else {
         throw Failure("Usage: npm run install:mac [-- --replace]")
     }
     let version = try verify(source)
+    try checkLocalBuild(source)
     try files.createDirectory(at: applications, withIntermediateDirectories: true)
     let existing = files.fileExists(atPath: target.path)
     if existing && arguments != ["--replace"] {
@@ -53,6 +67,7 @@ func install() throws {
     let copy = staging.appendingPathComponent("Folio.app")
     try run("/usr/bin/ditto", [source.path, copy.path])
     guard try verify(copy) == version else { throw Failure("The copied version changed.") }
+    try checkLocalBuild(copy)
     if existing {
         let prior = try verify(target)
         guard prior.compare(version, options: .numeric) != .orderedDescending else {
