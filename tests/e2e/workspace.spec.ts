@@ -106,6 +106,63 @@ test('moves a page note to a selected heading without duplication and handles am
   await expect(r.page.locator('.note-editor')).toContainText('Независимые приращения')
 })
 
+test('moves only the attached manual note and keeps it editable after a restart', async ({
+  reader: r,
+}) => {
+  const title = 'Уравнение Колмогорова — Чепмена'
+  const note = 'Правило перехода $P(X)$'
+  await r.import(await r.newDocument('# Вероятность\n\n## ' + title + '\n\nТекст.', 'Math.md'))
+  const book = (await r.shelf()).books.find((b) => b.name === 'Math.md')!
+  await r.open(book.title)
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  for (const text of ['Keep this note private', note]) {
+    await r.button('Add page note').click()
+    await r.page.getByRole('textbox', { name: 'Note', exact: true }).fill(text)
+    await r.button('Save').click()
+    await expect(r.page.locator('.note-editor')).toHaveCount(0)
+  }
+  const original = await r.marks(book.id)
+  const target = original.find((m) => m.note === note)!
+  expect(target.quote).toBe('')
+  await r.button('Close navigation').click()
+  await r.button('Ask Codex').click()
+  await allow(r)
+  await r.page
+    .locator('.flow-book h2')
+    .first()
+    .click({ button: 'right', position: { x: 12, y: 8 } })
+  await r.page.locator('.selection-menu .ask-selection').click()
+  await r.button('Add a reference').click()
+  await r.page.getByRole('button', { name: /Notes & bookmarks/ }).click()
+  await r.page.locator('.attach-marks button').filter({ hasText: 'Правило перехода' }).click()
+  await r.ask('Move it to my selection')
+  expect((await r.audit()).find((e) => e.type === 'question').savedNotes).toEqual([
+    { number: 1, page: 1, quote: '', text: note },
+  ])
+  await r.restart()
+  await r.open(book.title)
+  await r.button('Note saved · p. 1').click()
+  await expect(r.page.locator('.note-source')).toContainText(title)
+  await expect(r.page.locator('.note-reading .katex')).toHaveCount(1)
+  await r.button('Edit').click()
+  await r.page.getByRole('textbox', { name: 'Note', exact: true }).fill('Edited by hand')
+  await r.page
+    .locator('.note-editor')
+    .getByRole('button', { name: /^(Save|Done)$/ })
+    .click()
+  await expect(r.page.locator('.note-editor')).toHaveCount(0)
+  const after = await r.marks(book.id)
+  expect(after).toHaveLength(2)
+  expect(after.find((m) => m.id === target.id)).toMatchObject({
+    note: 'Edited by hand',
+    quote: title,
+    created: target.created,
+    color: target.color,
+  })
+  expect(after.find((m) => m.id !== target.id)).toEqual(original.find((m) => m.id !== target.id))
+})
+
 test('locates real PDF text on visible and unmounted pages, then highlights a selection', async ({
   reader: r,
 }) => {
