@@ -56,6 +56,8 @@ const silent = (file, ...extra) =>
   run(file, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ...extra)
 const apt = (file) => run('sudo', 'apt-get', 'install', '-y', '--no-install-recommends', file)
 const files = resolve('release/files')
+const localUpgrade = env.FOLIO_TEST_LOCAL_UPGRADE === 'true'
+const nextPackages = resolve('release/next')
 
 function checkInstall(version) {
   if (win) {
@@ -116,6 +118,16 @@ async function update(folder, kind) {
     assert.equal(state.current, env.FOLIO_BASE_VERSION)
     assert.equal(state.kind, kind)
     const before = await seed(page)
+    if (localUpgrade) {
+      // The incoming package is built in this job. Exercise installation
+      // and the data migration without imitating a signed public release.
+      const version = JSON.parse(read('package.json')).version
+      assert.notEqual(version, state.current)
+      const file = join(nextPackages, portable ? archive : setup)
+      assert(statSync(file).isFile())
+      console.log('Local package migration', kind, state.current, '->', version)
+      return { before, version, file }
+    }
     const version = await prepare(page, kind)
     const downloads = join(home, 'Downloads')
     const dirs = readdirSync(downloads)
@@ -191,6 +203,12 @@ async function confirm(folder, kind, { before, version }) {
   const { app, page } = await launch(join(folder, program), join(work, kind))
   try {
     await verify(page, before, version, kind)
+    if (localUpgrade) {
+      const digest = hash(join(folder, 'resources', 'app.asar'))
+      assert.equal(digest, hash(resolve('release/Folio/resources/app.asar')))
+      console.log('Verified installed application archive', kind, version, digest)
+      return
+    }
     const again = await page.evaluate(() => window.folio.updateApp('check'))
     assert.equal(again.phase, 'current', again.detail)
     console.log('The upgraded reader confirmed it is current', kind, again.current)
@@ -219,12 +237,15 @@ if (win && (step === 'install' || step === 'verify')) result = JSON.parse(read(r
 if (!win) apt(result.file)
 else if (step === 'install') {
   const { file, sha256 } = result
-  const folder = join(work, 'setup', 'Downloads')
-  const entries = readdirSync(folder)
-  assert.equal(entries.length, 1)
-  assert.equal(file, join(folder, entries[0], setup))
   assert.equal(hash(file), sha256)
-  assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
+  if (localUpgrade) assert.equal(file, join(nextPackages, setup))
+  else {
+    const folder = join(work, 'setup', 'Downloads')
+    const entries = readdirSync(folder)
+    assert.equal(entries.length, 1)
+    assert.equal(file, join(folder, entries[0], setup))
+    assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
+  }
   // An unattended install must never enlist Restart Manager to close
   // other programs on the runner. Folio already exited in the previous step.
   const log = join(work, 'install.log')
@@ -234,8 +255,10 @@ else if (step === 'install') {
     if (existsSync(log)) console.error(read(log).slice(-2000))
     throw error
   }
-  assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
-  console.log('Setup exited normally with the Internet zone marker intact')
+  if (!localUpgrade) {
+    assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
+    console.log('Setup exited normally with the Internet zone marker intact')
+  }
 }
 if (!win || step === 'verify') {
   checkInstall(result.version)

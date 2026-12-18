@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       updates:
-        description: Test installed and portable upgrades to the public release
+        description: Test installed and portable upgrades
         type: boolean
         default: false
       baseline:
-        description: Starting build for upgrade tests
+        description: Upgrade path for native tests
         type: choice
-        options: [published, first-updater, candidate]
+        options: [published, first-updater, candidate, previous-to-checkout]
         default: published
 
 permissions:
@@ -86,6 +86,7 @@ jobs:
       contents: read
       attestations: read
     env:
+      FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
       BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '402e5a469b1241a9036d5a2c81cd8c3efad02c73' }}
       FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || inputs.baseline == 'first-updater' && '1.3.0' || '1.4.1' }}
     strategy:
@@ -108,6 +109,15 @@ jobs:
           architecture: ${{ matrix.arch }}
           cache: npm
       - run: npm ci
+      # Test incoming data migrations with the real version before a release
+      # has an attestation. The public updater path is exercised separately.
+      - name: Build the new packages for an offline migration
+        if: inputs.baseline == 'previous-to-checkout'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run dist
+          mv release/files release/next
       # The candidate path exercises proposed updater changes before a
       # release. Never publish its disposable, artificially older version.
       - name: Build a disposable candidate baseline
@@ -131,11 +141,11 @@ jobs:
         timeout-minutes: 5
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} baseline
-      - name: Download Setup, verify the shell handoff and quit
+      - name: Seed the Windows library and prepare the upgrade
         timeout-minutes: 8
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} handoff
-      - name: Install the exact verified Setup after Folio exits
+      - name: Install the selected Setup after Folio exits
         timeout-minutes: 5
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} install
@@ -143,7 +153,7 @@ jobs:
         timeout-minutes: 5
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} verify
-      - name: Download, reveal, extract and reopen the portable ZIP
+      - name: Upgrade and reopen the portable ZIP
         timeout-minutes: 8
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} archive
@@ -152,7 +162,7 @@ jobs:
         run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}
 
   mac-upgrades:
-    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'candidate'
+    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'candidate' && inputs.baseline != 'previous-to-checkout'
     name: Update installed Folio on ${{ matrix.os }} (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
