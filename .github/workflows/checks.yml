@@ -111,13 +111,14 @@ jobs:
       - run: npm ci
       # Test incoming data migrations with the real version before a release
       # has an attestation. The public updater path is exercised separately.
+      # Use the runner's default shell. Git Bash on Windows puts GNU tar
+      # ahead of the system ZIP-capable tar and treats drive letters as hosts.
       - name: Build the new packages for an offline migration
         if: inputs.baseline == 'previous-to-checkout'
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm run dist
-          mv release/files release/next
+        run: npm run dist
+      - name: Keep the new packages separate from the verified baseline
+        if: inputs.baseline == 'previous-to-checkout'
+        run: node -e "require('node:fs').renameSync('release/files', 'release/next')"
       # The candidate path exercises proposed updater changes before a
       # release. Never publish its disposable, artificially older version.
       - name: Build a disposable candidate baseline
