@@ -32,9 +32,13 @@ xattr -w com.apple.quarantine "$marker" "$download/Folio.dmg"
 copy_from_disk "$download/Folio.dmg" "$blocked"
 xattr -p com.apple.quarantine "$blocked"
 cmp "$blocked/Contents/Resources/app.asar" "$copy/Contents/Resources/app.asar"
-if codesign -dv "$blocked" 2>&1 | grep -q '^Signature=adhoc'; then
+signature=$(codesign -dv "$blocked" 2>&1)
+if grep -Fxq 'Signature=adhoc' <<< "$signature"; then
   echo '::notice::This Mac download lacks notarization. Verify the separate local build path.'
-  syspolicy_check distribution "$blocked" || echo 'Distribution check rejected this ad hoc build.'
+  if ! syspolicy_check distribution "$blocked" > "$download/policy.log" 2>&1; then
+    cat "$download/policy.log"
+    grep -Eq 'Adhoc Signed App|Notary Ticket Missing' "$download/policy.log"
+  fi
 else
   spctl --assess --type execute --verbose "$blocked"
   syspolicy_check distribution "$blocked"
