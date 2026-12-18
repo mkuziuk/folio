@@ -98,7 +98,7 @@ export async function seed(page) {
       )
       if (!book) throw new Error(error)
       const bookId = book.id
-      const position = { page: 2, pages: 3, fraction: 0.5, chapter: 'Harbor' }
+      const position = { page: 2, pages: 5, fraction: 0.2, chapter: 'Harbor' }
       await f.update({ type: 'edit', ids: [bookId], changes: { favorite: true, position } })
       await f.putMark({
         id: 'm',
@@ -180,6 +180,7 @@ export async function verify(page, before, version, kind) {
   await page
     .locator('.fixed-sheet[data-page="2"]:not(:has(.sheet-loading))')
     .waitFor({ timeout: 60000 })
+  assert.match(await button(page, 'Go to page').innerText(), /^2 of 5$/)
   console.log('Verified', version, kind, 'PDF, page 2, note, chat and image', before.image)
 }
 

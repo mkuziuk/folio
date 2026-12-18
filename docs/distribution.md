@@ -16,6 +16,14 @@ The helper waits for a normal quit, swaps the bundles atomically and starts the 
 
 The release tests exercise a successful restart and a signed test process that exits during startup. Both tests require a new process with the same test database open and check the saved PDF, page, note, chat and image.
 
+### Testing a public upgrade
+
+Run `gh workflow run checks.yml --ref main -f updates=true -f baseline=published` after publication. This starts from the original 1.3.0 source on hosted Intel and Apple silicon Macs and attested Setup, ZIP, DEB and tar.gz packages on Windows and Ubuntu x64 and Arm64. It imports the same small test library everywhere and opens the upgraded copy to check the data. The Mac jobs use Launch Services and a normal, disposable desktop profile.
+
+For a rehearsal before publication, select `baseline=candidate` and the candidate branch. The Windows and Linux runners build that branch with a temporary 1.2.99 version number to exercise its updater against the existing public release. The Mac handoff and rollback tests run in the release workflow.
+
+On Windows the test runs the exact downloaded, internet-marked EXE in unattended mode at the shell handoff. Interactive Windows security prompts require a separate manual check. On Linux a temporary file association records which DEB the desktop received, then APT installs that file. Portable upgrades verify the revealed path, extract the archive to a clean directory and reopen the saved library.
+
 ## macOS
 
 The current DMG uses an ad hoc app signature. A browser can quarantine it, and macOS may block the copied app without offering an exception.

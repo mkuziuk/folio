@@ -1,7 +1,16 @@
 // Installs and removes real packages. Only use fresh GitHub-hosted machines.
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { once } from 'node:events'
 import { basename, join, resolve } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { button, launch, prepare, seed, status, verify } from './reader.mjs'
@@ -123,24 +132,13 @@ async function update(folder, kind) {
           if (path !== file) throw new Error('Unexpected installer path')
           record('open', path)
           if (process.platform !== 'win32') return open(path)
-          const setup = process
-            .getBuiltinModule('child_process')
-            .spawn(
-              path,
-              ['/LOG=' + marker + '.log', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'],
-              {
-                detached: true,
-                stdio: 'ignore',
-              },
-            )
-          return new Promise((done, fail) => {
-            setup.once('error', fail)
-            setup.once('spawn', () => {
-              fs.writeFileSync(marker + '.pid', String(setup.pid))
-              setup.unref()
-              done('')
-            })
-          })
+          // The independent test host owns the installer handle so that
+          // process exit and its code remain observable after Folio quits.
+          for (let n = 0; n < 600; n++) {
+            if (fs.existsSync(marker + '.started')) return ''
+            await new Promise((resolve) => setTimeout(resolve, 100))
+          }
+          return 'Setup failed to launch.'
         }
         shell.showItemInFolder = (path) => {
           record('reveal', path)
@@ -159,22 +157,23 @@ async function update(folder, kind) {
     })
     console.log(action, file)
     if (kind === 'setup') {
+      const installer = spawn(
+        file,
+        ['/LOG=' + marker + '.log', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'],
+        { stdio: 'ignore' },
+      )
+      await once(installer, 'spawn')
+      const exit = once(installer, 'exit')
+      console.log('Started Setup PID', installer.pid)
+      writeFileSync(marker + '.started', String(installer.pid))
       if (!closed) await app.waitForEvent('close', { timeout: 60000 })
       for (let n = 0; n < 100 && child.exitCode === null; n++) await pause(100)
       assert.equal(child.exitCode, 0)
-      const pid = Number(read(marker + '.pid'))
-      assert(Number.isSafeInteger(pid) && pid > 1)
-      console.log('Folio exited normally. Waiting for Setup PID', pid)
-      run(
-        'pwsh',
-        '-NoProfile',
-        '-Command',
-        '$p = Get-Process -Id ' +
-          pid +
-          ' -ErrorAction SilentlyContinue; ' +
-          'if ($p -and (!$p.WaitForExit(120000) -or $p.ExitCode -ne 0)) {throw "Setup failed"}',
-      )
-      console.log('Setup exited')
+      console.log('Folio exited normally')
+      const [code] = await exit
+      if (code !== 0 && existsSync(marker + '.log')) console.log(read(marker + '.log').slice(-2000))
+      assert.equal(code, 0, 'Setup did not complete successfully')
+      console.log('Setup exited normally')
       assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
     } else {
       for (let n = 0; n < 200 && (await status(page)).phase === 'installing'; n++) await pause(100)
