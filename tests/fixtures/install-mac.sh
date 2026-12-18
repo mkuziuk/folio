@@ -74,5 +74,5 @@ swift tests/fixtures/launch-mac.swift
 # Editor terminals can set this flag even when the user has not configured it.
 ELECTRON_RUN_AS_NODE=1 swift tests/fixtures/launch-mac.swift
 
-# Exercise a real two-process replacement, without launching a visible app.
-node tests/fixtures/update-mac.mjs
+# Exercise successful and failed launches with the packaged Electron runtime.
+FOLIO_TEST_BUNDLE_ID=app.folio.reader swift tests/fixtures/focus.swift node tests/fixtures/update-mac.mjs

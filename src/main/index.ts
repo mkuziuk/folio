@@ -8,6 +8,7 @@ import {
   protocol,
   session,
   shell,
+  systemPreferences,
 } from 'electron'
 import type { MenuItemConstructorOptions as MenuItem } from 'electron'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
@@ -553,6 +554,17 @@ function installHandlers() {
   ipcMain.on('folio:ready', (e) => {
     checkSource(e)
     ready = true
+    // The new renderer has opened the library. Only now can the native
+    // updater retire the previous bundle, even if Launch Services returned early.
+    const launch = process.env.FOLIO_UPDATE_ID
+    if (isMac && launch && /^[0-9A-F-]{36}$/.test(launch)) {
+      delete process.env.FOLIO_UPDATE_ID
+      systemPreferences.postNotification(
+        'app.folio.reader.ready.' + launch,
+        { pid: process.pid, version: app.getVersion() },
+        true,
+      )
+    }
     if (showUpdates) {
       showUpdates = false
       command('updates')

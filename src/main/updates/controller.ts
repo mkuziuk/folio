@@ -1,7 +1,6 @@
 import { rmSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
 import type { UpdateAction, UpdateState } from '../../shared/updates'
-import { buildMac, handoffMac } from './mac'
+import { buildMac, discardMacStage, handoffMac } from './mac'
 import { checkRelease, download, verifyFile } from './network'
 import { UpdateError, type Release } from './release'
 
@@ -101,8 +100,7 @@ export class Updates {
         }
       }
     } catch (error) {
-      if (this.staged && kind === 'mac')
-        await rm(this.staged, { recursive: true, force: true }).catch(() => {})
+      if (this.staged && kind === 'mac') await discardMacStage(this.staged).catch(() => {})
       this.staged = undefined
       if (signal.aborted) this.set(this.release ? 'available' : 'idle')
       else

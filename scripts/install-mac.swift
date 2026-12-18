@@ -60,6 +60,70 @@ func destination() throws -> URL {
     return installed.first ?? (files.isWritableFile(atPath: "/Applications") ? shared : personal)
 }
 
+// Launch Services can accept a request even if Electron exits before it
+// opens the library. Wait for this launch's renderer to confirm readiness.
+final class Startup: NSObject {
+    var pid: pid_t?
+    var version: String?
+    @objc func ready(_ note: Notification) {
+        pid = (note.userInfo?["pid"] as? NSNumber)?.int32Value
+        version = note.userInfo?["version"] as? String
+    }
+}
+
+func launch(_ target: URL, expecting version: String? = nil) throws {
+    let token = UUID().uuidString
+    let startup = Startup()
+    let center = DistributedNotificationCenter.default()
+    center.addObserver(startup, selector: #selector(Startup.ready(_:)),
+                       name: Notification.Name("app.folio.reader.ready." + token),
+                       object: nil, suspensionBehavior: .deliverImmediately)
+    defer { center.removeObserver(startup) }
+
+    let config = NSWorkspace.OpenConfiguration()
+    config.addsToRecentItems = false
+    config.allowsRunningApplicationSubstitution = false
+    config.createsNewApplicationInstance = true
+    config.promptsUserIfNeeded = false
+    var environment = version == nil ? [:] : ["FOLIO_UPDATE_ID": token]
+    if userOnly && env["FOLIO_TEST_HIDDEN"] == "1" {
+        let home = files.homeDirectoryForCurrentUser.path
+        guard target == personal, env["CFFIXED_USER_HOME"] == home, env["HOME"] == home else {
+            throw Failure("Expected an isolated test installation.")
+        }
+        config.activates = false
+        config.hides = true
+        environment["HOME"] = home
+        environment["CFFIXED_USER_HOME"] = home
+        environment["TMPDIR"] = env["TMPDIR"]
+        environment["FOLIO_TEST_HIDDEN"] = "1"
+        environment["FOLIO_USER_DATA"] = home + "/data"
+        environment["FOLIO_CODEX"] = home + "/offline"
+    }
+    config.environment = environment
+    var launched: NSRunningApplication?
+    var failure: Error?
+    NSWorkspace.shared.openApplication(at: target, configuration: config) { app, error in
+        launched = app
+        failure = error
+    }
+    let deadline = Date().addingTimeInterval(60)
+    repeat {
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        if let error = failure { throw error }
+        if let app = launched {
+            guard !app.isTerminated,
+                  app.bundleURL?.resolvingSymlinksInPath().path == target.resolvingSymlinksInPath().path
+            else { throw Failure("The updated reader closed before opening the library.") }
+            // Older versions do not send a receipt when reopened after rollback.
+            if version == nil || (startup.pid == app.processIdentifier && startup.version == version) {
+                return
+            }
+        }
+    } while Date() < deadline
+    throw Failure("Timed out waiting for Folio to open the library.")
+}
+
 func install() throws {
     let args = Array(CommandLine.arguments.dropFirst())
     let handoff = args.count == 4 && args.first == "--handoff"
@@ -73,6 +137,10 @@ func install() throws {
     let target: URL
     if handoff {
         guard let pid = pid_t(args[1]), pid > 1, pid == getppid(), args[3] == version,
+              root.lastPathComponent.hasPrefix("Folio-update-"),
+              let temp = env["TMPDIR"],
+              root.deletingLastPathComponent().resolvingSymlinksInPath().path ==
+                URL(fileURLWithPath: temp).resolvingSymlinksInPath().path,
               let location = (userOnly ? [personal] : [personal, shared]).first(where: { $0.path == args[2] }) else {
             throw Failure("The installed application or update version has changed.")
         }
@@ -94,13 +162,19 @@ func install() throws {
         throw Failure("The new version must be newer than the installed app.")
     }
 
-    // Only the verified copy is swapped in. The old bundle stays available
-    // for rollback until Launch Services accepts the new one.
+    // Keep both apps on the destination volume until startup is confirmed.
     let staging = applications.appendingPathComponent(".folio-install-\(UUID().uuidString)")
     try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    defer { try? files.removeItem(at: staging) }
+    var keepBackup = false
+    defer { if !keepBackup { try? files.removeItem(at: staging) } }
     let copy = staging.appendingPathComponent("Folio.app")
-    try run("/usr/bin/ditto", [source.path, copy.path])
+    if handoff {
+        // Folio 1.3.0 cannot recursively remove a folder containing app.asar
+        // inside Electron. Move the private build out before sending READY.
+        try files.moveItem(at: source, to: copy)
+    } else {
+        try run("/usr/bin/ditto", [source.path, copy.path])
+    }
     guard try verify(copy) == version else { throw Failure("The copied version changed.") }
     try checkLocalBuild(copy)
     if handoff {
@@ -127,14 +201,18 @@ func install() throws {
         throw Failure("Could not install Folio: \(String(cString: strerror(errno))).")
     }
     if handoff {
-        // The isolated handoff tests never open a GUI on a developer's Mac.
-        if userOnly && env["FOLIO_TEST_HIDDEN"] == "1" { return }
         unsetenv("ELECTRON_RUN_AS_NODE")
         do {
-            try run("/usr/bin/open", [target.path])
+            try launch(target, expecting: version)
         } catch {
-            if renamex_np(copy.path, target.path, UInt32(RENAME_SWAP)) == 0 {
-                try? run("/usr/bin/open", [target.path])
+            // Never replace a live app or discard the last known good copy
+            // if another process changed the installation or rollback fails.
+            keepBackup = true
+            if NSRunningApplication.runningApplications(withBundleIdentifier: "app.folio.reader").isEmpty,
+               try verify(target) == version, try verify(copy) == prior,
+               renamex_np(copy.path, target.path, UInt32(RENAME_SWAP)) == 0 {
+                keepBackup = false
+                try? launch(target)
             }
             throw error
         }

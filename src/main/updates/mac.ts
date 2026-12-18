@@ -1,11 +1,18 @@
 import { spawn } from 'node:child_process'
-import { constants } from 'node:fs'
-import { access, mkdtemp, rm } from 'node:fs/promises'
+import fs from 'node:fs'
+import { access, mkdtemp } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { project, UpdateError, type Release } from './release'
 
 type Report = (message: string) => void
+// Electron's recursive async rm sees a packaged app.asar as a virtual
+// directory. Use the real filesystem for staging, including cancelled builds.
+const disk = (process.getBuiltinModule('original-fs') as typeof fs | undefined) ?? fs
+export function discardMacStage(dir: string) {
+  return disk.promises.rm(dir, { recursive: true, force: true })
+}
+
 const cleanEnvironment = () => ({
   PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
   HOME: homedir(),
@@ -122,12 +129,12 @@ export async function buildMac(release: Release, signal: AbortSignal, report: Re
       signal,
     )
     if (version !== release.version) throw new UpdateError('The built app has the wrong version.')
-    await access(join(dir, 'install-folio'), constants.X_OK)
-    await rm(source, { recursive: true, force: true })
+    await access(join(dir, 'install-folio'), fs.constants.X_OK)
+    await discardMacStage(source)
     signal.throwIfAborted()
     return dir
   } catch (error) {
-    await rm(dir, { recursive: true, force: true }).catch(() => {})
+    await discardMacStage(dir).catch(() => {})
     throw error
   }
 }
@@ -168,7 +175,7 @@ export async function handoffMac(dir: string, target: string, version: string) {
         }
       })
     })
-    await rm(dir, { recursive: true, force: true })
+    await discardMacStage(dir)
     await new Promise<void>((resolve, reject) => {
       child.stdin.once('error', reject)
       child.stdin.end('INSTALL\n', resolve)
