@@ -32,10 +32,10 @@ function detail(image: HTMLImageElement, view: Box, clip: Clip): Clip {
   return {
     ...clip,
     pinned: false,
-    kind: 'area',
+    kind: clip.kind === 'file' ? 'file' : 'area',
     text: '',
     image: data,
-    label: 'Detail · p. ' + clip.page,
+    label: clip.kind === 'file' ? 'Detail · ' + clip.label : 'Detail · p. ' + clip.page,
   }
 }
 

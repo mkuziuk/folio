@@ -15,7 +15,7 @@ import { rotateBox, rotatedSize } from '../../shared/geometry'
 import { fixedImage, paintTextLines, rotationStyle } from '../books/media'
 import type { FixedSource, PageSize } from '../books/types'
 import { useCurrent } from '../components/UI'
-import { addHighlight, findInText, passageExcerpt, TextIndex } from './text'
+import { addHighlight, findInText, noteMatch, passageExcerpt, TextIndex } from './text'
 import type { FindOptions, Hit, ScanProgress, ViewPort, ViewProps } from './viewer'
 import {
   scrollEdges,
@@ -83,7 +83,7 @@ function rectsForRange(range: Range, host: HTMLElement) {
     return rotateBox(box, -Number(sheet?.dataset.rotation || 0))
   })
 }
-function paintOCR(sheet: Sheet, lines: OCRLine[]) {
+function paintOCR(sheet: Pick<Sheet, 'layer' | 'geometry'>, lines: OCRLine[]) {
   const { layer, geometry } = sheet
   const recognitionAngle = lines[0]?.rotation ?? 0
   const { width, height } = rotatedSize(geometry, geometry.rotation - recognitionAngle)
@@ -584,6 +584,68 @@ class FixedLayout implements ViewPort {
       span,
       query: hit.match,
       chapter: chapterAt(this.source.chapters, hit),
+    }
+  }
+  async noteAnchor(
+    page: number,
+    quote: string,
+    occurrence: number | undefined,
+    signal: AbortSignal,
+  ): Promise<Clip> {
+    signal.throwIfAborted()
+    const locate = (layer: HTMLElement, host: HTMLElement): Clip => {
+      const index = new TextIndex(layer)
+      const hit = noteMatch(index.text, quote, occurrence)
+      const boxes = rectsForRange(index.range(hit.span), host).filter((box) => box.page === page)
+      if (!boxes.length)
+        throw new Error('Unable to highlight this text. Select it in the reader to attach a note.')
+      return {
+        kind: 'text',
+        label: pageLabel(page),
+        page,
+        boxes,
+        text: clean(hit.match),
+        chapter: chapterAt(this.source.chapters, { page }),
+      }
+    }
+    const visible = this.sheets.get(page)
+    if (visible?.loaded) return locate(visible.layer, this.host)
+
+    // Use the reader’s actual text layer and coordinate system even when the
+    // requested PDF page is not mounted. Never scroll the reader to measure it.
+    const size = await this.source.size(page)
+    signal.throwIfAborted()
+    const scale = 1100 / Math.max(size.width, size.height)
+    const width = size.width * scale,
+      height = size.height * scale
+    const host = document.createElement('div')
+    host.style.cssText = 'position:fixed;left:-10000px;top:0;pointer-events:none;opacity:0'
+    host.setAttribute('aria-hidden', 'true')
+    const sheet = document.createElement('div')
+    sheet.className = 'fixed-sheet'
+    sheet.dataset.page = String(page)
+    Object.assign(sheet.style, { width: width + 'px', height: height + 'px' })
+    const layer = document.createElement('div')
+    layer.className = 'textLayer'
+    sheet.append(layer)
+    host.append(sheet)
+    document.body.append(host)
+    try {
+      const ocr = this.ocr.get(page)
+      if (ocr)
+        paintOCR({ layer, geometry: { page, top: 0, left: 0, width, height, rotation: 0 } }, ocr)
+      else
+        await this.source.draw(page, {
+          canvas: document.createElement('canvas'),
+          layer,
+          width,
+          dpr: 1,
+          signal,
+        })
+      signal.throwIfAborted()
+      return locate(layer, host)
+    } finally {
+      host.remove()
     }
   }
   async search(query: string, options: FindOptions = {}) {

@@ -51,6 +51,8 @@ export function reduceLibrary(library: Library, action: LibraryAction): Library 
     case 'deleteFolder':
       return {
         ...library,
+        settings:
+          settings.shelf?.filter === action.id ? { ...settings, shelf: undefined } : settings,
         folders: folders.filter((f) => f.id !== action.id),
         books: books.map((b) => (b.folder === action.id ? { ...b, folder: null } : b)),
       }

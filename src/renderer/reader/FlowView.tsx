@@ -4,7 +4,7 @@ import type { Clip, Location, Mark, Position, ReaderSettings, TextSpan } from '.
 import { resizeImage } from '../books/media'
 import type { Chapter, FlowSource } from '../books/types'
 import { useCurrent } from '../components/UI'
-import { addHighlight, findInText, passageExcerpt, TextIndex } from './text'
+import { addHighlight, findInText, noteMatch, passageExcerpt, TextIndex } from './text'
 import type { BookPages, FindOptions, Hit, ViewPort, ViewProps } from './viewer'
 import {
   scrollEdges,
@@ -403,6 +403,21 @@ class FlowLayout implements ViewPort {
     return {
       locationFor: (page) => ({ page, offset: offset(page) }),
       pageFor,
+      noteAnchor: async (page, quote, occurrence, abort) => {
+        abort.throwIfAborted()
+        const start = offset(page)
+        const hit = noteMatch(this.index.text.slice(start, offset(page + 1)), quote, occurrence)
+        const span = { start: start + hit.span.start, end: start + hit.span.end }
+        const location = { page, offset: span.start }
+        return {
+          ...location,
+          kind: 'text',
+          label: pageLabel(page),
+          text: clean(hit.match),
+          span,
+          chapter: chapterAt(chapters, location),
+        }
+      },
       getPage: (page, withImage) =>
         this.excerpt(page, offset(page), offset(page + 1), chapters, style, !!withImage),
       search: (query, options = {}) =>

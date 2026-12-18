@@ -257,7 +257,15 @@ export function Shelf({
     error,
   } = useApp()
   const { books, folders, settings } = library
-  const [filter, setFilter] = useState('all')
+  const filter = settings.shelf?.filter ?? 'all'
+  const firstView = useRef(true)
+  const scrollTimer = useRef<number | undefined>(undefined)
+  const pendingTop = useRef<number | undefined>(undefined)
+  const setFilter = (id: string) => {
+    clearTimeout(scrollTimer.current)
+    pendingTop.current = undefined
+    configure({ shelf: { filter: id, top: 0 } })
+  }
   const [query, setQuery] = useState('')
   const [dialog, setDialog] = useState<ShelfDialog>()
   const [selection, setSelection] = useState<string[]>([])
@@ -390,9 +398,34 @@ export function Shelf({
     if (!folder && !['all', 'reading', 'favorites', 'finished', 'loose'].includes(filter))
       setFilter('all')
   }, [filter, folder])
-  useEffect(() => {
-    if (!opened) scroll.current?.scrollTo({ top: 0 })
+  useLayoutEffect(() => {
+    if (!opened)
+      scroll.current?.scrollTo({ top: firstView.current ? (settings.shelf?.top ?? 0) : 0 })
+    firstView.current = false
   }, [query, filter, settings.sort, settings.view])
+  useEffect(() => {
+    if (query || opened) return
+    const el = scroll.current
+    if (!el) return
+    const save = () => {
+      clearTimeout(scrollTimer.current)
+      if (pendingTop.current === undefined) return
+      configure({ shelf: { filter, top: pendingTop.current } })
+      pendingTop.current = undefined
+    }
+    const queue = () => {
+      pendingTop.current = el.scrollTop
+      clearTimeout(scrollTimer.current)
+      scrollTimer.current = window.setTimeout(save, 220)
+    }
+    el.addEventListener('scroll', queue)
+    window.addEventListener('beforeunload', save)
+    return () => {
+      el.removeEventListener('scroll', queue)
+      window.removeEventListener('beforeunload', save)
+      save()
+    }
+  }, [query, filter, opened, configure])
   const edges = () => {
     const el = tabs.current
     if (el)

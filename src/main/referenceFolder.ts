@@ -67,6 +67,21 @@ export class FolderGrant {
     }
   }
 
+  savedChoice() {
+    return {
+      kind: 'folder' as const,
+      root: this.root,
+      dev: this.identity.dev,
+      ino: this.identity.ino,
+    }
+  }
+
+  static async restore(saved: Identity & { root: string }, bookId: string, chatId: string) {
+    const folder = await FolderGrant.create(saved.root, bookId, chatId)
+    if (folder.root !== saved.root || !same(folder.identity, saved)) throw new Error(unavailable)
+    return folder
+  }
+
   matches(bookId: string, folder?: Pick<ReferenceFolder, 'id' | 'chatId'>) {
     return (
       !this.revoked &&

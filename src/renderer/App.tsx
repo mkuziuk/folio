@@ -406,15 +406,23 @@ function Application() {
             if (e.dataTransfer.types.includes('Files')) {
               e.preventDefault()
               e.dataTransfer.dropEffect = 'copy'
-              setDropTarget(dropZone(e.target))
+              setDropTarget(
+                e.target instanceof Element && e.target.closest('.chat-pane')
+                  ? undefined
+                  : dropZone(e.target),
+              )
             }
           }}
           onDragLeave={(e) => {
             if (!e.relatedTarget) setDropTarget(undefined)
           }}
           onDrop={(e) => {
-            e.preventDefault()
             setDropTarget(undefined)
+            if (e.target instanceof Element && e.target.closest('.chat-pane')) {
+              e.preventDefault()
+              return
+            }
+            e.preventDefault()
             const files = Array.from(e.dataTransfer.files)
             if (!files.length) return
             const folder = dropZone(e.target)

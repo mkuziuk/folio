@@ -50,8 +50,24 @@ function ReferenceBody({ clip, show }: { clip: Clip; show: (clip: Clip) => void 
     <>
       {clip.image && (
         <button className="ref-img" onClick={() => show(clip)} aria-label="Enlarge reference">
-          <img src={clip.image} alt="Attached book illustration" />
+          <img
+            src={clip.image}
+            alt={clip.kind === 'file' ? clip.label : 'Attached book illustration'}
+          />
         </button>
+      )}
+      {clip.document && (
+        <small>
+          {clip.document.pages}{' '}
+          {clip.document.kind === 'pdf'
+            ? clip.document.pages === 1
+              ? 'PDF page'
+              : 'PDF pages'
+            : clip.document.pages === 1
+              ? 'text section'
+              : 'text sections'}{' '}
+          · {clip.document.kind === 'pdf' ? 'First page preview' : 'Text preview'}
+        </small>
       )}
       {text && (
         <blockquote>
@@ -221,16 +237,18 @@ export function Reference({
           <ClipIcon clip={clip} />
           <strong className="ellipsis">{clip.label}</strong>
           <span className="grow" />
-          <button
-            className="text-btn"
-            aria-label={'Go to reference page ' + clip.page}
-            onClick={() => {
-              setOpen(false)
-              go(clip)
-            }}
-          >
-            Go to page <ArrowUpRight size={13} />
-          </button>
+          {clip.kind !== 'file' && (
+            <button
+              className="text-btn"
+              aria-label={'Go to reference page ' + clip.page}
+              onClick={() => {
+                setOpen(false)
+                go(clip)
+              }}
+            >
+              Go to page <ArrowUpRight size={13} />
+            </button>
+          )}
         </div>
         <div className="ref-body">
           <ReferenceBody
@@ -429,10 +447,17 @@ export const Answer = memo(function Answer({
         go={go}
       />
       {!!message.referenceSources?.length && (
-        <div className="folder-sources" aria-label="Folder sources">
-          {message.referenceSources.map(({ name, pages }) => (
-            <div key={name}>
-              <FolderOpen size={13} />
+        <div
+          className="folder-sources"
+          aria-label={
+            message.referenceSources.some((s) => s.attachment)
+              ? 'Document sources'
+              : 'Folder sources'
+          }
+        >
+          {message.referenceSources.map(({ name, pages, attachment }) => (
+            <div key={JSON.stringify([name, attachment])}>
+              {attachment ? <FileText size={13} /> : <FolderOpen size={13} />}
               <span>
                 {name} · {/\.pdf$/i.test(name) ? 'PDF page' : 'Section'}
                 {pages.length === 1 ? '' : 's'} {pages.join(', ')}

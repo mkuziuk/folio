@@ -16,6 +16,7 @@ import {
 import type {
   Book,
   Chat,
+  ChatDraft,
   Clip,
   FileInfo,
   Folder,
@@ -34,6 +35,11 @@ import { packEpub } from './packages'
 import { packMarkdown, type ImportScope } from './markdown'
 import { kindleDocument } from './replica'
 import { calibreCommand } from './platform'
+
+// A saved choice never contains a live capability. Only the main process
+// records a user choice or directory identity for this exact conversation.
+export type AccessChoice =
+  { kind: 'full' } | { kind: 'folder'; root: string; ino: number; dev: number }
 
 const execute = promisify(execFile)
 const sampleFolders: Folder[] = [
@@ -84,6 +90,8 @@ const allowedChanges = new Set([
   'cover',
   'document',
   'reader',
+  'chatOpen',
+  'chatId',
 ])
 
 export class Storage {
@@ -119,6 +127,13 @@ export class Storage {
       CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE, time INTEGER, data TEXT NOT NULL);
 
       CREATE INDEX IF NOT EXISTS messages_by_chat ON messages(chat,time);
+      CREATE TABLE IF NOT EXISTS chat_state(
+        book TEXT NOT NULL, chat TEXT NOT NULL, access TEXT, draft TEXT, PRIMARY KEY(book,chat)
+      );
+      CREATE TABLE IF NOT EXISTS chat_documents(
+        chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+        hash TEXT NOT NULL, data BLOB NOT NULL, PRIMARY KEY(chat,hash)
+      );
       CREATE TABLE IF NOT EXISTS chat_media(
         chat TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
         hash TEXT NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL,
@@ -154,6 +169,7 @@ export class Storage {
       for (const book of removed) {
         this.db.prepare('DELETE FROM marks WHERE book=?').run(book.id)
         this.db.prepare('DELETE FROM recognized WHERE book=?').run(book.id)
+        this.db.prepare('DELETE FROM chat_state WHERE book=?').run(book.id)
         this.db.prepare('DELETE FROM chats WHERE book=?').run(book.id)
       }
       this.persist(next)
@@ -175,6 +191,20 @@ export class Storage {
     if (action.type === 'edit') {
       if (Object.keys(action.changes).some((k) => !allowedChanges.has(k)))
         throw new Error('Unknown book property.')
+      if (action.changes.chatOpen !== undefined && typeof action.changes.chatOpen !== 'boolean')
+        throw new Error('Invalid chat visibility.')
+      if (action.changes.chatId !== undefined) {
+        const chatId = action.changes.chatId
+        if (
+          typeof chatId !== 'string' ||
+          !/^[a-zA-Z0-9_-]{1,120}$/.test(chatId) ||
+          action.ids.length !== 1
+        )
+          throw new Error('Invalid chat selection.')
+        const existing = this.db.prepare('SELECT book FROM chats WHERE id=?').get(chatId)
+        if (existing && existing.book !== action.ids[0])
+          throw new Error('Conversation belongs to a different book.')
+      }
       if (action.changes.title !== undefined && !clean(action.changes.title))
         throw new Error('Please enter a title.')
     }
@@ -645,12 +675,77 @@ export class Storage {
   }
   putMark(mark: Mark) {
     this.book(mark.bookId)
+    // A saved note must survive deletion of the chat its image came from.
+    if (mark.image?.startsWith('folio:'))
+      mark = { ...mark, image: this.readImage(mark.image, mark.bookId) }
     this.db
       .prepare('INSERT OR REPLACE INTO marks VALUES (?,?,?,?)')
       .run(mark.id, mark.bookId, mark.created, JSON.stringify(mark))
   }
   removeMark(id: string) {
     this.db.prepare('DELETE FROM marks WHERE id=?').run(id)
+  }
+  chatState(book: string, chat: string): { access?: AccessChoice; draft?: ChatDraft } {
+    this.book(book)
+    const row = this.db
+      .prepare('SELECT access,draft FROM chat_state WHERE book=? AND chat=?')
+      .get(book, chat)
+    return {
+      access: row?.access ? JSON.parse(String(row.access)) : undefined,
+      draft: row?.draft ? JSON.parse(String(row.draft)) : undefined,
+    }
+  }
+  saveAccess(book: string, chat: string, access?: AccessChoice) {
+    this.book(book)
+    this.db
+      .prepare(
+        'INSERT INTO chat_state (book,chat,access) VALUES (?,?,?) ON CONFLICT(book,chat) DO UPDATE SET access=excluded.access',
+      )
+      .run(book, chat, access ? JSON.stringify(access) : null)
+  }
+  saveDraft(book: string, chat: string, draft: ChatDraft) {
+    this.book(book)
+    if (
+      !/^[a-zA-Z0-9_-]{1,120}$/.test(chat) ||
+      typeof draft.text !== 'string' ||
+      draft.text.length > 30000 ||
+      typeof draft.sharePage !== 'boolean'
+    )
+      throw new Error('Invalid chat draft.')
+    const options = draft.options
+    if (
+      options &&
+      [options.model, options.effort, options.speed].some(
+        (value) => typeof value !== 'string' || value.length > 512,
+      )
+    )
+      throw new Error('Invalid model choice.')
+    this.db
+      .prepare(
+        'INSERT INTO chat_state (book,chat,draft) VALUES (?,?,?) ON CONFLICT(book,chat) DO UPDATE SET draft=excluded.draft',
+      )
+      .run(
+        book,
+        chat,
+        JSON.stringify({
+          text: draft.text,
+          sharePage: draft.sharePage,
+          options: options && {
+            model: options.model,
+            effort: options.effort,
+            speed: options.speed,
+          },
+        }),
+      )
+  }
+  // An empty chat is reserved before the first question. Abandoning it
+  // must not leave an unreachable permission or unsent draft behind.
+  discardEmptyChats(book: string, except: string) {
+    this.db
+      .prepare(
+        'DELETE FROM chat_state WHERE book=? AND chat!=? AND NOT EXISTS (SELECT 1 FROM chats WHERE id=chat_state.chat AND book=chat_state.book)',
+      )
+      .run(book, except)
   }
   chats(id: string) {
     return this.db
@@ -707,6 +802,45 @@ export class Storage {
       (_, url) => '![Attached image](' + this.readImage(url, book) + ')',
     )
   }
+  chatDocument(book: string, chat: string, hash: string) {
+    const row = this.db
+      .prepare(
+        'SELECT chat_documents.data FROM chat_documents INNER JOIN chats ON chat_documents.chat=chats.id WHERE book=? AND chat=? AND hash=?',
+      )
+      .get(book, chat, hash)
+    if (!(row?.data instanceof Uint8Array)) throw new Error('This document is no longer available.')
+    return row.data
+  }
+  private storeDocument(m: Message, clip: Clip): Clip {
+    const doc = clip.document
+    if (!doc) return clip
+    if (
+      clip.kind !== 'file' ||
+      !Number.isSafeInteger(doc.pages) ||
+      doc.pages < 1 ||
+      (doc.kind !== 'pdf' && doc.kind !== 'text')
+    )
+      throw new Error('Invalid attachment.')
+    let hash = doc.hash
+    if (doc.bytes) {
+      if (
+        !(doc.bytes instanceof Uint8Array) ||
+        !doc.bytes.length ||
+        doc.bytes.length > 32 * 1024 * 1024
+      )
+        throw new Error('Choose a nonempty document up to 32 MB.')
+      hash = createHash('sha256').update(doc.bytes).digest('hex')
+      this.db
+        .prepare('INSERT OR IGNORE INTO chat_documents(chat,hash,data) VALUES (?,?,?)')
+        .run(m.chatId, hash, doc.bytes)
+    } else if (
+      !hash ||
+      !this.db.prepare('SELECT 1 FROM chat_documents WHERE chat=? AND hash=?').get(m.chatId, hash)
+    ) {
+      throw new Error('This document is no longer available in this chat.')
+    }
+    return { ...clip, document: { kind: doc.kind, pages: doc.pages, hash } }
+  }
   private storeImage(m: Message, clip: Clip) {
     if (!clip.image) return clip
     const uri = clip.image.startsWith('folio:') ? this.readImage(clip.image, m.bookId) : clip.image
@@ -735,7 +869,9 @@ export class Storage {
       if (conversation) this.saveChat(conversation)
       if (!this.db.prepare('SELECT id FROM chats WHERE id=? AND book=?').get(m.chatId, m.bookId))
         throw new Error('Conversation not found.')
-      const saved = m.clips ? { ...m, clips: m.clips.map((c) => this.storeImage(m, c)) } : m
+      const saved = m.clips
+        ? { ...m, clips: m.clips.map((c) => this.storeImage(m, this.storeDocument(m, c))) }
+        : m
       this.db
         .prepare('INSERT INTO messages VALUES (?,?,?,?)')
         .run(m.id, m.chatId, m.time, JSON.stringify(saved))
@@ -747,6 +883,7 @@ export class Storage {
     }
   }
   deleteChat(id: string) {
+    this.db.prepare('DELETE FROM chat_state WHERE chat=?').run(id)
     this.db.prepare('DELETE FROM chats WHERE id=?').run(id)
   }
   close() {

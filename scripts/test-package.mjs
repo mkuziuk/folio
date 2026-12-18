@@ -13,6 +13,7 @@ execFileSync(
     'updates.spec.ts',
     'reference-folder.spec.ts',
     'full-access.spec.ts',
+    'workspace.spec.ts',
   ],
   {
     env: { ...process.env, FOLIO_TEST_APP: packaged },

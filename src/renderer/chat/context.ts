@@ -26,7 +26,7 @@ export function resolveOptions(models: Model[], preferred: ChatOptions) {
 }
 
 export function clipAt(clip: Clip, page: number): Clip {
-  if (page === clip.page) return clip
+  if (clip.kind === 'file' || page === clip.page) return clip
   const label =
     clip.kind === 'page' ? 'Page ' + page : clip.label.replace(/p\.\s*\d+/, 'p. ' + page)
   return { ...clip, page, label }
@@ -71,6 +71,7 @@ export function contentsFor(reading: ReadingState, last: number) {
 // A pinned page can become several pages after a change of type size. A
 // PDF selection can also span two pages. Check its far end as well as its start.
 export function withinLimit(clip: Clip, port: BookPages, last: number) {
+  if (clip.kind === 'file') return true
   if (port.pageFor(clip) > last || clip.boxes?.some((b) => (b.page ?? clip.page) > last))
     return false
   const end = clip.endOffset ?? clip.span?.end
@@ -103,6 +104,8 @@ export function priorTurns(
         skipAnswer = true
         return []
       }
+      if (clip.kind === 'file')
+        return ['[Attachment: ' + clip.label + '] ' + clip.text.slice(0, 1200)]
       return ['[p. ' + port.pageFor(clip) + '] ' + (clip.text || clip.label).slice(0, 1200)]
     })
     const saved: string[] = []
@@ -114,7 +117,7 @@ export function priorTurns(
             ? 'Open book updated in place'
             : 'An earlier in-place edit was saved and has since been replaced or undone',
         )
-      if (message.noteIds?.length) saved.push('Page note saved')
+      if (message.noteIds?.length) saved.push('Note saved in Folio')
     }
     history.push({
       ...(saved.length ? { saved } : {}),

@@ -388,6 +388,11 @@ type AsyncApi = {
     K in keyof Folio as Folio[K] extends (...args: never[]) => Promise<unknown> ? K : never
   ]: Folio[K]
 }
+function writingGrant(bookId: string, chatId: string) {
+  return codex.enableWriting(
+    new WritingSession(storage, bookId, chatId, join(home, 'Imports', randomUUID())),
+  )
+}
 function grantTarget(bookId: string, chatId: string) {
   if (typeof chatId !== 'string' || !/^[a-zA-Z0-9_-]{1,120}$/.test(chatId))
     throw new Error('Invalid conversation.')
@@ -501,7 +506,33 @@ function installHandlers() {
       saveChat: async (chat) => storage.saveChat(chat),
       saveMessage: async (message, conversation) => storage.saveMessage(message, conversation),
       deleteChat: async (id) => storage.deleteChat(id),
-      chooseReferenceFolder: async (bookId, chatId) => {
+      saveChatDraft: async (bookId, chatId, draft) => storage.saveDraft(bookId, chatId, draft),
+      forgetChatAccess: async (bookId, chatId) => storage.saveAccess(bookId, chatId),
+      chatDocument: async (bookId, chatId, hash) => storage.chatDocument(bookId, chatId, hash),
+      openChatState: async (bookId, chatId) => {
+        const book = grantTarget(bookId, chatId)
+        if (book.chatId !== chatId) throw new Error('This chat is no longer selected.')
+        const { access, draft } = storage.chatState(bookId, chatId)
+        storage.discardEmptyChats(bookId, chatId)
+        if (access?.kind === 'full') return { draft, grant: writingGrant(bookId, chatId) }
+        if (access?.kind === 'folder') {
+          const owner = focused()
+          try {
+            const folder = await FolderGrant.restore(access, bookId, chatId)
+            if (owner.isDestroyed() || win !== owner || storage.book(bookId).chatId !== chatId)
+              return { draft }
+            return { draft, grant: { ...codex.connectFolder(folder), remembered: true } }
+          } catch {
+            return {
+              draft,
+              warning:
+                'Your reference folder is unavailable or has changed. Reconnect it to use it here.',
+            }
+          }
+        }
+        return { draft }
+      },
+      chooseReferenceFolder: async (bookId, chatId, remember) => {
         grantTarget(bookId, chatId)
         const owner = focused()
         const choice = await dialog.showOpenDialog(owner, {
@@ -512,31 +543,17 @@ function installHandlers() {
         if (choice.canceled || !choice.filePaths[0] || owner.isDestroyed()) return null
         const folder = await FolderGrant.create(choice.filePaths[0], bookId, chatId)
         if (owner.isDestroyed() || win !== owner) return null
-        grantTarget(bookId, chatId)
-        return codex.connectFolder(folder)
+        if (grantTarget(bookId, chatId).chatId !== chatId) return null
+        const grant = codex.connectFolder(folder)
+        storage.saveAccess(bookId, chatId, remember === true ? folder.savedChoice() : undefined)
+        return { ...grant, remembered: remember === true }
       },
       disconnectReferenceFolder: async (id) => codex.disconnectFolder(id),
       enableFullAccess: async (bookId, chatId) => {
-        const book = grantTarget(bookId, chatId)
-        const owner = focused()
-        const { response } = await dialog.showMessageBox(owner, {
-          type: 'warning',
-          title: 'Full access',
-          message: 'Allow full computer access for this chat?',
-          detail:
-            'Codex can run commands, use the network, and read, change or delete files your account can access without asking again. Files and command output may be sent to Codex. Book and folder limits cannot restrict commands. Only enable this for material you trust.\n\nAccess ends when you turn it off, change chats or leave “' +
-            book.title.slice(0, 100) +
-            '”.',
-          buttons: ['Cancel', 'Allow Full Access'],
-          cancelId: 0,
-          defaultId: 0,
-          noLink: true,
-        })
-        if (response !== 1 || owner.isDestroyed() || win !== owner) return null
-        storage.book(bookId)
-        return codex.enableWriting(
-          new WritingSession(storage, bookId, chatId, join(home, 'Imports', randomUUID())),
-        )
+        if (grantTarget(bookId, chatId).chatId !== chatId) return null
+        const grant = writingGrant(bookId, chatId)
+        storage.saveAccess(bookId, chatId, { kind: 'full' })
+        return grant
       },
       disableFullAccess: async (id) => codex.disableWriting(id),
       models: () => codex.models(true),

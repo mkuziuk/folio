@@ -1,3 +1,4 @@
+import { markFromClip } from './marks'
 import { isMac } from '../platform'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
@@ -74,25 +75,8 @@ export function useMarks(book: Book) {
       error(e)
     }
   }
-  const create = (
-    clip: Clip,
-    color: HighlightColor = settings.highlightColor,
-    note = '',
-  ): Mark => ({
-    bookId: book.id,
-    id: crypto.randomUUID(),
-    type: clip.kind === 'area' || clip.kind === 'image' ? 'clip' : note ? 'note' : 'highlight',
-    quote: clip.text,
-    chapter: clip.chapter ?? '',
-    page: clip.page,
-    offset: clip.offset,
-    span: clip.span,
-    boxes: clip.boxes,
-    image: clip.image,
-    note,
-    color,
-    created: Date.now(),
-  })
+  const create = (clip: Clip, color: HighlightColor = settings.highlightColor, note = ''): Mark =>
+    markFromClip(book.id, clip, color, note)
   const toggleBookmark = (position: Position, existing?: Mark) => {
     if (existing) {
       void remove(existing)
@@ -118,6 +102,7 @@ export type Annotations = ReturnType<typeof useMarks>
 
 export function markClip(mark: Mark, page: number): Clip {
   return {
+    markId: mark.id,
     kind: mark.image ? 'image' : 'text',
     label: (mark.image ? 'Image' : mark.note ? 'Note' : 'Highlight') + ' · p. ' + page,
     page,

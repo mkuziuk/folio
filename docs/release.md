@@ -1,10 +1,12 @@
-**Folio 1.4.1 lets Codex edit the open book in place.** Choose **+ → Enable full access…** and ask to update this document. The book refreshes in the same chat and keeps its notes, title and shelf location. Use **Undo edit** to restore the previous version, or ask for a separate copy to keep both. If you already saved a revision in 1.4.0, ask Codex to apply it in place from the original chat.
+**Folio 1.5.0 remembers your place.** The library returns to your last folder or filter. Reopening a book restores its chat panel and selected conversation. Drafts, model, reasoning level, speed and current-page sharing follow each chat.
 
-**Selected passages work with Avoid spoilers.** You can ask about exactly what you highlighted, even across a page break. Later lookups stay restricted. Replies now appear in blocks as Codex writes, keeping math and code together.
+**Put notes on the right words.** Select a heading and ask “Move the note you just saved to this selection.” Codex can attach editable notes to text, headings, areas, images or pages. Moving a note keeps its wording and avoids a duplicate.
 
-**Full access** allows commands to read, change or delete files and use the network until you turn it off, change chats or leave the book. Use **+ → Connect folder…** for read-only references. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
+**Bring a document into chat.** Paste a screenshot, drop files over the chat, or choose **+ → Attach files…**. Compare PDF pages, Word text and Markdown without adding a book or enabling Full access.
 
-**Updating on Mac from 1.3.0 or 1.4.0?** Go to **Settings → Check for Updates**, choose **Prepare Update**, then **Install and Restart**. [How to update](https://github.com/mkuziuk/folio/blob/main/docs/install.md#update-folio)
+**Full access is now a single click.** New chats start with it off. Choosing **+ → Enable full access** immediately lets Codex run commands, use the network, and read, change or delete files. That conversation remembers the choice after restart. Choose **Full access → Turn off full access** to revoke it. Use **+ → Connect folder…** for read-only access. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
+
+**Updating on Mac from 1.3.0 or later?** Go to **Settings → Check for Updates**, choose **Prepare Update**, then **Install and Restart**. [How to update](https://github.com/mkuziuk/folio/blob/main/docs/install.md#update-folio)
 
 **On Mac**, [build locally](https://github.com/mkuziuk/folio/blob/main/docs/install.md#build-on-your-mac) with Apple’s Command Line Tools. Quit Folio and add `--replace` if you’re upgrading from 1.2.
 

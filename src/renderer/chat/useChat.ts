@@ -15,6 +15,7 @@ import type {
 } from '../../shared/model'
 import { clean, errorMessage, isSelectedText } from '../../shared/model'
 import { useApp } from '../state'
+import { useDraft } from './useDraft'
 import { useCurrent } from '../components/UI'
 import type { BookPages, ReadingState, ViewPort } from '../reader/viewer'
 import { saveInPlace, saveNote, saveRevision } from './writing'
@@ -36,6 +37,7 @@ type ActiveTurn = {
   model: string
   images: boolean
   anchors: Map<number, Citation>
+  clips: Clip[]
   lookups: BookLookup[]
   fullId?: string
   revisionId?: string
@@ -94,18 +96,24 @@ export function useChat(
   port: ViewPort,
   resetDraft: () => void,
   putNote: (mark: Mark) => Promise<boolean>,
+  marks: Mark[],
 ) {
   const app = useApp()
-  const writing = useCurrent({ app, putNote })
+  const writing = useCurrent({ app, putNote, marks })
+  const { update } = app
+  const draft = useDraft(bookId)
+  const { flush, restore } = draft
+  const selected = useRef(app.opened?.chatId)
   const {
     library: { settings },
     error,
     alert,
   } = app
   const [service, setService] = useState<CodexStatus>()
-  const selection = resolveOptions(service?.models ?? [], settings.chat)
+  const selection = resolveOptions(service?.models ?? [], draft.options ?? settings.chat)
   const [chats, setChats] = useState<Chat[]>([])
   const [chat, setChat] = useState<Chat>()
+  const pending = useCurrent({ chat, value: draft.value })
   const [grant, setGrant] = useState<Access>()
   const folder = grant && !('full' in grant) ? grant : undefined
   const fullAccess = grant && 'full' in grant ? grant : undefined
@@ -121,16 +129,14 @@ export function useChat(
   const toPage = Math.min(page + reading.spread - 1, reading.position.pages)
   const limit = settings.preventSpoilers ? toPage : reading.position.pages
 
-  // A new chat has no stored ID until its first message. Reserve one when
-  // granting access, without creating an empty entry in chat history.
-  async function requestAccess(full: boolean) {
-    if (switching || active.current || fullAccess) return
+  async function requestAccess(full: boolean, remember = false) {
+    const id = selected.current
+    if (!id || switching || active.current || fullAccess) return
     const version = openVersion.current
-    const id = chat?.id ?? grant?.chatId ?? crypto.randomUUID()
     try {
       const chosen = full
         ? await window.folio.enableFullAccess(bookId, id)
-        : await window.folio.chooseReferenceFolder(bookId, id)
+        : await window.folio.chooseReferenceFolder(bookId, id, remember)
       if (!chosen) return
       if (version !== openVersion.current || active.current) {
         await revokeAccess(chosen)
@@ -143,6 +149,7 @@ export function useChat(
   }
   function disconnectAccess() {
     if (active.current) stop()
+    if (grant) void window.folio.forgetChatAccess(bookId, grant.chatId).catch(error)
     setGrant(undefined)
   }
   useEffect(() => {
@@ -163,15 +170,42 @@ export function useChat(
   }, [])
 
   const changeChat = useCallback(
-    async (next?: Chat) => {
+    async (next?: Chat, id: string = next?.id ?? crypto.randomUUID()) => {
       if (active.current) return
+      flush()
       const version = ++openVersion.current
       liveReply.current = ''
       setGrant(undefined)
       setSwitching(true)
       try {
+        if (selected.current !== id) {
+          // A first question can have a draft before there are any messages.
+          // Keep it reachable if the reader explicitly switches conversations.
+          if (selected.current && !pending.current.chat && pending.current.value.trim()) {
+            const unsent = {
+              id: selected.current,
+              bookId,
+              title: clean(pending.current.value).slice(0, 100),
+              updated: Date.now(),
+            }
+            await window.folio.saveChat(unsent)
+            if (version !== openVersion.current) return
+            setChats((old) => [unsent, ...old.filter((c) => c.id !== unsent.id)])
+          }
+          await update({ type: 'edit', ids: [bookId], changes: { chatId: id } })
+          if (version !== openVersion.current) return
+        }
+        selected.current = id
         const history = next ? await window.folio.history(next.id) : []
         if (version !== openVersion.current) return
+        const state = await window.folio.openChatState(bookId, id)
+        if (version !== openVersion.current) {
+          if (state.grant) void revokeAccess(state.grant).catch(error)
+          return
+        }
+        restore(id, state.draft)
+        setGrant(state.grant)
+        if (state.warning) error(new Error(state.warning))
         setChat(next)
         setMessages(history)
         const last = history.at(-1)
@@ -182,18 +216,21 @@ export function useChat(
         if (version === openVersion.current) setSwitching(false)
       }
     },
-    [error],
+    [error, bookId, update, flush, restore, pending],
   )
 
   useEffect(() => {
     let live = true
-    void connect()
     window.folio
       .chats(bookId)
       .then((list) => {
         if (!live) return
         setChats(list)
-        void changeChat(list.at(0))
+        const id = selected.current
+        const next = id ? list.find((c) => c.id === id) : list.at(0)
+        void changeChat(next, id).then(() => {
+          if (live) void connect()
+        })
       })
       .catch((e) => {
         if (live) {
@@ -223,6 +260,7 @@ export function useChat(
   async function removeChat(target: Chat) {
     if (active.current) return
     try {
+      if (target.id === chat?.id) flush()
       await window.folio.deleteChat(target.id)
       const list = chats.filter((c) => c.id !== target.id)
       setChats(list)
@@ -255,7 +293,11 @@ export function useChat(
     else if (event.type === 'stopped') setProblem('Reply stopped.')
     const text =
       (event.type === 'result' ? event.text : turn.answer) ||
-      (turn.bookEditId ? 'Book updated in place.' : '')
+      (turn.bookEditId
+        ? 'Book updated in place.'
+        : turn.noteIds?.length
+          ? 'Note saved in Folio.'
+          : '')
     if (!text) return
     const result = replyMessage(turn, bookId, text, event.type !== 'result')
     setMessages((old) => [...old, result])
@@ -284,9 +326,26 @@ export function useChat(
           const { app, putNote } = writing.current
           let text: string
           if (tool.name === 'add_note') {
-            const mark = await saveNote(tool, app, port, turn.chapters, putNote)
-            turn.noteIds = [...(turn.noteIds ?? []), mark.id]
-            text = 'Saved a note in Folio on page ' + mark.page + '.'
+            const mark = await saveNote(
+              tool,
+              app,
+              port,
+              turn.chapters,
+              putNote,
+              turn.clips,
+              writing.current.marks,
+              controller.signal,
+            )
+            turn.noteIds = [...new Set([...(turn.noteIds ?? []), mark.id])]
+            text =
+              (tool.moveId ? 'Updated the same note' : 'Saved a note') +
+              ' in Folio on page ' +
+              mark.page +
+              (mark.quote
+                ? ' at “' + mark.quote.slice(0, 200) + '”.'
+                : mark.image
+                  ? ' on the selected image.'
+                  : '.')
             app.alert('Note saved on page ' + mark.page)
           } else if (tool.name === 'save_book_in_place') {
             await saveInPlace(tool, request.callId, app, controller.signal)
@@ -310,10 +369,29 @@ export function useChat(
           if (active.current === turn) window.folio.answerTool(request.callId, { text })
           return
         }
-        if (tool.name === 'reference') {
-          if (tool.folderId !== turn.folderId) return
-          const result = await consultReference(tool, controller.signal, (source) => {
-            const previous = turn.referenceSources.find((s) => s.name === source.name)
+        if (tool.name === 'reference' || tool.name === 'attachment') {
+          if (tool.name === 'reference' && tool.folderId !== turn.folderId) return
+          let lookup
+          if (tool.name === 'attachment') {
+            const clip = turn.clips[tool.reference - 1]
+            const doc = clip?.document
+            if (clip?.kind !== 'file' || !doc) throw new Error('Choose an attached document.')
+            const bytes =
+              doc.bytes?.slice() ??
+              (await window.folio.chatDocument(bookId, turn.chatId, doc.hash!))
+            controller.signal.throwIfAborted()
+            lookup = {
+              name: 'reference' as const,
+              folderId: '',
+              file: { name: clip.label, bytes },
+              action: tool.action,
+            }
+          } else lookup = tool
+          const result = await consultReference(lookup, controller.signal, (source) => {
+            if (tool.name === 'attachment') source.attachment = tool.reference
+            const previous = turn.referenceSources.find(
+              (s) => s.name === source.name && s.attachment === source.attachment,
+            )
             if (previous)
               previous.pages = [...new Set([...previous.pages, ...source.pages])].sort(
                 (a, b) => a - b,
@@ -348,11 +426,11 @@ export function useChat(
       active.current = undefined
       turn.controller.abort()
       if (turn.sent) void window.folio.stop(turn.id).catch(() => {})
-      if (turn.answer || turn.bookEditId) {
+      if (turn.answer || turn.bookEditId || turn.noteIds?.length) {
         const partial = replyMessage(
           turn,
           bookId,
-          turn.answer || 'Book updated in place.',
+          turn.answer || (turn.bookEditId ? 'Book updated in place.' : 'Note saved in Folio.'),
           true,
           true,
         )
@@ -395,9 +473,9 @@ export function useChat(
     const { model, options } = selection
     const now = Date.now()
     const next: Chat = chat
-      ? { ...chat, updated: now }
+      ? { ...chat, ...(!messages.length && { title: clean(question).slice(0, 100) }), updated: now }
       : {
-          id: grant?.chatId ?? crypto.randomUUID(),
+          id: selected.current!,
           bookId,
           title: clean(question).slice(0, 100),
           updated: now,
@@ -411,6 +489,7 @@ export function useChat(
       model: model.name,
       images: model.images,
       anchors: new Map(),
+      clips: [],
       lookups: [],
       fullId: fullAccess?.id,
       folderId: folder?.id,
@@ -436,7 +515,9 @@ export function useChat(
     try {
       // Pins belong to the composer. History keeps the source with each
       // question without silently pinning it again when it is reused later.
-      const clips = attachments.map(({ pinned, ...clip }) => clipAt(clip, pages.pageFor(clip)))
+      const clips = attachments.map(({ pinned, ...clip }) =>
+        clip.kind === 'file' ? clip : clipAt(clip, pages.pageFor(clip)),
+      )
       if (usePage && !clips.length) {
         for (let n = page; n <= toPage; n++) {
           if (turn !== active.current) return
@@ -455,7 +536,8 @@ export function useChat(
         )
       if (!model.images && clips.some((c) => c.image))
         throw new Error('Choose a model with image support for this reference.')
-      for (const clip of clips)
+      turn.clips = clips
+      for (const clip of clips.filter((c) => c.kind !== 'file'))
         turn.anchors.set(clip.page, {
           page: clip.page,
           offset: clip.offset,
@@ -470,7 +552,32 @@ export function useChat(
             messages.findIndex((m) => m.id === retry.id),
           )
         : messages
+      // Only offer notes deliberately attached or saved in this conversation.
+      // Stable IDs stay inside Folio. The model refers to a numbered list.
+      const ids = new Set([
+        ...clips.map((c) => c.markId),
+        ...context
+          .slice()
+          .reverse()
+          .flatMap((m) => m.noteIds ?? []),
+      ])
+      const notes = fullAccess
+        ? [...ids]
+            .flatMap((id) => {
+              const m = marks.find((m) => m.id === id && m.bookId === bookId)
+              if (
+                !m?.note ||
+                !withinLimit({ ...m, kind: 'text', label: '', text: m.quote }, pages, limit)
+              )
+                return []
+              return [
+                { id: m.id, page: pages.pageFor(m), quote: m.quote, note: m.note.slice(0, 900) },
+              ]
+            })
+            .slice(0, 12)
+        : undefined
       const request: Ask = {
+        notes,
         id: turn.id,
         bookId,
         options,
@@ -499,6 +606,7 @@ export function useChat(
       const saved = retry ?? (await window.folio.saveMessage(user, next))
       if (!retry && saved.clips) request.clips = saved.clips
       if (turn !== active.current) return
+      if (!draft.options) draft.setOptions(options)
       setChat(next)
       setChats((old) => [next, ...old.filter((c) => c.id !== next.id)])
       if (!retry) setMessages((old) => [...old, saved])
@@ -522,7 +630,8 @@ export function useChat(
     chats,
     chat,
     folder,
-    chooseFolder: () => requestAccess(false),
+    draft,
+    chooseFolder: (remember: boolean) => requestAccess(false, remember),
     disconnectFolder: disconnectAccess,
     fullAccess,
     enableFullAccess: () => requestAccess(true),

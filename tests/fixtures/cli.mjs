@@ -86,9 +86,8 @@ createInterface({ input: process.stdin })
     if (method === 'turn/start') {
       turnId = randomUUID()
       question = p.input.at(-1).text.split('\n').slice(1).join('\n')
-      const { openPage, references, earlierConversation, contents, referenceFolder } = JSON.parse(
-        p.input[0].text.split('\n')[1],
-      )
+      const { openPage, references, earlierConversation, contents, referenceFolder, savedNotes } =
+        JSON.parse(p.input[0].text.split('\n')[1])
       const images = p.input.filter((item) => item.type === 'image').length
       audit({
         type: 'question',
@@ -96,6 +95,7 @@ createInterface({ input: process.stdin })
         openPage,
         references,
         earlierConversation,
+        savedNotes,
         referenceFolder,
         contents,
         images,
@@ -143,6 +143,27 @@ createInterface({ input: process.stdin })
         }
         return
       }
+      if (question === 'Move it to my selection')
+        return tool('update_note', { note: savedNotes?.[0]?.number, reference: 1 })
+      if (question === 'Move to an unknown heading')
+        return tool('update_note', { note: 1, page: openPage, quote: 'This heading is absent' })
+      if (question === 'Move to a repeated heading')
+        return tool('update_note', { note: 1, page: openPage, quote: 'Переход' })
+      if (question === 'Attach to second heading')
+        return tool('update_note', { note: 1, page: openPage, quote: 'Переход', occurrence: 2 })
+      if (question === 'Recolor my note') return tool('update_note', { note: 1, color: 'purple' })
+      if (question === 'Note on selection')
+        return tool('add_note', { text: 'On the selected words', color: 'mint' })
+      if (question === 'Note on first heading')
+        return tool('add_note', { page: 1, quote: 'Harbor Almanac', text: 'At the start' })
+      if (question === 'Note on distant heading')
+        return tool('add_note', { page: 5, quote: 'The return', text: 'At the end' })
+      if (question === 'Read attached PDF')
+        return tool('read_attachment', { reference: 1, first: 2 })
+      if (question === 'View attached scan')
+        return tool('view_attachment', { reference: 1, page: 3 })
+      if (question === 'Search my document')
+        return tool('search_attachment', { reference: 1, query: 'terminal example' })
       if (question === 'Save a page note' || question === 'Save a future note') {
         tool('add_note', {
           text: 'Независимые приращения $W_t$',
@@ -241,7 +262,7 @@ $$\underbrace{a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{
       const text = result.contentItems[0].text
       const hasImage = result.contentItems.some((item) => item.type === 'inputImage')
       audit({ type: 'result', text, hasImage, success: result.success })
-      if (result.success && question === 'Save a page note') {
+      if (result.success && /^(Updated the same note|Saved a note)/.test(text)) {
         finish('Your note is ready.')
         return
       }

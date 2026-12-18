@@ -69,7 +69,8 @@ export function Preferences({
       <div className="privacy-note">
         Books, progress, notes, and conversations are saved on this device. Sending a question
         shares its context through your signed-in Codex CLI. Full access permits commands and file
-        changes outside Folio. Reading works offline.
+        changes outside Folio. It stays on for that conversation until you turn it off. Reading
+        works offline.
       </div>
       <button className="help-link" onClick={onGuide}>
         <BookOpen size={17} /> Guide & keyboard shortcuts <span className="grow" />
@@ -120,6 +121,11 @@ export function Guide({ onClose }: { onClose: () => void }) {
         Notes use Markdown. Type $x^2$ for inline math or $$x^2$$ for a display equation. The
         formula updates below your cursor. Click it later to edit it again, or choose Read for a
         full preview. In chat and Read mode, click a display equation to enlarge it.
+      </p>
+      <p>
+        Paste a screenshot into chat, drop a document there, or choose + → Attach files. With Full
+        access on, select a heading and ask Codex to move an existing note to it. Folio remembers
+        the last shelf and each book’s open chat.
       </p>
       <h3>Keyboard shortcuts</h3>
       <div className="key-list">

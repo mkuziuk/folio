@@ -2,7 +2,7 @@ import type { ReferenceSource, ReferenceTool, ToolResult } from '../../shared/mo
 import type { FixedSource } from '../books/types'
 import { fixedImage } from '../books/media'
 
-const sectionLength = 4500
+export const sectionLength = 4500
 const fold = (s: string) => s.normalize('NFKC').toLowerCase().replaceAll('ё', 'е')
 const fail = (text: string): ToolResult => ({ error: true, text })
 
@@ -62,7 +62,7 @@ export async function consultReference(
             number: n,
             text:
               text.trim().slice(0, Math.floor(19000 / (end - first + 1))) ||
-              'No searchable text on this page. Use view_reference if available.',
+              'No searchable text on this page. Use the PDF image tool if available.',
           })
         }
       }
@@ -73,7 +73,7 @@ export async function consultReference(
   } catch {
     return fail(
       signal.aborted
-        ? 'Folder lookup stopped.'
+        ? 'Document lookup stopped.'
         : 'Unable to read this file. Choose an unlocked PDF or UTF-8 text file.',
     )
   } finally {

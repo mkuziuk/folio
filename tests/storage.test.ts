@@ -480,3 +480,86 @@ describe('in-place edits', () => {
     await session.revoke()
   })
 })
+
+describe('saved workspaces', () => {
+  it('scopes permissions, drafts and options to the book and chat and forgets them on deletion', async () => {
+    const { id: book } = await add()
+    const chat = { id: 'lesson', bookId: book, title: 'Course', updated: 1 }
+    const draft = {
+      text: 'Read this next',
+      sharePage: false,
+      options: { model: 'fixture', effort: 'low', speed: 'default' },
+    }
+    db.saveChat(chat)
+    db.saveAccess(book, chat.id, { kind: 'full' })
+    db.saveDraft(book, chat.id, draft)
+    db.saveAccess(book, 'abandoned', { kind: 'full' })
+    db.discardEmptyChats(book, 'blank')
+    db.close()
+    db = connect()
+    expect(db.chatState(book, chat.id)).toEqual({ access: { kind: 'full' }, draft })
+    expect(db.chatState(book, 'abandoned').access).toBeUndefined()
+    expect(db.chatState(book, 'blank').access).toBeUndefined()
+    expect(JSON.stringify(db.library)).not.toContain('Read this next')
+    expect(JSON.stringify(db.chats(book))).not.toContain('full')
+    db.saveAccess(book, chat.id)
+    expect(db.chatState(book, chat.id)).toMatchObject({ draft })
+    expect(db.chatState(book, chat.id).access).toBeUndefined()
+    db.deleteChat(chat.id)
+    expect(db.chatState(book, chat.id).draft).toBeUndefined()
+    db.saveAccess(book, 'blank', { kind: 'full' })
+    db.update({ type: 'remove', ids: [book] })
+    expect((await add()).id).toBe(book)
+    expect(db.chatState(book, 'blank').access).toBeUndefined()
+  })
+
+  it('keeps document bytes out of history and only serves them to the owning conversation', async () => {
+    const { id: bookId } = await add()
+    const chat = { id: 'lesson', bookId, title: 'Course', updated: 1 }
+    const bytes = Buffer.from('Пример'.repeat(3200))
+    const message: Message = {
+      id: 'question',
+      role: 'user',
+      text: 'Question',
+      time: 200,
+      bookId,
+      chatId: chat.id,
+      clips: [
+        {
+          kind: 'file',
+          page: 0,
+          text: 'Пример',
+          label: 'Lecture.txt',
+          document: { kind: 'text', pages: 5, bytes },
+        },
+      ],
+    }
+    const saved = db.saveMessage(message, chat)
+    const doc = saved.clips![0].document!
+    expect(doc.hash).toMatch(/^[a-f0-9]{64}$/)
+    expect(doc.bytes).toBeUndefined()
+    db.saveMessage({ ...saved, id: 'next' })
+    expect(JSON.stringify(db.history(chat.id)).length).toBeLessThan(1600)
+    db.close()
+    db = connect()
+    expect(Buffer.from(db.chatDocument(bookId, chat.id, doc.hash!))).toEqual(bytes)
+    expect(() => db.chatDocument(bookId, 'other', doc.hash!)).toThrow('no longer')
+    expect(() => db.chatDocument('0'.repeat(64), chat.id, doc.hash!)).toThrow('no longer')
+    expect(() =>
+      db.saveMessage({ ...saved, id: 'bad', chatId: 'other' }, { ...chat, id: 'other' }),
+    ).toThrow('no longer')
+    expect(db.chats(bookId)).toHaveLength(1)
+    db.deleteChat(chat.id)
+    expect(() => db.chatDocument(bookId, chat.id, doc.hash!)).toThrow('no longer')
+  })
+
+  it('restores a shelf position but returns to All books when that folder is removed', async () => {
+    db.update({ type: 'folder', folder: { id: 'math', name: 'Math', color: 'gold' } })
+    db.update({ type: 'settings', settings: { shelf: { filter: 'math', top: 480 } } })
+    db.close()
+    db = connect()
+    expect(db.library.settings.shelf).toEqual({ filter: 'math', top: 480 })
+    db.update({ type: 'deleteFolder', id: 'math' })
+    expect(db.library.settings.shelf).toBeUndefined()
+  })
+})

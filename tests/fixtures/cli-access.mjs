@@ -71,8 +71,12 @@ const server = createServer(async (req, res) => {
       ? call('exec_command', { cmd, login: false })
       : count === 2
         ? mode === 'full'
-          ? call('add_note', { page: 1, text: 'Synthetic note' })
-          : call('read_pages', { first: 1 })
+          ? call('add_note', { reference: 1, text: 'Synthetic note' })
+          : mode === 'reattach'
+            ? call('update_note', { note: 1, reference: 1 })
+            : mode === 'document'
+              ? call('read_attachment', { reference: 1, first: 2 })
+              : call('read_pages', { first: 1 })
         : {
             type: 'message',
             role: 'assistant',
@@ -95,6 +99,9 @@ const agent = new Codex(
   },
   (request) => {
     calls.push(request.tool.name)
+    if (mode === 'reattach') assert.equal(request.tool.moveId, 'prior-note')
+    if (mode === 'reattach' || mode === 'full') assert.equal(request.tool.reference, 1)
+    if (mode === 'document') assert.equal(request.tool.action.first, 2)
     agent.answer(request.callId, { text: 'Synthetic response.' })
   },
 )
@@ -137,13 +144,14 @@ try {
     'test',
     join(root, 'draft'),
   )
-  for (mode of ['attached', 'book', 'full', 'interrupt', 'revoked']) {
+  for (mode of ['attached', 'document', 'book', 'full', 'reattach', 'interrupt', 'revoked']) {
     count = 0
     calls.length = 0
     if (mode === 'full') agent.enableWriting(session)
     const result = new Promise((resolve) => {
       complete = resolve
     })
+    const writes = ['full', 'reattach', 'interrupt'].includes(mode)
     const request = {
       id: mode,
       bookId: 'book',
@@ -151,11 +159,37 @@ try {
       current: { page: 1, pages: 3 },
       history: [],
       contents: '',
-      clips: [],
-      allowBookSearch: mode !== 'attached',
+      clips:
+        mode === 'document'
+          ? [
+              {
+                kind: 'file',
+                label: 'Course.pdf',
+                page: 0,
+                text: 'Overview',
+                document: { kind: 'pdf', pages: 2 },
+              },
+            ]
+          : writes
+            ? [
+                {
+                  kind: 'text',
+                  selectedText: true,
+                  span: { start: 0, end: 7 },
+                  label: 'Selection',
+                  page: 1,
+                  text: 'Heading',
+                },
+              ]
+            : [],
+      notes:
+        mode === 'reattach'
+          ? [{ id: 'prior-note', page: 1, note: 'Synthetic note', quote: '' }]
+          : undefined,
+      allowBookSearch: !['attached', 'document'].includes(mode),
       preventSpoilers: true,
       options: { model: status.models[0].id, effort: 'low', speed: 'default' },
-      fullAccess: mode === 'full' || mode === 'interrupt' ? session.grant : undefined,
+      fullAccess: writes ? session.grant : undefined,
     }
     await agent.ask(request, { title: 'Sample', author: 'Test' })
     if (mode === 'interrupt') {
@@ -175,9 +209,15 @@ try {
     assert.equal(count, 3)
     assert.deepEqual(
       calls,
-      mode === 'attached' ? [] : mode === 'full' ? ['add_note'] : ['read_pages'],
+      mode === 'attached'
+        ? []
+        : mode === 'document'
+          ? ['attachment']
+          : writes
+            ? ['add_note']
+            : ['read_pages'],
     )
-    if (mode === 'full') assert.equal(readFileSync(output(), 'utf8'), 'sample')
+    if (writes) assert.equal(readFileSync(output(), 'utf8'), 'sample')
     else assert(!existsSync(output()))
     console.log(mode, 'passed')
   }

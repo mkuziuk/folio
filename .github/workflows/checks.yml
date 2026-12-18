@@ -86,8 +86,8 @@ jobs:
       contents: read
       attestations: read
     env:
-      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || 'f94b8ccb66482bc2b96f2b544eb48934be9c971a' }}
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || inputs.baseline == 'first-updater' && '1.3.0' || '1.4.0' }}
+      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '402e5a469b1241a9036d5a2c81cd8c3efad02c73' }}
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || inputs.baseline == 'first-updater' && '1.3.0' || '1.4.1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -157,8 +157,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
-      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || 'f94b8ccb66482bc2b96f2b544eb48934be9c971a' }}
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'first-updater' && '1.3.0' || '1.4.0' }}
+      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '402e5a469b1241a9036d5a2c81cd8c3efad02c73' }}
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'first-updater' && '1.3.0' || '1.4.1' }}
     strategy:
       fail-fast: false
       matrix:

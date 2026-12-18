@@ -97,8 +97,13 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const find = useFind(port.current, panel === 'search', position?.pages ?? 0, scan.version)
   const [appearance, setAppearance] = useState(false)
   const [pager, setPager] = useState(false)
-  const [chat, setChat] = useState(false)
-  const [chatAwake, setChatAwake] = useState(false)
+  const [chat, showChat] = useState(!!book.chatOpen)
+  const [chatAwake, setChatAwake] = useState(!!book.chatOpen)
+  const setChat = (open: boolean) => {
+    if (open === chat) return
+    showChat(open)
+    void update({ type: 'edit', ids: [book.id], changes: { chatOpen: open } })
+  }
   const [attachments, setAttachments] = useState<Clip[]>([])
   const [focusRequest, setFocusRequest] = useState(0)
   const [hideUI, setHideUI] = useState(false)
@@ -243,7 +248,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       return
     }
     if (!reading || !port.current) return
-    const location = answer.citations?.[0] ?? question?.clips?.[0] ?? reading.position
+    const location =
+      answer.citations?.[0] ?? question?.clips?.find((c) => c.kind !== 'file') ?? reading.position
     const page = port.current.pageFor(location)
     edit({
       id: crypto.randomUUID(),

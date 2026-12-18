@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Ask, FullAccess, WritingTool } from '../shared/model'
+import {
+  highlightColors,
+  isSelectedText,
+  type Ask,
+  type FullAccess,
+  type WritingTool,
+  type HighlightColor,
+} from '../shared/model'
 import type { Storage } from './storage'
 
 /** One confirmed chat in one book. A renderer-provided flag never grants access.
@@ -132,18 +139,69 @@ export class WritingSession {
   }
 }
 
-export function noteRequest(args: Record<string, unknown>, ask: Ask, limit: number): WritingTool {
-  const page = args.page ?? ask.current.page
+export function noteRequest(
+  args: Record<string, unknown>,
+  ask: Ask,
+  limit: number,
+  update = false,
+): WritingTool {
+  const valid = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value >= 1
+  const existing = update && valid(args.note) ? ask.notes?.[args.note - 1] : undefined
+  if (update && !existing)
+    throw new Error('Choose an existing note from savedNotes in this conversation.')
+  const { text, quote, occurrence, color } = args
   if (
     !ask.fullAccess ||
-    typeof page !== 'number' ||
-    !Number.isSafeInteger(page) ||
-    page < 1 ||
-    page > limit ||
-    typeof args.text !== 'string' ||
-    !args.text.trim() ||
-    args.text.length > 30000
+    ((!update || text !== undefined) &&
+      (typeof text !== 'string' || !text.trim() || text.length > 30000))
   )
     throw new Error('Use an accessible page and a note of 1 to 30,000 characters.')
-  return { name: 'add_note', accessId: ask.fullAccess.id, page, text: args.text }
+  if (color !== undefined && !highlightColors.some((c) => c === color))
+    throw new Error('Choose a supported highlight color.')
+  if (quote !== undefined && (typeof quote !== 'string' || !quote.trim() || quote.length > 512))
+    throw new Error('Use a quote of 1 to 512 characters.')
+  if (occurrence !== undefined && (!valid(occurrence) || !quote))
+    throw new Error('Specify a positive occurrence with a quote.')
+  let reference = args.reference
+  if (reference === undefined && quote === undefined && args.page === undefined && !update) {
+    const selections = ask.clips.flatMap((clip, i) =>
+      clip.kind !== 'file' && clip.kind !== 'page' ? [i + 1] : [],
+    )
+    if (selections.length === 1) reference = selections[0]
+    else if (selections.length > 1)
+      throw new Error('Choose which selection to annotate by reference number.')
+  }
+  const clip = valid(reference) ? ask.clips[reference - 1] : undefined
+  if (
+    reference !== undefined &&
+    (!clip ||
+      clip.kind === 'file' ||
+      quote !== undefined ||
+      (args.page !== undefined && args.page !== clip.page))
+  )
+    throw new Error(
+      'Choose one book reference, or supply a page and quote. External attachments cannot anchor a book note.',
+    )
+  const keepAnchor =
+    update && reference === undefined && args.page === undefined && quote === undefined
+  if (keepAnchor && text === undefined && color === undefined)
+    throw new Error('Specify a new anchor, note text or color.')
+  const page = clip?.page ?? args.page ?? (keepAnchor ? existing?.page : ask.current.page)
+  if (!valid(page) || (page > limit && !(clip && isSelectedText(clip))))
+    throw new Error('Choose an accessible page.')
+  if (quote && !ask.allowBookSearch)
+    throw new Error('Page lookups are off. Attach the selected text and use its reference number.')
+  return {
+    name: 'add_note',
+    accessId: ask.fullAccess.id,
+    page,
+    ...(typeof text === 'string' && { text }),
+    ...(existing && { moveId: existing.id }),
+    ...(keepAnchor && { keepAnchor: true }),
+    ...(valid(reference) && { reference }),
+    ...(typeof quote === 'string' && { quote }),
+    ...(valid(occurrence) && { occurrence }),
+    ...(color !== undefined && { color: color as HighlightColor }),
+  }
 }

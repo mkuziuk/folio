@@ -235,3 +235,64 @@ describe('Codex process recovery', () => {
     expect(server.methods.filter((method) => method === 'turn/interrupt')).toHaveLength(1)
   })
 })
+
+describe('anchored Folio notes', () => {
+  const signed: Ask = {
+    ...ask,
+    fullAccess: { full: true, id: 'access', chatId: 'chat' },
+    notes: [{ id: 'one', page: 1, quote: '', note: 'Keep me' }],
+    clips: [
+      {
+        kind: 'text',
+        selectedText: true,
+        text: 'Heading',
+        label: 'Selected heading',
+        page: 3,
+        span: { start: 10, end: 17 },
+      },
+    ],
+  }
+  it('anchors to the exact selected words after reflow without permitting other lookups', () => {
+    expect(noteRequest({ text: 'New' }, signed, 2)).toMatchObject({ reference: 1, page: 3 })
+    expect(noteRequest({ note: 1, reference: 1 }, signed, 2, true)).toEqual({
+      name: 'add_note',
+      accessId: 'access',
+      reference: 1,
+      page: 3,
+      moveId: 'one',
+    })
+    expect(() => noteRequest({ text: 'New', page: 3, quote: 'Heading' }, signed, 2)).toThrow()
+    expect(() =>
+      noteRequest({ text: 'New', quote: 'Heading' }, { ...signed, allowBookSearch: false }, 2),
+    ).toThrow()
+  })
+  it('checks note numbers, target kinds, colors and disambiguation before a write', () => {
+    for (const args of [
+      { note: 0, text: 'bad' },
+      { note: 2, reference: 1 },
+      { note: 1 },
+      { note: 1, occurrence: 2 },
+      { note: 1, color: 'orange' },
+      { note: 1, reference: 0 },
+      { note: 1, reference: 2 },
+      { note: 1, reference: 1, quote: 'Both' },
+    ]) {
+      expect(() => noteRequest(args, signed, 3, true)).toThrow()
+    }
+    expect(() =>
+      noteRequest(
+        { text: 'New', reference: 1 },
+        { ...signed, clips: [{ kind: 'file', page: 0, label: 'Lecture.md', text: 'sample' }] },
+        2,
+      ),
+    ).toThrow()
+    expect(noteRequest({ note: 1, color: 'purple' }, signed, 2, true)).toMatchObject({
+      keepAnchor: true,
+      moveId: 'one',
+      color: 'purple',
+    })
+    expect(
+      noteRequest({ note: 1, page: 1, quote: 'Heading', occurrence: 2 }, signed, 2, true),
+    ).toMatchObject({ moveId: 'one', quote: 'Heading', occurrence: 2 })
+  })
+})

@@ -249,6 +249,21 @@ export function* findInText(text: string, query: string) {
   }
 }
 
+/** A note needs a stable, unambiguous anchor. A failed match must never
+ * silently become a page note or select the wrong repeated heading. */
+export function noteMatch(text: string, quote: string, occurrence?: number) {
+  const matches = findInText(text, quote)
+  let hit = matches.next()
+  for (let i = 1; i < (occurrence ?? 1) && !hit.done; i++) hit = matches.next()
+  if (hit.done)
+    throw new Error(
+      'That text was not found on this page. Check the exact heading or use the reader’s selection.',
+    )
+  if (!occurrence && !matches.next().done)
+    throw new Error('That text occurs more than once. Specify occurrence or use a longer quote.')
+  return hit.value
+}
+
 export function addHighlight(name: string, ranges: Range[]) {
   if (!('highlights' in CSS)) return
   if (!ranges.length) {

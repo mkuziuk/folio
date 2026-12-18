@@ -168,6 +168,6 @@ test('opens a saved Codex proof in Read mode with formulas and live page links, 
   await expect(read.locator('.katex-error')).toHaveCount(0)
   await read.getByRole('button', { name: 'Go to cited page 2' }).click()
   await expect(r.sheet(2)).toBeVisible()
-  await r.button('Ask Codex').click()
+  await expect(r.button('Close chat')).toBeVisible()
   await expect(r.page.locator('.chat-answer math')).toHaveCount(8)
 })

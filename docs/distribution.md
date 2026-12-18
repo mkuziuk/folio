@@ -18,7 +18,7 @@ The release tests exercise a successful restart and a signed test process that e
 
 ### Testing a public upgrade
 
-Run `gh workflow run checks.yml --ref main -f updates=true -f baseline=published` after publication. This starts from the original 1.4.0 source on hosted Intel and Apple silicon Macs and attested Setup, ZIP, DEB and tar.gz packages on Windows and Ubuntu x64 and Arm64. It imports the same small test library everywhere and opens the upgraded copy to check the data. The Mac jobs use Launch Services and a normal, disposable desktop profile. Use `baseline=first-updater` to test 1.3.0, the first build with an updater.
+Run `gh workflow run checks.yml --ref main -f updates=true -f baseline=published` after publication. This starts from the original 1.4.1 source on hosted Intel and Apple silicon Macs and attested Setup, ZIP, DEB and tar.gz packages on Windows and Ubuntu x64 and Arm64. It imports the same small test library everywhere and opens the upgraded copy to check the data. The Mac jobs use Launch Services and a normal, disposable desktop profile. Use `baseline=first-updater` to test 1.3.0, the first build with an updater.
 
 For a rehearsal before publication, select `baseline=candidate` and the candidate branch. The Windows and Linux runners build that branch with a temporary 1.2.99 version number to exercise its updater against the existing public release. The Mac handoff and rollback tests run in the release workflow.
 

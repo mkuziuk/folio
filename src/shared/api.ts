@@ -2,6 +2,7 @@ import type {
   Ask,
   Book,
   Chat,
+  ChatDraft,
   ChatEvent,
   CodexStatus,
   FullAccess,
@@ -73,7 +74,18 @@ export interface Folio {
   history(chatId: string): Promise<Message[]>
   saveMessage(message: Message, conversation?: Chat): Promise<Message>
   deleteChat(chatId: string): Promise<void>
-  chooseReferenceFolder(bookId: string, chatId: string): Promise<ReferenceFolder | null>
+  openChatState(
+    bookId: string,
+    chatId: string,
+  ): Promise<{ draft?: ChatDraft; grant?: FullAccess | ReferenceFolder; warning?: string }>
+  saveChatDraft(bookId: string, chatId: string, draft: ChatDraft): Promise<void>
+  forgetChatAccess(bookId: string, chatId: string): Promise<void>
+  chatDocument(bookId: string, chatId: string, hash: string): Promise<Uint8Array>
+  chooseReferenceFolder(
+    bookId: string,
+    chatId: string,
+    remember?: boolean,
+  ): Promise<ReferenceFolder | null>
   disconnectReferenceFolder(id: string): Promise<void>
   enableFullAccess(bookId: string, chatId: string): Promise<FullAccess | null>
   disableFullAccess(id: string): Promise<void>

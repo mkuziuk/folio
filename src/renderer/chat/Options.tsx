@@ -29,7 +29,12 @@ export function Options({ session }: { session: ChatSession }) {
       </button>
     )
   const { options, model, tier } = selection
-  const choose = (patch: Partial<ChatOptions>) => configure({ chat: { ...options, ...patch } })
+  const choose = (patch: Partial<ChatOptions>) => {
+    if (session.switching) return
+    const next = { ...options, ...patch }
+    session.draft.setOptions(next)
+    configure({ chat: next })
+  }
   const modelName = model.name.replace(/^GPT-/, 'GPT‑')
   return (
     <div className="chat-options">

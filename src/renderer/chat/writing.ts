@@ -1,4 +1,5 @@
-import type { Book, Mark, WritingTool } from '../../shared/model'
+import type { Book, Clip, Mark, WritingTool } from '../../shared/model'
+import { markFromClip } from '../reader/marks'
 import { chapterAt, type BookPages, type ReadingState } from '../reader/viewer'
 import type { AppState } from '../state'
 
@@ -10,24 +11,61 @@ export async function saveNote(
   port: BookPages,
   chapters: ReadingState['chapters'],
   put: (mark: Mark) => Promise<boolean>,
+  clips: Clip[],
+  marks: Mark[],
+  signal: AbortSignal,
 ) {
   const {
     opened,
     library: { settings },
   } = app
   if (!opened) throw new Error('The book has closed.')
-  const location = port.locationFor(tool.page)
-  const mark: Mark = {
-    ...location,
-    id: crypto.randomUUID(),
-    bookId: opened.id,
-    type: 'note',
-    color: settings.highlightColor,
-    quote: '',
-    chapter: chapterAt(chapters, location),
-    note: tool.text,
-    created: Date.now(),
+  const previous = marks.find((m) => m.id === tool.moveId && m.bookId === opened.id)
+  if (tool.moveId && !previous) throw new Error('This note is no longer available.')
+  const text = tool.text ?? previous?.note
+  if (!text?.trim()) throw new Error('Provide the note text.')
+  const color = tool.color ?? previous?.color ?? settings.highlightColor
+  let mark: Mark
+  if (tool.keepAnchor && previous) mark = { ...previous, note: text, color }
+  else {
+    const location = port.locationFor(tool.page)
+    const pageClip: Clip = {
+      ...location,
+      kind: 'page',
+      label: '',
+      text: '',
+      chapter: chapterAt(chapters, location),
+    }
+    let clip = pageClip
+    if (tool.reference) {
+      const attached = clips[tool.reference - 1]
+      if (!attached || attached.kind === 'file')
+        throw new Error('This book reference is unavailable.')
+      if (attached.kind !== 'page') {
+        clip = attached
+        if (attached.markId) {
+          const source = marks.find((m) => m.id === attached.markId && m.bookId === opened.id)
+          if (!source) throw new Error('This selection has been removed.')
+          clip = { ...attached, text: source.quote, image: source.image }
+        } else if (
+          attached.query &&
+          !attached.boxes &&
+          attached.offset === undefined &&
+          port.noteAnchor
+        ) {
+          clip = await port.noteAnchor(tool.page, attached.query, undefined, signal)
+        }
+      }
+    } else if (tool.quote) {
+      if (!port.noteAnchor) throw new Error('Select this text in the reader to attach a note.')
+      clip = await port.noteAnchor(tool.page, tool.quote, tool.occurrence, signal)
+    }
+    const anchored = markFromClip(opened.id, clip, color, text)
+    mark = previous
+      ? { ...previous, ...anchored, id: previous.id, created: previous.created }
+      : anchored
   }
+  signal.throwIfAborted()
   if (!(await put(mark))) throw new Error('Folio could not save the note.')
   return mark
 }

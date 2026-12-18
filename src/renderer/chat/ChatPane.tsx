@@ -14,6 +14,7 @@ import {
   MessageCircle,
   MessageSquarePlus,
   NotebookPen,
+  Paperclip,
   Pencil,
   RefreshCcw,
   Search,
@@ -32,6 +33,7 @@ import { conversationMarkdown } from '../notes'
 import { Composer } from './Composer'
 import { Answer, UserMessage } from './MessageBody'
 import { maxClips } from './context'
+import { attachFiles, fileTypes } from './attachments'
 import { useChat, type ChatSession } from './useChat'
 import './chat.css'
 
@@ -262,7 +264,9 @@ function Welcome({
       ? 'these references'
       : hasImage
         ? 'this image'
-        : 'this passage'
+        : clips[0]?.document
+          ? 'this document'
+          : 'this passage'
     : spread
       ? 'these pages'
       : 'this page'
@@ -438,17 +442,27 @@ export default function ChatPane(props: ChatProps) {
   function resetDraft() {
     pendingReference?.abort()
     setPendingReference(undefined)
-    setValue('')
     setClips([])
-    setSharePage(true)
   }
-  const session = useChat(book.id, reading, port, resetDraft, props.saveNote)
+  const session = useChat(book.id, reading, port, resetDraft, props.saveNote, props.marks)
   const { chat, messages, working, switching, connected, problem, ask } = session
-  const [value, setValue] = useState('')
-  const [sharePage, setSharePage] = useState(true)
+  const { value, setValue, sharePage, setSharePage } = session.draft
   const [unpinned, setUnpinned] = useState(false)
   const [windowWidth, setWindowWidth] = useState(innerWidth)
   const input = useRef<HTMLTextAreaElement>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const fileTask = useRef<AbortController | undefined>(undefined)
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    if (!dragging) return
+    const reset = () => setDragging(false)
+    window.addEventListener('drop', reset)
+    window.addEventListener('dragend', reset)
+    return () => {
+      window.removeEventListener('drop', reset)
+      window.removeEventListener('dragend', reset)
+    }
+  }, [dragging])
   const log = useRef<HTMLDivElement>(null)
   const pin = useRef(true)
   const goRef = useCurrent(go)
@@ -456,6 +470,32 @@ export default function ChatPane(props: ChatProps) {
   const jump = useCallback((target: Location) => goRef.current(target), [goRef])
   const enlarge = useCallback((clip: Clip) => zoomRef.current(clip), [zoomRef])
   const currentClips = useCurrent(clips)
+  async function addFiles(files: File[]) {
+    if (pendingReference || switching) {
+      alert('Wait for the current attachment or chat to open.')
+      return
+    }
+    const task = new AbortController()
+    fileTask.current = task
+    setPendingReference(task)
+    try {
+      const added = await attachFiles(files, currentClips.current, task.signal)
+      if (task.signal.aborted) return
+      if (currentClips.current.length + added.length > maxClips)
+        throw new Error('You can attach up to eight references.')
+      setClips((old) => [...old, ...added])
+      input.current?.focus({ preventScroll: true })
+    } catch (e) {
+      if (!task.signal.aborted)
+        alert({
+          message: e instanceof Error ? e.message : 'Couldn’t attach these files.',
+          error: true,
+        })
+    } finally {
+      if (!task.signal.aborted) setPendingReference(undefined)
+      if (fileTask.current === task) fileTask.current = undefined
+    }
+  }
   const reuse = useCallback(
     (clip: Clip) => {
       if (currentClips.current.length >= maxClips) {
@@ -465,6 +505,8 @@ export default function ChatPane(props: ChatProps) {
       if (
         !currentClips.current.some(
           (c) =>
+            c.document?.hash === clip.document?.hash &&
+            c.label === clip.label &&
             c.text === clip.text &&
             c.image === clip.image &&
             c.offset === clip.offset &&
@@ -528,7 +570,7 @@ export default function ChatPane(props: ChatProps) {
     if (open && pin.current) bottom()
   }, [messages, deferred, working?.status, open, problem, width])
   function choose(next?: Chat) {
-    if (working) return
+    if (working || switching) return
     if (!next || chat?.id !== next.id) {
       resetDraft()
       void session.changeChat(next)
@@ -556,13 +598,59 @@ export default function ChatPane(props: ChatProps) {
       className="chat-pane"
       hidden={!open}
       style={{ width }}
+      onPaste={(e) => {
+        if (!e.clipboardData.files.length) return
+        e.preventDefault()
+        void addFiles(Array.from(e.clipboardData.files))
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
+          setDragging(false)
+      }}
+      onDrop={(e) => {
+        setDragging(false)
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        void addFiles(Array.from(e.dataTransfer.files))
+      }}
     >
+      <input
+        hidden
+        ref={picker}
+        type="file"
+        multiple
+        accept={fileTypes}
+        aria-label="Attach chat files"
+        onChange={(event) => {
+          const files = Array.from(event.currentTarget.files ?? [])
+          event.currentTarget.value = ''
+          if (files.length) void addFiles(files)
+        }}
+      />
+      {dragging && (
+        <div className="chat-file-drop" role="status">
+          <Paperclip size={24} />
+          <strong>Attach to this chat</strong>
+          <span>Images, PDFs, Word documents and text</span>
+        </div>
+      )}
       <ResizeHandle width={width} save={(chatWidth) => configure({ chatWidth })} />
       <div className="chat-top drag-region">
         <Sparkles className="accent" size={17} />
         <h2>Codex</h2>
         <span className="grow" />
-        <IconButton label="New chat" side="bottom" disabled={!!working} onClick={() => choose()}>
+        <IconButton
+          label="New chat"
+          side="bottom"
+          disabled={!!working || switching}
+          onClick={() => choose()}
+        >
           <MessageSquarePlus size={17} />
         </IconButton>
         <HistoryButton session={session} choose={choose} book={book} />
@@ -680,6 +768,8 @@ export default function ChatPane(props: ChatProps) {
         sharePage={sharePage}
         setSharePage={setSharePage}
         session={session}
+        chooseFiles={() => picker.current?.click()}
+        addingFiles={!!pendingReference && pendingReference === fileTask.current}
         pendingReference={pendingReference}
         setPendingReference={setPendingReference}
         submit={submit}

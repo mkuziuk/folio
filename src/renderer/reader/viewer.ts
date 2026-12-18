@@ -37,7 +37,10 @@ export interface ScanProgress {
   total: number
   found: number
 }
-export type BookPages = Pick<ViewPort, 'pageFor' | 'locationFor' | 'getPage' | 'search'>
+export type BookPages = Pick<
+  ViewPort,
+  'pageFor' | 'locationFor' | 'getPage' | 'search' | 'noteAnchor'
+>
 export interface ViewPort {
   snapshot?(signal: AbortSignal, last: number): BookPages
   turn(direction: number): void
@@ -50,6 +53,12 @@ export interface ViewPort {
   passage(hit: Hit, lastPage: number): Promise<Clip | undefined>
   pageRotation?(page: number): number
   captureArea?(bounds: DOMRect): Promise<Pick<Clip, 'image' | 'boxes' | 'page'> | undefined>
+  noteAnchor?(
+    page: number,
+    quote: string,
+    occurrence: number | undefined,
+    signal: AbortSignal,
+  ): Promise<Clip>
   search(query: string, options?: FindOptions): Promise<Hit[]>
   clearFind(): void
   recognize?(): Promise<number>

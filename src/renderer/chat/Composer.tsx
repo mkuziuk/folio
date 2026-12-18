@@ -13,6 +13,7 @@ import {
   Image,
   LockKeyholeOpen,
   NotebookPen,
+  Paperclip,
   Plus,
   Scan,
   Search,
@@ -37,6 +38,8 @@ type Props = ChatProps & {
   value: string
   setValue: (input: string) => void
   input: RefObject<HTMLTextAreaElement | null>
+  chooseFiles: () => void
+  addingFiles: boolean
   pendingReference?: AbortController
   setPendingReference: (task?: AbortController) => void
   sharePage: boolean
@@ -52,6 +55,7 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
   const [range, setRange] = useState('')
   const [useLabels, setUseLabels] = useState(false)
   const [includeImage, setIncludeImage] = useState(false)
+  const [rememberFolder, setRememberFolder] = useState(!!session.folder?.remembered)
   const busy = !!props.pendingReference
   const field = useRef<HTMLInputElement>(null)
   const page = reading.position.page
@@ -165,6 +169,16 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
             Add pages…
           </button>
           <button
+            disabled={session.switching}
+            onClick={() => {
+              setOpen(false)
+              props.chooseFiles()
+            }}
+          >
+            <Paperclip size={16} />
+            Attach files…
+          </button>
+          <button
             onClick={() => {
               setOpen(false)
               props.findPassage()
@@ -213,7 +227,7 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
             }}
           >
             <LockKeyholeOpen size={16} />
-            {session.fullAccess ? 'Turn off full access' : 'Enable full access…'}
+            {session.fullAccess ? 'Turn off full access' : 'Enable full access'}
           </button>
         </>
       ) : (
@@ -239,15 +253,20 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
                 Codex can see matching filenames, requested excerpts and PDF page images from this
                 folder and its subfolders.
               </p>
-              <p>
-                PDF, Markdown and text files only. Access ends when you disconnect or switch chats.
-              </p>
+              <p>PDF, Markdown and text files only. Disconnect at any time.</p>
+              <Row label="Remember for this chat">
+                <Toggle
+                  label="Remember folder for this chat"
+                  checked={rememberFolder}
+                  onChange={setRememberFolder}
+                />
+              </Row>
               <button
                 type="button"
                 className="btn primary"
                 onClick={() => {
                   setOpen(false)
-                  void session.chooseFolder()
+                  void session.chooseFolder(rememberFolder)
                 }}
               >
                 Choose folder…
@@ -405,8 +424,8 @@ export function Permissions({ session }: { session: ChatSession }) {
         <h3>{full ? 'Full access is on' : 'Full access'}</h3>
         <p>
           {full
-            ? 'Commands can reach files outside this book and bypass page limits. Access ends when you change chats or leave the book.'
-            : 'Let Codex run commands, edit files on this computer, write notes and revise this book.'}
+            ? 'Commands can reach files outside this book and bypass page limits. Remembered for this chat until you turn it off.'
+            : 'Codex can run commands, use the network and read, change or delete files on this computer. This chat will remember your choice.'}
         </p>
         <button
           type="button"
@@ -418,7 +437,7 @@ export function Permissions({ session }: { session: ChatSession }) {
             else void session.enableFullAccess()
           }}
         >
-          {full ? 'Turn off full access' : 'Enable full access…'}
+          {full ? 'Turn off full access' : 'Enable full access'}
         </button>
       </div>
       <p>
@@ -459,7 +478,7 @@ export function Composer(props: Props) {
     })
   }
   useEffect(() => {
-    if (!open) return
+    if (!open || !focusRequest) return
     const id = focus()
     return () => cancelAnimationFrame(id)
   }, [focusRequest, open, input])
@@ -509,12 +528,12 @@ export function Composer(props: Props) {
             {busy && (
               <div className="chat-reference current-ref">
                 <span className="ref-button" role="status">
-                  Adding pages…
+                  {props.addingFiles ? 'Adding files…' : 'Adding pages…'}
                 </span>
                 <button
                   type="button"
                   className="remove-ref"
-                  aria-label="Cancel adding pages"
+                  aria-label={props.addingFiles ? 'Cancel adding files' : 'Cancel adding pages'}
                   onClick={() => {
                     props.pendingReference?.abort()
                     props.setPendingReference()
@@ -545,7 +564,7 @@ export function Composer(props: Props) {
             {clips.map((clip, i) => (
               <Reference
                 key={i}
-                clip={clipAt(clip, port.pageFor(clip))}
+                clip={clip.kind === 'file' ? clip : clipAt(clip, port.pageFor(clip))}
                 go={go}
                 zoom={zoom}
                 pin={() => {
@@ -565,8 +584,15 @@ export function Composer(props: Props) {
           value={value}
           ref={input}
           onChange={(e) => setValue(e.target.value)}
+          readOnly={switching}
           aria-label="Question for Codex"
-          placeholder={clips.length ? 'Ask about your selection…' : 'Ask about this book…'}
+          placeholder={
+            clips.some((c) => c.kind === 'file')
+              ? 'Ask about your attachments…'
+              : clips.length
+                ? 'Ask about your selection…'
+                : 'Ask about this book…'
+          }
           maxLength={30000}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey) {

@@ -41,7 +41,12 @@ const api: Folio = {
   history: (id) => invoke('history', id),
   saveMessage: (message, conversation) => invoke('saveMessage', message, conversation),
   deleteChat: (id) => invoke('deleteChat', id),
-  chooseReferenceFolder: (book, chat) => invoke('chooseReferenceFolder', book, chat),
+  openChatState: (book, chat) => invoke('openChatState', book, chat),
+  saveChatDraft: (book, chat, draft) => invoke('saveChatDraft', book, chat, draft),
+  forgetChatAccess: (book, chat) => invoke('forgetChatAccess', book, chat),
+  chatDocument: (book, chat, hash) => invoke('chatDocument', book, chat, hash),
+  chooseReferenceFolder: (book, chat, remember) =>
+    invoke('chooseReferenceFolder', book, chat, remember),
   disconnectReferenceFolder: (id) => invoke('disconnectReferenceFolder', id),
   enableFullAccess: (book, chat) => invoke('enableFullAccess', book, chat),
   disableFullAccess: (id) => invoke('disableFullAccess', id),

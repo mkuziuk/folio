@@ -54,6 +54,7 @@ export interface Settings {
   reader: ReaderSettings
   appearance: Appearance
   view: View
+  shelf?: { filter: string; top: number }
   sort: Sort
   bookSize: number
   chat: ChatOptions
@@ -158,11 +159,13 @@ export type TextSpan = { start: number; end: number }
 export interface Clip extends Location {
   /** Exact text deliberately selected in the reader, without surrounding context. */
   selectedText?: boolean
+  markId?: string
+  document?: { kind: 'pdf' | 'text'; pages: number; hash?: string; bytes?: Uint8Array }
   pinned?: boolean
   endOffset?: number
   query?: string
   match?: TextSpan
-  kind: 'text' | 'page' | 'image' | 'area'
+  kind: 'text' | 'page' | 'image' | 'area' | 'file'
   label: string
   text: string
   span?: TextSpan
@@ -218,6 +221,8 @@ export interface Book extends FileInfo {
   previousFile?: Pick<FileInfo, 'format' | 'size' | 'contentSize' | 'packed' | 'contentHash'> & {
     editId?: string
   }
+  chatOpen?: boolean
+  chatId?: string
   document?: DocumentView
   reader?: ReaderSettings | null
   title: string
@@ -262,6 +267,8 @@ export type LibraryAction =
           | 'cover'
           | 'document'
           | 'reader'
+          | 'chatOpen'
+          | 'chatId'
         >
       >
     }
@@ -287,10 +294,11 @@ export type BookLookup = {
   query?: string
   locations: Citation[]
 }
-export type ReferenceFolder = { id: string; name: string; chatId: string }
+export type ChatDraft = { text: string; sharePage: boolean; options?: ChatOptions }
+export type ReferenceFolder = { remembered?: boolean; id: string; name: string; chatId: string }
 // A session capability, issued in the main process. Never persist it in history.
 export type FullAccess = { id: string; chatId: string; full: true }
-export type ReferenceSource = { name: string; pages: number[] }
+export type ReferenceSource = { name: string; pages: number[]; attachment?: number }
 export type ReferenceAction =
   | { name: 'read_reference'; first: number; last: number }
   | { name: 'search_reference'; query: string; first: number }
@@ -339,6 +347,7 @@ export interface Ask {
   allowBookSearch: boolean
   folder?: Pick<ReferenceFolder, 'id' | 'chatId'>
   fullAccess?: FullAccess
+  notes?: Array<Pick<Mark, 'id' | 'page' | 'quote' | 'note'>>
 }
 export type BookTool =
   | { name: 'read_pages'; first: number; last?: number }
@@ -346,14 +355,29 @@ export type BookTool =
   | { name: 'view_page'; page: number }
   | { name: 'book_contents' }
 export type WritingTool =
-  | { name: 'add_note'; accessId: string; page: number; text: string }
+  | {
+      name: 'add_note'
+      accessId: string
+      page: number
+      text?: string
+      reference?: number
+      quote?: string
+      occurrence?: number
+      color?: HighlightColor
+      moveId?: string
+      keepAnchor?: boolean
+    }
   | { name: 'save_book_revision'; accessId: string; info: FileInfo }
   | { name: 'save_book_in_place'; accessId: string; info: FileInfo }
 export type ToolRequest = {
   requestId: string
   bookId: string
   callId: string
-  tool: BookTool | ReferenceTool | WritingTool
+  tool:
+    | BookTool
+    | ReferenceTool
+    | WritingTool
+    | { name: 'attachment'; reference: number; action: ReferenceAction }
 }
 export type ToolResult = { text: string; image?: string; error?: boolean }
 export type ChatEvent =

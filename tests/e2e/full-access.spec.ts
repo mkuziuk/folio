@@ -1,35 +1,26 @@
 import { mkdir, readFile, readdir } from 'node:fs/promises'
 import { test, expect, type ReaderApp } from './app'
 
-async function requestAccess(reader: ReaderApp, allow = true, viaPlus = false) {
-  // Native consent is always mocked on the hidden test desktop.
-  await reader.app.evaluate(({ dialog }, allow) => {
-    dialog.showMessageBox = async (...args: unknown[]) => {
-      const options = args.at(-1) as Electron.MessageBoxOptions
-      if (
-        options.defaultId !== 0 ||
-        options.cancelId !== 0 ||
-        options.buttons?.[0] !== 'Cancel' ||
-        options.buttons[1] !== 'Allow Full Access' ||
-        !options.detail?.includes('delete files')
-      )
-        throw new Error('Invalid full access warning')
-      return { response: allow ? 1 : 0, checkboxChecked: false }
+async function requestAccess(reader: ReaderApp, viaPlus = false) {
+  // A single deliberate click is the entire action, even in a packaged build.
+  await reader.app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => {
+      throw new Error('Unexpected access modal')
     }
-  }, allow)
+  })
   await reader.button(viaPlus ? 'Add a reference' : 'Book access').click()
-  await reader.button('Enable full access…').click()
-  await expect(reader.button(allow ? 'Full access' : 'Book access')).toBeVisible()
+  await reader.button('Enable full access').click()
+  await expect(reader.button('Full access')).toBeVisible()
 }
 
-test('requires native consent, saves a real note and revokes full access when changing chats', async ({
+test('defaults to book access, saves a real note and isolates new conversations', async ({
   reader: r,
 }) => {
   await r.pdf()
   await r.go(2)
   const book = (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!
   await r.button('Ask Codex').click()
-  await requestAccess(r, false)
+  await expect(r.button('Book access')).toBeVisible()
   await r.ask('Save a page note')
   expect(await r.marks(book.id)).toEqual([])
   expect((await r.audit())[0]).toMatchObject({
@@ -78,7 +69,7 @@ test('requires native consent, saves a real note and revokes full access when ch
   await r.restart()
   expect(await r.marks(book.id)).toHaveLength(1)
   await r.open('Harbor Almanac')
-  await r.button('Ask Codex').click()
+  await expect(r.button('Close chat')).toBeVisible()
   await expect(r.button('Book access')).toBeVisible()
 })
 
@@ -135,7 +126,7 @@ test('discards an unreadable revision and stops a full access turn on revocation
   expect((await r.shelf()).books.map((b) => b.id)).toEqual(original)
 })
 
-test('full access replaces a folder only on approval and does not survive reopening the book', async ({
+test('full access replaces a folder in one click and can be forgotten permanently', async ({
   reader: r,
 }) => {
   await mkdir(r.path('CU'))
@@ -146,16 +137,18 @@ test('full access replaces a folder only on approval and does not survive reopen
   await r.button('Connect folder…').click()
   await r.button('Choose folder…').click()
   await expect(r.page.locator('.folder-ref')).toBeVisible()
-  await requestAccess(r, false, true)
-  await expect(r.page.locator('.folder-ref')).toBeVisible()
-  await requestAccess(r, true, true)
+  await requestAccess(r, true)
   await expect(r.page.locator('.folder-ref')).toHaveCount(0)
   await r.ask('Save a page note')
   await r.page.reload()
   await r.open('Harbor Almanac')
-  await r.button('Ask Codex').click()
-  await expect(r.button('Book access')).toBeVisible()
+  await expect(r.button('Full access')).toBeVisible()
   await expect(r.button('Note saved · p. 1')).toBeVisible()
+  await r.button('Full access').click()
+  await r.button('Turn off full access').click()
+  await r.restart()
+  await r.open('Harbor Almanac')
+  await expect(r.button('Book access')).toBeVisible()
   await r.ask('Save a page note')
   expect((await r.audit()).at(-1).success).toBe(false)
 })
@@ -187,8 +180,7 @@ test('updates the live Markdown book in place, keeps its chat and notes, and und
   await r.restart()
   await r.open(original.title)
   await expect(r.page.locator('.flow-book')).toContainText('Независимые приращения.')
-  await r.button('Ask Codex').click()
-  await expect(r.button('Book access')).toBeVisible()
+  await expect(r.button('Full access')).toBeVisible()
   await r.button('Undo edit').click()
   await expect(r.page.locator('.flow-book')).toContainText('Стандартный винеровский процесс.')
   await expect(r.page.locator('.flow-book')).not.toContainText('Независимые приращения.')
@@ -210,8 +202,7 @@ test('applies a separately saved revision to the same book and never adds a thir
   const ids = (await r.shelf()).books.map((b) => b.id)
   await r.restart()
   await r.open(original.title)
-  await r.button('Ask Codex').click()
-  await requestAccess(r)
+  await expect(r.button('Full access')).toBeVisible()
   await r.ask('Apply the previous revision here')
   await expect(r.page.locator('.flow-book')).toContainText('A newly revised paragraph.')
   await expect(r.button('Undo edit')).toBeVisible()

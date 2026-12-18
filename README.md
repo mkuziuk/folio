@@ -11,8 +11,8 @@ Read books, PDFs and Markdown offline. Take math notes or ask Codex about text a
 Build locally to avoid the unnotarized DMG. If needed, run `xcode-select --install` first. Then paste both lines into Terminal.
 
 ```sh
-git clone --depth 1 --branch v1.4.1 https://github.com/mkuziuk/folio.git Folio-1.4.1 &&
-./Folio-1.4.1/scripts/install-mac.sh
+git clone --depth 1 --branch v1.5.0 https://github.com/mkuziuk/folio.git Folio-1.5.0 &&
+./Folio-1.5.0/scripts/install-mac.sh
 ```
 
 Open **Folio** in Applications. Upgrading from 1.2? Quit Folio and add `--replace` to the second line. [Mac help](docs/install.md#build-on-your-mac)
@@ -85,7 +85,8 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 ## Ask about a book
 
 - In [**Ask Codex**](docs/reading.png), choose a model, reasoning effort and speed.
-- Attach pages, passages, images or notes with **+**.
+- Attach pages, passages, images or notes with **+**. Paste a screenshot, drop a document into the chat or use **+ → Attach files…**. You can compare a PDF or Word document without importing it into the library.
+- Folio remembers the last shelf and scroll position. Each book restores its open or closed chat panel and the conversation you selected. Each conversation keeps its draft, model, reasoning level, speed and current-page choice.
 - Replies appear in blocks as Codex writes. Click a citation to check the source or save a reply as a note.
 
 **[What gets shared?](docs/guide.md#what-gets-shared)** Codex receives your question, book title, author, reading position, recent chat and attachments.
@@ -93,7 +94,8 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 **Book access** controls page lookups. **Avoid spoilers** limits them to pages you’ve reached. You can still ask about the exact text you select, even if it wraps onto another page.
 
 - **+ → Connect folder…** gives this chat read-only access to PDF, text and Markdown references. Replies list the files and pages used.
-- **+ → Enable full access…** lets Codex write notes, edit the open book in place, run commands and edit local files. It can also delete files and use the network. Enable it only for a trusted task. It turns off when you change chats or leave the book.
+- **+ → Enable full access** turns it on immediately for this chat and remembers it after restarts. Codex can run commands, use the network, and read, change or delete files. Only enable it for material you trust. Choose **Full access → Turn off full access** to revoke it. New chats start with it off.
+- Select a heading, choose **Ask Codex**, then ask “Move the note you just saved to this heading.” Codex can also add notes to selected text, images and areas. Open **Note saved** to read or edit the result.
 
 Ask “Update this document in place” to keep the same shelf entry and chat. **Undo edit** restores the previous version. To keep both editions, ask for a separate copy. [How editing works](docs/guide.md#what-gets-shared)
 
