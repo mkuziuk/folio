@@ -700,7 +700,10 @@ kbd {
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
+  /* Keep Stop under the pointer as the progress counter changes width. */
+  min-width: 280px;
   max-width: 560px;
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;
   font-size: 13px;
@@ -709,6 +712,7 @@ kbd {
 }
 .import-job .text-btn {
   flex: none;
+  margin-left: auto;
   padding: 2px 0 2px 12px;
   border-left: 1px solid var(--line);
 }
