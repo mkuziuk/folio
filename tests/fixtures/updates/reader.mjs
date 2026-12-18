@@ -1,0 +1,197 @@
+// Run a real packaged reader with a disposable library. No requests to Codex.
+import assert from 'node:assert/strict'
+import { setTimeout as pause } from 'node:timers/promises'
+import { createHash } from 'node:crypto'
+import { mkdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { _electron as electron } from '@playwright/test'
+
+const pdf = resolve('output/pdf/Harbor-Almanac.pdf')
+const digest = createHash('sha256').update(readFileSync(pdf)).digest('hex')
+export const button = (page, name) => page.getByRole('button', { name, exact: true })
+export const status = (page) => page.evaluate(() => window.folio.updateStatus())
+
+export async function launch(executablePath, home, native = false) {
+  // Native installer dialogs may only run on disposable CI desktops.
+  if (native) {
+    assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
+    assert.notEqual(process.platform, 'darwin')
+  }
+  const downloads = join(home, 'Downloads')
+  mkdirSync(downloads, { recursive: true })
+  const env =
+    process.platform === 'darwin'
+      ? {
+          PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
+          HOME: home,
+          CFFIXED_USER_HOME: home,
+          TMPDIR: join(home, 'tmp') + '/',
+        }
+      : { ...process.env }
+  delete env.ELECTRON_RUN_AS_NODE
+  const app = await electron.launch({
+    executablePath,
+    args: [],
+    chromiumSandbox: true,
+    timeout: 60000,
+    env: {
+      ...env,
+      FOLIO_TEST_HIDDEN: native ? '' : '1',
+      FOLIO_USER_DATA: join(home, 'data'),
+      FOLIO_CODEX: join(home, 'offline'),
+    },
+  })
+  try {
+    const page = await app.firstWindow({ timeout: 45000 })
+    await page.waitForSelector('.shelf-inner', { timeout: 45000 })
+    await app.evaluate(
+      ({ app, BrowserWindow, dialog }, { downloads, pdf }) => {
+        const w = BrowserWindow.getAllWindows()[0]
+        if (
+          process.env.FOLIO_TEST_HIDDEN &&
+          (w.isFocused() || w.isVisible() || !w.webContents.isOffscreen())
+        )
+          throw new Error('Expected an offscreen reader')
+        if (
+          !app.isPackaged ||
+          process.env.ELECTRON_DISABLE_SANDBOX ||
+          app.commandLine.hasSwitch('no-sandbox')
+        ) {
+          throw new Error('Expected a packaged, sandboxed reader')
+        }
+        app.setPath('downloads', downloads)
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [pdf] })
+      },
+      { downloads, pdf },
+    )
+    if (process.platform === 'linux') {
+      const pid = await app.evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows()[0].webContents.getOSProcessId(),
+      )
+      const proc = readFileSync('/proc/' + pid + '/status', 'utf8')
+      assert.match(proc, /^Seccomp:\s+2$/m)
+      assert.match(proc, /^NoNewPrivs:\s+1$/m)
+    }
+    const state = await status(page)
+    console.log('Launched', executablePath, 'PID', app.process().pid, state)
+    return { app, page, state }
+  } catch (error) {
+    await app.close().catch(() => {})
+    throw error
+  }
+}
+
+export async function seed(page) {
+  await page.evaluate(async () => {
+    const f = window.folio
+    const [file] = await f.choose()
+    const [{ book, error }] = await f.finishImports(
+      [{ id: file.info.id, metadata: { title: 'Update log', author: 'Test' } }],
+      null,
+    )
+    if (!book) throw new Error(error)
+    const bookId = book.id
+    const position = { page: 2, pages: 3, fraction: 0.5, chapter: 'Harbor' }
+    await f.update({ type: 'edit', ids: [bookId], changes: { favorite: true, position } })
+    await f.putMark({
+      id: 'm',
+      bookId,
+      type: 'note',
+      color: 'mint',
+      quote: 'tide',
+      note: 'Area $x^2$\n\n$$y=2x$$',
+      page: 2,
+      chapter: 'Harbor',
+      created: 1,
+    })
+    const image = await f.capture({ x: 20, y: 20, width: 110, height: 85 })
+    await f.saveMessage(
+      {
+        id: 'q',
+        role: 'user',
+        text: 'Which tide?',
+        bookId,
+        time: 2,
+        chatId: 'c',
+        clips: [{ kind: 'area', text: '', label: 'Capture', page: 2, image }],
+      },
+      { id: 'c', title: 'Tides', bookId, updated: 2 },
+    )
+    await f.saveMessage({
+      id: 'a',
+      bookId,
+      chatId: 'c',
+      role: 'assistant',
+      text: 'A test answer.',
+      time: 3,
+    })
+  })
+  const before = await snapshot(page)
+  assert.equal(before.pdf, digest)
+  assert.equal(before.book.position.page, 2)
+  assert.equal(before.marks[0].color, 'mint')
+  assert.equal(before.marks[0].note, 'Area $x^2$\n\n$$y=2x$$')
+  assert.equal(before.messages.length, 2)
+  assert.equal(before.image, before.messages[0].clips[0].image.split('/').pop())
+  return before
+}
+
+async function snapshot(page) {
+  return page.evaluate(async () => {
+    const f = window.folio
+    const { books } = await f.library()
+    const book = books.find((b) => b.title === 'Update log')
+    const marks = await f.getMarks(book.id)
+    const [chat] = await f.chats(book.id)
+    const messages = await f.history(chat.id)
+    async function hash(url) {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error('Missing library file')
+      const bytes = await response.arrayBuffer()
+      const hash = await crypto.subtle.digest('SHA-256', bytes)
+      return new Uint8Array(hash).toHex()
+    }
+    return {
+      book,
+      marks,
+      chat,
+      messages,
+      pdf: await hash('/books/' + book.id + '/content'),
+      image: await hash(messages[0].clips[0].image),
+    }
+  })
+}
+
+export async function verify(page, before, version, kind) {
+  await page.waitForSelector('.shelf-inner', { timeout: 45000 })
+  const state = await status(page)
+  assert.equal(state.current, version)
+  assert.equal(state.kind, kind)
+  assert.deepEqual(await snapshot(page), before)
+  await button(page, 'Open Update log').first().click()
+  await page
+    .locator('.fixed-sheet[data-page="2"]:not(:has(.sheet-loading))')
+    .waitFor({ timeout: 60000 })
+  console.log('Verified', version, kind, 'PDF, page 2, note, chat and image', before.image)
+}
+
+export async function prepare(page, kind) {
+  const stage = async (target) => {
+    const deadline = Date.now() + 15 * 60 * 1000
+    let s = await status(page)
+    while (![target, 'error'].includes(s.phase) && Date.now() < deadline) {
+      await pause(250)
+      s = await status(page)
+    }
+    console.log(s)
+    assert.equal(s.phase, target, s.detail ?? 'Update timed out')
+    assert.equal(s.kind, kind)
+    return s
+  }
+  await button(page, 'Settings').click()
+  await button(page, 'Check for Updates').click()
+  const { latest } = await stage('available')
+  await button(page, kind === 'mac' ? 'Prepare Update' : 'Download Update').click()
+  await stage('ready')
+  return latest
+}

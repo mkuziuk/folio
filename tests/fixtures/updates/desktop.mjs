@@ -1,0 +1,157 @@
+// Installs and removes real packages. Only use fresh GitHub-hosted machines.
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
+import { button, launch, prepare, seed, status, verify } from './reader.mjs'
+
+const { arch, platform, env } = process
+assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted')
+assert.equal(env.GITHUB_ACTIONS, 'true')
+assert.equal(arch, process.argv[2])
+assert(['win32', 'linux'].includes(platform))
+const win = platform === 'win32'
+const work = mkdtempSync(join(env.RUNNER_TEMP, 'Folio upgrades '))
+const program = win ? 'Folio.exe' : 'Folio'
+const installed = win ? join(env.LOCALAPPDATA, 'Programs', 'Folio') : '/opt/folio'
+const base = win ? 'Folio-Windows-' + arch : 'Folio-Linux-' + arch
+const setup = base + (win ? '-Setup.exe' : '.deb')
+const archive = base + (win ? '.zip' : '.tar.gz')
+const run = (binary, ...args) => execFileSync(binary, args, { stdio: 'inherit', timeout: 240000 })
+const read = (file) => readFileSync(file, 'utf8')
+const silent = (file) => run(file, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
+const apt = (file) => run('sudo', 'apt-get', 'install', '-y', '--no-install-recommends', file)
+const files = resolve('release/files')
+
+function checkInstall(version) {
+  if (win) {
+    const exe = join(installed, program)
+    assert(existsSync(join(installed, 'unins000.exe')))
+    const result = execFileSync(
+      'pwsh',
+      [
+        '-NoProfile',
+        '-Command',
+        '(Get-Item -LiteralPath $env:FOLIO_EXE).VersionInfo.ProductVersion',
+      ],
+      { env: { ...env, FOLIO_EXE: exe }, encoding: 'utf8' },
+    )
+    assert.equal(result.trim(), version)
+  } else {
+    assert.equal(
+      execFileSync('dpkg-query', ['-W', '-f=${Version}', 'folio-reader'], { encoding: 'utf8' }),
+      version,
+    )
+    checkSandbox(installed)
+  }
+}
+
+function checkSandbox(folder) {
+  const helper = statSync(join(folder, 'chrome-sandbox'))
+  assert.equal(helper.mode & 0o7777, 0o4755)
+  assert.equal(helper.uid, 0)
+  assert.equal(helper.gid, 0)
+}
+
+const needsInstall =
+  !win &&
+  spawnSync('unshare', ['--user', '--map-root-user', '--pid', '--fork', 'true']).status !== 0
+function unpack(file, label) {
+  const destination = join(work, label)
+  mkdirSync(destination)
+  run(win ? 'tar.exe' : 'tar', '-xf', file, '-C', destination)
+  const folder = join(destination, 'Folio')
+  assert(existsSync(join(folder, 'INSTALL.txt')))
+  if (!needsInstall) return folder
+  run('sudo', join(folder, 'install.sh'))
+  checkSandbox('/opt/folio-reader')
+  return '/opt/folio-reader'
+}
+
+async function update(folder, kind) {
+  const portable = kind === 'zip' || kind === 'tar'
+  const home = join(work, kind)
+  const { app, page, state } = await launch(join(folder, program), home, true)
+  let closed = false
+  app.on('close', () => {
+    closed = true
+  })
+  try {
+    assert.equal(state.current, '1.2.99')
+    assert.equal(state.kind, kind)
+    const before = await seed(page)
+    const version = await prepare(page, kind)
+    const downloads = join(home, 'Downloads')
+    const dirs = readdirSync(downloads)
+    assert.equal(dirs.length, 1)
+    const file = join(downloads, dirs[0], portable ? archive : setup)
+    assert.deepEqual(readdirSync(join(downloads, dirs[0])), [basename(file)])
+    if (win) assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
+    // Observe the actual OS handoff. A desktop file manager is not required
+    // for the portable paths, which end at Show in Folder.
+    const marker = join(home, 'handoff.json')
+    await app.evaluate(({ shell }, marker) => {
+      const fs = process.getBuiltinModule('fs')
+      const record = (action, path) => fs.writeFileSync(marker, JSON.stringify({ action, path }))
+      const open = shell.openPath
+      const reveal = shell.showItemInFolder
+      shell.openPath = async (path) => {
+        record('open', path)
+        return open(path)
+      }
+      shell.showItemInFolder = (path) => {
+        record('reveal', path)
+        reveal(path)
+      }
+    }, marker)
+    const action = portable ? 'Show in Folder' : win ? 'Open Setup and Quit' : 'Open Installer'
+    await button(page, action).click()
+    for (let n = 0; n < 300 && !existsSync(marker); n++) await pause(100)
+    assert.deepEqual(JSON.parse(read(marker)), { action: portable ? 'reveal' : 'open', path: file })
+    console.log(action, file)
+    if (kind === 'setup') {
+      if (!closed) await app.waitForEvent('close', { timeout: 60000 })
+      assert.equal(app.process().exitCode, 0)
+    } else {
+      for (let n = 0; n < 200 && (await status(page)).phase === 'installing'; n++) await pause(100)
+      assert.equal((await status(page)).phase, 'ready')
+      assert(!closed)
+    }
+    return { before, version, file }
+  } finally {
+    if (!closed) await app.close()
+  }
+}
+
+async function confirm(folder, kind, { before, version }) {
+  const { app, page } = await launch(join(folder, program), join(work, kind))
+  try {
+    await verify(page, before, version, kind)
+  } finally {
+    await app.close()
+  }
+}
+
+assert(!existsSync(installed))
+if (win) silent(join(files, setup))
+else apt(join(files, setup))
+checkInstall('1.2.99')
+const kind = win ? 'setup' : 'deb'
+const result = await update(installed, kind)
+if (win) run('pwsh', '-NoProfile', '-File', 'tests/fixtures/updates/finish-setup.ps1', result.file)
+else apt(result.file)
+checkInstall(result.version)
+await confirm(installed, kind, result)
+if (win) silent(join(installed, 'unins000.exe'))
+else run('sudo', 'apt-get', 'remove', '-y', 'folio-reader')
+assert(!existsSync(join(installed, program)))
+
+const format = win ? 'zip' : 'tar'
+const old = unpack(join(files, archive), 'Previous')
+const portable = await update(old, format)
+if (needsInstall) run('sudo', join(old, 'uninstall.sh'))
+const next = unpack(portable.file, 'New')
+await confirm(next, format, portable)
+if (needsInstall) run('sudo', join(next, 'uninstall.sh'))
+console.log('Native and archive upgrades passed on', platform, arch)
