@@ -90,6 +90,14 @@ async function roundtrip(failStartup) {
       ].join('\n'),
     )
     run('/usr/bin/swiftc', stub, '-o', join(replacement, 'Contents/MacOS/Folio'))
+    run(
+      '/usr/bin/plutil',
+      '-insert',
+      'LSUIElement',
+      '-bool',
+      'true',
+      join(replacement, 'Contents/Info.plist'),
+    )
     run('/usr/bin/codesign', '--force', '--sign', '-', replacement)
   }
   signing(replacement)
@@ -161,6 +169,13 @@ async function roundtrip(failStartup) {
     pid,
     'with the test library',
   )
+  // The actual replacement above ran unchanged via Launch Services with
+  // activates=false. Playwright starts its *inspection* process directly,
+  // so make only that disposable launch a background agent as well.
+  if (!failStartup) {
+    run('/usr/bin/plutil', '-insert', 'LSUIElement', '-bool', 'true', info)
+    run('/usr/bin/codesign', '--force', '--sign', '-', installed)
+  }
   const next = await launch(binary, home)
   try {
     await verify(next.page, before, expected, 'mac')

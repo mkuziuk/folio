@@ -13,6 +13,7 @@ let focus = center.addObserver(
     if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
        app.bundleIdentifier == bundle {
         activations += 1
+        print("Unexpected activation of \(bundle), PID \(app.processIdentifier)")
     }
 }
 let change = center.addObserver(
