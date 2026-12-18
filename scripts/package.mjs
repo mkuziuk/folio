@@ -86,6 +86,11 @@ const [folder] = await packager({
   appBundleId: id,
   appCategoryType: 'public.app-category.books',
   electronVersion: pkg.devDependencies.electron,
+  // The pinned Electron package ships the expected hash for every native
+  // archive. Reuse it so validating the cache needs no second GitHub request.
+  download: {
+    checksums: JSON.parse(await readFile('node_modules/electron/checksums.json', 'utf8')),
+  },
   prune: false,
   asar: true,
   icon: mac ? resolve('dist/Folio.icns') : windows ? resolve('dist/Folio.ico') : undefined,
