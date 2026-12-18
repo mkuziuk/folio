@@ -6,20 +6,20 @@ Read books, PDFs and Markdown offline. Take math notes or ask Codex about text a
 
 ## Download
 
+**[Build on your Mac](docs/install.md#build-on-your-mac)** with Apple’s Command Line Tools on macOS 13.5+. No **Open Anyway** button needed.
+
 | System | Intel or AMD (x64) | Arm64 |
 | --- | --- | --- |
-| macOS 13 or later | [Intel Mac](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-x64.dmg) | [Apple silicon](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-arm64.dmg) |
+| macOS 13+ (unnotarized) | [Intel DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-x64.dmg) | [Apple silicon DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-arm64.dmg) |
 | Windows | [Setup](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64-Setup.exe) · [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64.zip) | [Setup](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64-Setup.exe) · [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64.zip) |
 | Linux | [DEB](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.deb) · [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.tar.gz) | [DEB](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.deb) · [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.tar.gz) |
 
-[Installation help](docs/install.md) · [All releases](https://github.com/mkuziuk/folio/releases) · [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS)
-
-macOS and Windows may block the first launch. [Verify your download](docs/install.md#verify-a-download) before opening it.
+[Installation help](docs/install.md) · [All releases](https://github.com/mkuziuk/folio/releases) · [Verify a download](docs/install.md#verify-a-download) · [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS)
 
 <details>
 <summary>First launch and security warnings</summary>
 
-- **Mac** — Drag Folio into Applications. The app isn’t notarized. [First launch or local build](docs/install.md#macos)
+- **Mac** — macOS may quarantine the download. [Build locally](docs/install.md#build-on-your-mac) with Apple’s Command Line Tools.
 - **Windows** — Run Setup or extract the ZIP and open `Folio.exe`. [Both downloads are unsigned](docs/install.md#windows).
 - **Linux** — Use the DEB on Debian and Ubuntu. Other desktops can use the [tarball](docs/install.md#linux).
 
@@ -123,7 +123,7 @@ Run the [Release workflow](https://github.com/mkuziuk/folio/actions/workflows/re
 
 For a Microsoft Store submission, see [Windows packaging](docs/distribution.md#windows).
 
-To publish, update the npm version and [release notes](docs/release.md), then push the matching `vX.Y.Z` tag.
+To publish, update the npm version, [Mac install commands](docs/install.md#build-on-your-mac) and [release notes](docs/release.md), then push the matching `vX.Y.Z` tag.
 
 </details>
 

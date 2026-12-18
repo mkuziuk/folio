@@ -1,7 +1,38 @@
 # Install Folio
 
-Choose a [download](https://github.com/mkuziuk/folio/releases/latest) for [macOS](#macos), [Windows](#windows) or [Linux](#linux).
+[Mac](#macos) · [Windows](#windows) · [Linux](#linux) · [Downloads](https://github.com/mkuziuk/folio/releases/latest)
+
 Reading and notes work offline. For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` to sign in.
+
+## macOS
+
+**No Open Anyway button?** macOS can quarantine Folio when you copy it from a downloaded DMG. The Mac download lacks Apple notarization. You can build a separate copy on your Mac without approving the download.
+
+### Build on your Mac
+
+Use macOS 13.5 or later on Apple silicon or Intel. If you don’t have Apple’s Command Line Tools, run `xcode-select --install` in Terminal and finish Apple’s setup first.
+
+1. Quit Folio. Paste both lines into Terminal.
+
+   ```sh
+   git clone --depth 1 --branch v1.2.2 https://github.com/mkuziuk/folio.git Folio-1.2.2 &&
+   ./Folio-1.2.2/scripts/install-mac.sh
+   ```
+
+2. In Finder, press **Shift-Command-G**, enter `~/Applications` and press Return. Double-click **Folio** there. A blocked copy in `/Applications` can stay where it is.
+
+The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download, builds Folio and removes the temporary build folder. No Homebrew, global Node installation or administrator access is required for the build.
+
+**Already installed in your home folder?** To replace that copy, quit Folio and run `./Folio-1.2.2/scripts/install-mac.sh --replace`. Your library stays separate. You can remove the cloned source folder after installation.
+
+### Using a DMG
+
+1. Check **About This Mac**. Choose **Apple silicon** for an M-series chip or **Intel** for an Intel processor.
+2. [Verify the DMG](#verify-a-download), drag Folio into **Applications**, eject the image and open the installed copy.
+
+macOS may offer an individual exception in **System Settings → Privacy & Security**. If it’s missing, use the [local build](#build-on-your-mac). See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
+
+If macOS reports damage or malware, stop. Keep Gatekeeper enabled and leave quarantine in place. On a managed Mac, follow your administrator’s policy.
 
 ## Verify a download
 
@@ -18,36 +49,10 @@ Substitute your file name. A matching checksum detects a damaged download.
 For v1.2.1 and later, [GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. Match the tag to the release you chose.
 
 ```sh
-gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.2.1
+gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.2.2
 ```
 
 [Build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) verifies the source and build. Apple and Microsoft make separate decisions about whether to allow an app to run.
-
-## macOS
-
-1. Check **About This Mac**. Download **Apple silicon** for an M-series chip or **Intel Mac** for an Intel processor.
-2. Open the DMG. Drag Folio into **Applications**, eject the image and open the installed copy.
-
-**If macOS can’t verify Folio**, the download uses an ad hoc signature and lacks Apple notarization. Verify the file first.
-
-If you trust this release, Apple may offer **System Settings → Privacy & Security → Open Anyway** after the first attempt. This gives Folio an individual exception. [Apple’s first-launch guidance](https://support.apple.com/en-us/102445)
-
-If macOS reports damage or malware, stop. Keep Gatekeeper enabled and leave quarantine attributes intact.
-
-### Build on your Mac
-
-You can build Folio yourself without a Developer ID. Use macOS 13.5 or later for [Node.js 26](https://nodejs.org/). Install Apple’s Command Line Tools with `xcode-select --install`.
-
-```sh
-git clone --depth 1 --branch v1.2.1 https://github.com/mkuziuk/folio.git
-cd folio
-npm ci
-npm run install:mac
-```
-
-Open **Folio** in your home folder’s **Applications** directory. No administrator password is needed for this install.
-
-For an update, quit Folio. From the newer release checkout, run `npm ci` and `npm run install:mac -- --replace`. This replaces only the app in `~/Applications`.
 
 ## Windows
 

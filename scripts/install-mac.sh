@@ -54,4 +54,4 @@ folio_version=$(node -p 'require("./package.json").version')
 echo "Building Folio $folio_version on this Mac..."
 npm ci --include=dev --include=optional --no-fund --no-audit
 npm run install:mac -- "$@"
-echo 'Open Finder, press Shift-Command-G and enter ~/Applications/Folio.app'
+echo 'Open Finder, press Shift-Command-G, enter ~/Applications and double-click Folio there.'
