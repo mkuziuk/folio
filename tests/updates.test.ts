@@ -11,7 +11,7 @@ import {
   verifyRelease,
   type Release,
 } from '../src/main/updates/release'
-import { checkRelease, download, verifyFile } from '../src/main/updates/network'
+import * as network from '../src/main/updates/network'
 import { Updates } from '../src/main/updates/controller'
 import { installedMac } from '../src/main/updates/mac'
 import bundle from './fixtures/updates/v1.2.2.json'
@@ -118,7 +118,7 @@ describe('stable Folio updates', () => {
       .mockResolvedValueOnce(Response.json(latest))
       .mockResolvedValueOnce(Response.json(proof))
     vi.stubGlobal('fetch', fetcher)
-    expect((await checkRelease('1.2.1', 'mac', 'arm64', signal))?.commit).toBe(commit)
+    expect((await network.checkRelease('1.2.1', 'mac', 'arm64', signal))?.commit).toBe(commit)
     expect(fetcher.mock.calls.map((c) => c[0])).toEqual([
       'https://api.github.com/repos/mkuziuk/folio/releases/latest',
       'https://api.github.com/repos/mkuziuk/folio/attestations/sha256:' + release.hash,
@@ -126,7 +126,9 @@ describe('stable Folio updates', () => {
     fetcher.mockResolvedValueOnce(
       new Response(null, { status: 302, headers: { location: 'https://example.org/not-github' } }),
     )
-    await expect(checkRelease('1.2.1', 'mac', 'arm64', signal)).rejects.toThrow(/unexpected/)
+    await expect(network.checkRelease('1.2.1', 'mac', 'arm64', signal)).rejects.toThrow(
+      /unexpected/,
+    )
     expect(fetcher).toHaveBeenCalledTimes(3)
   })
   it('streams to a new folder, verifies bytes and refuses a modified download', async () => {
@@ -144,18 +146,94 @@ describe('stable Folio updates', () => {
       vi.fn().mockImplementation(() => Promise.resolve(new Response(bytes))),
     )
     const progress = vi.fn()
-    const path = await download(file, dir, signal, progress)
+    const path = await network.download(file, dir, signal, progress)
     expect(await readFile(path)).toEqual(bytes)
     expect(progress).toHaveBeenCalledWith(expect.anything(), 100)
-    await verifyFile(path, file)
+    await network.verifyFile(path, file)
     await writeFile(path, Buffer.alloc(bytes.length))
-    await expect(verifyFile(path, file)).rejects.toThrow(/checksum/)
+    await expect(network.verifyFile(path, file)).rejects.toThrow(/checksum/)
     await expect(
-      download({ ...file, hash: '0'.repeat(64) }, dir, signal, progress),
+      network.download({ ...file, hash: '0'.repeat(64) }, dir, signal, progress),
     ).rejects.toThrow(/signed release/)
-    await expect(download({ ...file, size: 1 }, dir, signal, progress)).rejects.toThrow(/larger/)
+    await expect(network.download({ ...file, size: 1 }, dir, signal, progress)).rejects.toThrow(
+      /larger/,
+    )
     expect(await readdir(dir)).toHaveLength(1)
   })
+  it.each(['setup', 'deb', 'zip', 'tar'] as const)(
+    'hands off a verified %s only after the user acts and the reader is idle',
+    async (kind) => {
+      const downloads = await folder()
+      const bytes = Buffer.from('small test installer')
+      const name = fileName(kind, 'x64')
+      vi.spyOn(network, 'checkRelease').mockResolvedValue({
+        ...release,
+        commit,
+        name,
+        size: bytes.length,
+        hash: createHash('sha256').update(bytes).digest('hex'),
+      })
+      const fetcher = vi.fn(async () => new Response(new Uint8Array(bytes)))
+      vi.stubGlobal('fetch', fetcher)
+      const open = vi.fn(async (_file: string) => '')
+      const reveal = vi.fn()
+      const quit = vi.fn()
+      let busy = true
+      const controller = new Updates({
+        current: '1.2.1',
+        kind,
+        arch: 'x64',
+        open,
+        reveal,
+        quit,
+        status: vi.fn(),
+        busy: () => busy,
+        downloads: () => downloads,
+      })
+      expect((await controller.run('check')).phase).toBe('available')
+      expect(fetcher).not.toHaveBeenCalled()
+      expect((await controller.run('prepare')).phase).toBe('ready')
+      const [folderName] = await readdir(downloads)
+      const changed = join(downloads, folderName, name)
+      busy = false
+      await writeFile(changed, Buffer.alloc(bytes.length))
+      expect((await controller.run('install')).phase).toBe('error')
+      expect(open).not.toHaveBeenCalled()
+      expect(reveal).not.toHaveBeenCalled()
+      expect(quit).not.toHaveBeenCalled()
+      busy = true
+      await controller.run('check')
+      expect((await controller.run('prepare')).phase).toBe('ready')
+      const file = join(
+        downloads,
+        (await readdir(downloads)).find((p) => p !== folderName)!,
+        name,
+      )
+      expect(await readFile(file)).toEqual(bytes)
+      if (process.platform === 'win32') {
+        expect(await readFile(file + ':Zone.Identifier', 'utf8')).toContain('ZoneId=3')
+      }
+      expect((await controller.run('install')).detail).toContain('Finish')
+      expect(open).not.toHaveBeenCalled()
+      expect(reveal).not.toHaveBeenCalled()
+      expect(quit).not.toHaveBeenCalled()
+      busy = false
+      if (kind === 'setup' || kind === 'deb') {
+        open.mockResolvedValueOnce('No default installer')
+        expect((await controller.run('install')).phase).toBe('ready')
+        expect(reveal).toHaveBeenCalledWith(file)
+        expect(quit).not.toHaveBeenCalled()
+        await controller.run('install')
+        expect(open).toHaveBeenLastCalledWith(file)
+        expect(quit).toHaveBeenCalledTimes(kind === 'setup' ? 1 : 0)
+      } else {
+        await controller.run('install')
+        expect(reveal).toHaveBeenCalledWith(file)
+        expect(open).not.toHaveBeenCalled()
+        expect(quit).not.toHaveBeenCalled()
+      }
+    },
+  )
   it('does not perform concurrent checks, and allows cancellation and retries', async () => {
     const fetcher = vi
       .fn()
