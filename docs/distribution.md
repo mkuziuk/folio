@@ -6,7 +6,11 @@ The [release workflow](../.github/workflows/release.yml) tests x64 and Arm64 pac
 
 ## macOS
 
-The current build uses an ad hoc signature. The release checks verify its integrity, test a copy from the DMG and launch a locally installed build with Launch Services.
+The current DMG uses an ad hoc app signature. A browser can quarantine it, and macOS may block the copied app without offering an exception.
+
+The [local installer](../scripts/install-mac.sh) builds the checked-out Git revision in a temporary directory. When updating Node.js, verify both pinned archive hashes against the [Node.js release checksums](https://nodejs.org/dist/).
+
+The Mac release tests mark a disposable DMG as quarantined, verify that the copied app inherits the marker and check that the installer refuses that copy. They then replace a blocked test installation with a fresh build and launch it through Launch Services.
 
 For distribution with Apple’s approval, use a [Developer ID Application certificate](https://developer.apple.com/macos/distribution/), sign the app and nested executables with the hardened runtime, then [notarize and staple the distribution](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution/).
 

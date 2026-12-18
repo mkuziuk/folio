@@ -43,7 +43,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist
-      - name: Test the macOS disk image and local installation
+      - name: Test the macOS disk image, quarantine and local installation
         if: runner.os == 'macOS'
         run: bash tests/fixtures/install-mac.sh
       - name: Test Windows setup, reinstall, removal and the portable ZIP
@@ -123,6 +123,7 @@ jobs:
             echo "This version is already published. Keeping the original assets."
             exit 0
           fi
-          sed "s|/releases/latest/download/|/releases/download/$GITHUB_REF_NAME/|g" docs/release.md > "$RUNNER_TEMP/notes.md"
+          sed -e "s|/releases/latest/download/|/releases/download/$GITHUB_REF_NAME/|g" \
+            -e "s|/blob/main/|/blob/$GITHUB_REF_NAME/|g" docs/release.md > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
             --title "Folio ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" release/files/*

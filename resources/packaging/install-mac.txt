@@ -1,11 +1,12 @@
 Installing Folio
 
-1. Drag Folio into Applications and eject this disk image.
-2. Open Folio from Applications.
+macOS may quarantine this download. Folio has no Apple Developer ID
+or notarization, so you might not see an Open Anyway button.
 
-This community build has no Apple Developer ID or notarization. macOS
-may block the first launch. Read the guide before approving any warning.
-You can also build Folio locally with Apple's Command Line Tools and Node.js.
+If macOS blocks Folio, eject this image and build a local copy with
+Apple's Command Line Tools. The installer handles Node.js for you.
+https://github.com/mkuziuk/folio/blob/main/docs/install.md#build-on-your-mac
 
-Verification, first launch and the local build option
-https://github.com/mkuziuk/folio/blob/main/docs/install.md#macos
+To use the disk image, verify the download, drag Folio into Applications
+and eject this image. Open Folio from Applications.
+https://github.com/mkuziuk/folio/blob/main/docs/install.md#using-a-dmg
