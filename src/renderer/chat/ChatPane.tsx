@@ -526,7 +526,7 @@ export default function ChatPane(props: ChatProps) {
     const body = log.current.querySelector(
       streaming
         ? '.stream-answer .chat-markdown'
-        : ':scope > .chat-answer:last-child .chat-markdown',
+        : '.chat-messages > .chat-answer:last-child .chat-markdown',
     )
     if (!body) return
     // Several blocks can arrive in one CLI event. Fade in just the new
@@ -655,20 +655,17 @@ export default function ChatPane(props: ChatProps) {
           <X size={18} />
         </IconButton>
       </div>
-      <div className="chat-body grow">
-        <div
-          className="chat-log"
-          ref={log}
-          role="log"
-          aria-label="Conversation"
-          aria-live="polite"
-          onScroll={(e) => {
-            const el = e.currentTarget
-            const space = el.scrollHeight - el.scrollTop - el.clientHeight
-            pin.current = space < 55
-            setUnpinned(space > 150)
-          }}
-        >
+      <div
+        className="chat-log grow"
+        ref={log}
+        onScroll={(e) => {
+          const el = e.currentTarget
+          const space = el.scrollHeight - el.scrollTop - el.clientHeight
+          pin.current = space < 55
+          setUnpinned(space > 150)
+        }}
+      >
+        <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">
           {switching ? (
             <div className="chat-spinner">
               <Busy />

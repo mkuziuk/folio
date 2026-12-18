@@ -76,24 +76,25 @@
 .chat-handle.resizing::after {
   opacity: 0.9;
 }
-.chat-body {
-  position: relative;
-  display: flex;
-  min-height: 0;
-}
 .chat-log {
-  flex: 1;
+  position: relative;
+  min-height: 0;
   min-width: 0;
-  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 17px;
-  padding: 14px var(--chat-inset) 21px;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
 }
-.chat-log > * {
+.chat-messages {
+  flex: none;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  padding: 14px var(--chat-inset) 21px;
+}
+.chat-messages > * {
   flex: none;
 }
 .chat-spinner,
@@ -162,11 +163,14 @@
   height: 14px;
   color: var(--faint);
 }
+/* Keep the button in the scroll chain, away from centered equations.
+   Its appearance must not change the height of the conversation. */
 .to-bottom {
-  position: absolute;
+  position: sticky;
   bottom: 7px;
-  left: 50%;
-  transform: translateX(-50%);
+  z-index: 1;
+  align-self: flex-end;
+  margin: -34px 12px 0 0;
   background: var(--surface);
   border: 1px solid var(--line);
   box-shadow: 0 3px 8px #1111;
@@ -769,7 +773,7 @@
   .chat-welcome p {
     margin-top: 6px;
   }
-  .chat-log {
+  .chat-messages {
     padding-block: 4px 12px;
   }
   .composer-wrap {

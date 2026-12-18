@@ -109,10 +109,12 @@ test('scrolls Codex replies vertically over KaTeX and pans a long equation sidew
   await r.pdf()
   await r.button('Ask Codex').click()
   await r.ask('Refine the partitions')
-  await r.ask('Another line after the proof')
-  await r.ask('More context')
+  // Keep the first proof away from the bottom even on tall desktops.
+  await r.ask('Refine the partitions')
+  const replies = r.page.locator('.chat-answer')
+  await expect(replies).toHaveCount(2)
   await r.page.evaluate(() => document.fonts.ready)
-  const equations = r.page.locator('.chat-answer .katex-display')
+  const equations = replies.first().locator('.katex-display')
   const log = r.page.locator('.chat-log')
   await expect(equations).toHaveCount(6)
   await scrollOver(equations.nth(4), log)
@@ -123,4 +125,14 @@ test('scrolls Codex replies vertically over KaTeX and pans a long equation sidew
   await scrollOver(wide, log)
   await wide.click()
   await expect(r.page.getByRole('region', { name: 'Enlarged equation' })).toBeVisible()
+  await r.page.keyboard.press('Escape')
+  // The floating control is also part of the chat's vertical scroll chain.
+  const latest = r.button('Scroll to latest reply')
+  await expect(latest).toBeInViewport()
+  await wheel(latest, log)
+  await latest.click()
+  await expect(latest).toHaveCount(0)
+  expect(await log.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(
+    2,
+  )
 })
