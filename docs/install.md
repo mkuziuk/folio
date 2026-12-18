@@ -8,9 +8,9 @@ Reading and notes work offline. For chat, install [Codex CLI](https://developers
 
 In Folio 1.3 or later, choose **Settings → Check for Updates**. Or use **Folio → Check for Updates…** from the menu bar.
 
-- **Mac** — Choose **Prepare Update**. Keep reading while Folio builds on your Mac. When ready, choose **Install and Restart**.
+- **Mac** — Choose **Prepare Update**. Keep reading while Folio builds on your Mac. Save any open note, then choose **Install and Restart**. This works from 1.3.0 because the new release supplies the installer.
 - **Windows Setup** — Choose **Download Update**, then **Open Setup and Quit**. Complete the installer and reopen Folio.
-- **Debian or Ubuntu** — Choose **Download Update**, then **Open Installer**. Finish in your package manager and reopen Folio. You can also use APT on the downloaded DEB.
+- **Debian or Ubuntu** — Choose **Download Update**, then **Open Installer**. Finish in your package manager and reopen Folio. If your desktop has no DEB installer, choose **Show in Folder**, quit Folio and run the [APT command](#debian-and-ubuntu) in that folder.
 - **Portable ZIP or tar.gz** — Choose **Download Update**, then **Show in Folder**. Quit Folio and extract into a fresh folder. For an archive installed under `/opt/folio-reader`, follow the [system installation steps](#other-linux-desktops).
 
 **Check automatically** is off by default. Turn it on to check once a day while Folio is open. The updater contacts GitHub without sending books, notes or chats.
@@ -30,15 +30,15 @@ Use macOS 13.5 or later on Apple silicon or Intel. If you don’t have Apple’s
 1. Quit Folio. Paste both lines into Terminal.
 
    ```sh
-   git clone --depth 1 --branch v1.3.0 https://github.com/mkuziuk/folio.git Folio-1.3.0 &&
-   ./Folio-1.3.0/scripts/install-mac.sh
+   git clone --depth 1 --branch v1.4.0 https://github.com/mkuziuk/folio.git Folio-1.4.0 &&
+   ./Folio-1.4.0/scripts/install-mac.sh
    ```
 
 2. Open **Folio** in **Applications**. If the shared folder isn’t writable, the installer uses `~/Applications`. Press **Shift-Command-G** in Finder to go there.
 
 The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes the build folder afterward. No Homebrew or global Node installation is needed.
 
-**Already installed?** Quit Folio and run `./Folio-1.3.0/scripts/install-mac.sh --replace` after cloning. It updates the existing copy in either Applications folder. You can remove the cloned source folder afterward.
+**Already installed?** Quit Folio and run `./Folio-1.4.0/scripts/install-mac.sh --replace` after cloning. It updates the existing copy in either Applications folder. You can remove the cloned source folder afterward.
 
 **More than one Folio icon?** In Spotlight, select a result and press **Command-Return** to see its location. Check both Applications folders and eject any mounted Folio disk image. Keep the copy you intend to use. Back up the [library](guide.md#keep-your-library) before changing versions.
 
@@ -66,7 +66,7 @@ Substitute your file name. A matching checksum detects a damaged download.
 For v1.2.1 and later, [GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. Match the tag to the release you chose.
 
 ```sh
-gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.3.0
+gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.4.0
 ```
 
 [Build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) verifies the source and build. Apple and Microsoft make separate decisions about whether to allow an app to run.

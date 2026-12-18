@@ -10,7 +10,11 @@ The updater checks the public latest release and queries GitHub’s attestations
 
 The [trusted root](../src/main/updates/trusted_root.json) is a snapshot of Sigstore’s public `trusted_root.json` verified through its TUF client on 18 December 2026. Refresh it with [Sigstore’s TUF client](https://github.com/sigstore/sigstore-js/tree/main/packages/tuf) when keys rotate. Check both the recorded 1.2.2 fixture and a live release before publishing.
 
-On Mac, Folio checks out the attested commit, builds locally and stages a complete app before handing off to the native installer. The helper waits for a normal quit and swaps the two bundles atomically. Windows and Linux use their standard installers or archives.
+On Mac, Folio checks out the attested commit and builds locally. The helper comes from the incoming release. It moves the verified bundle onto the destination volume before telling the old app to clean up. This also supports 1.3.0, whose Electron runtime can mistake `app.asar` for a directory during cleanup.
+
+The helper waits for a normal quit, swaps the bundles atomically and starts the installed app through Launch Services. The new reader confirms its process ID and version after loading the library. If it exits before then, the helper restores and reopens the previous copy. If the reader is still running after a minute, the helper leaves it alone and retains the previous bundle in the hidden `.folio-install-…` folder next to the app.
+
+The release tests exercise a successful restart and a signed test process that exits during startup. Both tests require a new process with the same test database open and check the saved PDF, page, note, chat and image.
 
 ## macOS
 

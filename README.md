@@ -11,8 +11,8 @@ Read books, PDFs and Markdown offline. Take math notes or ask Codex about text a
 Build locally to avoid the unnotarized DMG. If needed, run `xcode-select --install` first. Then paste both lines into Terminal.
 
 ```sh
-git clone --depth 1 --branch v1.3.0 https://github.com/mkuziuk/folio.git Folio-1.3.0 &&
-./Folio-1.3.0/scripts/install-mac.sh
+git clone --depth 1 --branch v1.4.0 https://github.com/mkuziuk/folio.git Folio-1.4.0 &&
+./Folio-1.4.0/scripts/install-mac.sh
 ```
 
 Open **Folio** in Applications. Upgrading from 1.2? Quit Folio and add `--replace` to the second line. [Mac help](docs/install.md#build-on-your-mac)
@@ -91,6 +91,9 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 **[What gets shared?](docs/guide.md#what-gets-shared)** Codex receives your question, book title, author, reading position, recent chat and attachments.
 
 **Book access** controls page lookups. **Avoid spoilers** limits them to pages you’ve reached.
+
+- **+ → Connect folder…** gives this chat read-only access to PDF, text and Markdown references. Replies list the files and pages used.
+- **Book access → Enable full access…** lets Codex write notes, make revised editions, run commands and edit local files. It can also delete files and use the network. Enable it only for a trusted task. It turns off when you change chats or leave the book.
 
 ### Capture an area
 

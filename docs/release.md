@@ -1,4 +1,6 @@
-**New in Folio 1.3** · Check for verified updates in **Settings**. Optional daily checks leave downloading and installation up to you. [How to update](https://github.com/mkuziuk/folio/blob/main/docs/install.md#update-folio)
+**Folio 1.4.0 adds two ways to work with local files.** Use **+ → Connect folder…** to compare a passage with a lecture PDF, text or Markdown file. Or open **Book access → Enable full access…** to let Codex run commands, write notes and make a revised edition. Full access is off by default. It allows commands to read, change or delete files and use the network until you turn it off, change chats or leave the book. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
+
+**Mac updates now wait for the reader to reopen.** If you use 1.3.0, go to **Settings → Check for Updates**, choose **Prepare Update**, then **Install and Restart**. The fix travels with the new installer. Folio keeps the previous copy until the new reader opens your library and restores it if startup fails and the reader exits. [How to update](https://github.com/mkuziuk/folio/blob/main/docs/install.md#update-folio)
 
 **On Mac**, [build locally](https://github.com/mkuziuk/folio/blob/main/docs/install.md#build-on-your-mac) with Apple’s Command Line Tools. Quit Folio and add `--replace` if you’re upgrading from 1.2.
 
