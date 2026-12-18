@@ -205,6 +205,15 @@ class FixedLayout implements ViewPort {
     const key = [cw, ch, settings.mode, zoom, JSON.stringify(rotations)].join('-')
     if (!force && key === this.previousKey) return
     this.previousKey = key
+    // Loading a landscape page can introduce a horizontal scrollbar after a
+    // jump to the end. Preserve the bottom edge across that change in height.
+    const atEnd =
+      !force &&
+      this.scroll &&
+      settings.mode === 'scroll' &&
+      this.page === this.count &&
+      this.host.scrollTop > 1 &&
+      !scrollEdges(this.host).canNext
     this.scroll = settings.mode === 'scroll'
     this.spread = settings.mode === 'spread' && cw >= 580 ? 2 : 1
     const margin = 16,
@@ -255,6 +264,10 @@ class FixedLayout implements ViewPort {
       : 0
     this.host.scrollLeft = Math.round((trackWidth - cw) / 2)
     this.renderVisible()
+    if (atEnd && active) {
+      this.host.scrollTop = this.host.scrollHeight
+      this.anchor = clamp((this.host.scrollTop - active.top + 12) / active.height, 0, 1)
+    }
     this.report()
   }
 

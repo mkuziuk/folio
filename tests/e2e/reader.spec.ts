@@ -462,6 +462,13 @@ test('scrolls to the rest of a magnified PDF and enables navigation at partial p
   // smooth scrolling to finish before sending the next, opposite scroll.
   await expect.poll(() => host.evaluate((el) => el.scrollTop)).toBe(0)
   await host.evaluate((el) => el.scrollTo({ top: el.scrollHeight, behavior: 'instant' }))
+  // Loading a landscape page widens the document. An appearing horizontal
+  // scrollbar must not create another vertical step after the last page.
+  await expect(r.sheet(5)).toBeVisible()
+  await expect.poll(() => host.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true)
+  await expect
+    .poll(() => host.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
+    .toBeLessThanOrEqual(1)
   await expect(r.button('Next page')).toBeDisabled()
   await expect(r.button('Go to page')).toHaveText('5 of 5')
   await r.button('Previous page').click()
