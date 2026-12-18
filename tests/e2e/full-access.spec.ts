@@ -13,6 +13,30 @@ async function requestAccess(reader: ReaderApp) {
   await expect(reader.button('Full access')).toHaveAttribute('aria-pressed', 'true')
 }
 
+test('reconnects if access changes while the CLI is still loading models', async ({
+  reader: r,
+}) => {
+  await r.app.evaluate(() => {
+    process.env.FOLIO_TEST_HOLD_MODELS = '1'
+  })
+  await r.pdf()
+  await r.button('Ask Codex').click()
+  const pending = async () =>
+    (await r.audit()).filter((e) => e.type === 'listing').map((e) => e.shell)
+  await expect.poll(pending).toEqual([false])
+  await requestAccess(r)
+  await expect.poll(pending).toEqual([false, true])
+  await r.app.evaluate(() => {
+    delete process.env.FOLIO_TEST_HOLD_MODELS
+  })
+  await r.button('Full access').click()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'false')
+  await expect(r.button('Model, Test One')).toBeVisible()
+  await r.ask('Can you read this page?')
+  const thread = (await r.audit()).find((e) => e.type === 'thread')
+  expect(thread).toMatchObject({ shell: false, turnsOffShell: true })
+})
+
 test('keeps Full access beside the attachment button and leaves only references in the menu', async ({
   reader: r,
 }) => {

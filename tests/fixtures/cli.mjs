@@ -63,7 +63,13 @@ createInterface({ input: process.stdin })
   .on('line', (line) => {
     const { id, method, params: p, result } = JSON.parse(line)
     if (method === 'initialize') respond(id, { userAgent: 'test' })
-    if (method === 'model/list') respond(id, { data: models })
+    if (method === 'model/list') {
+      if (process.env.FOLIO_TEST_HOLD_MODELS) {
+        audit({ type: 'listing', shell: process.argv.includes('features.shell_tool=true') })
+        return
+      }
+      respond(id, { data: models })
+    }
     if (method === 'account/read')
       respond(id, {
         requiresOpenaiAuth: true,

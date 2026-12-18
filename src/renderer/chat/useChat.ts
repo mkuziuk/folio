@@ -159,15 +159,32 @@ export function useChat(
     }
   }, [grant, error])
 
-  const connect = useCallback(async () => {
+  const [attempt, retryConnection] = useState(0)
+  function connect() {
     setService(undefined)
-    try {
-      const status = await window.folio.models()
-      setService(status)
-    } catch (e) {
-      setService({ models: [], connected: false, problem: errorMessage(e) })
+    retryConnection((n) => n + 1)
+  }
+
+  // Changing Full access replaces the CLI process. A pending model lookup
+  // belongs to the old process and must not leave the new chat disconnected.
+  // A completed catalog is still usable. The main process rechecks the
+  // chosen model in the new CLI before sending any question.
+  useEffect(() => {
+    if (switching || connected) return
+    let live = true
+    setService(undefined)
+    window.folio
+      .models()
+      .then((status) => {
+        if (live) setService(status)
+      })
+      .catch((e) => {
+        if (live) setService({ models: [], connected: false, problem: errorMessage(e) })
+      })
+    return () => {
+      live = false
     }
-  }, [])
+  }, [switching, connected, fullAccess?.id, attempt])
 
   const changeChat = useCallback(
     async (next?: Chat, id: string = next?.id ?? crypto.randomUUID()) => {
@@ -228,9 +245,7 @@ export function useChat(
         setChats(list)
         const id = selected.current
         const next = id ? list.find((c) => c.id === id) : list.at(0)
-        void changeChat(next, id).then(() => {
-          if (live) void connect()
-        })
+        void changeChat(next, id)
       })
       .catch((e) => {
         if (live) {
@@ -242,7 +257,7 @@ export function useChat(
       live = false
       openVersion.current++
     }
-  }, [bookId, changeChat, connect, error])
+  }, [bookId, changeChat, error])
 
   async function renameChat(target: Chat, title: string) {
     const value = clean(title).slice(0, 100)
