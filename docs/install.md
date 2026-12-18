@@ -1,12 +1,27 @@
 # Install Folio
 
-[Mac](#macos) · [Windows](#windows) · [Linux](#linux) · [Downloads](https://github.com/mkuziuk/folio/releases/latest)
+[Mac](#macos) · [Windows](#windows) · [Linux](#linux) · [Updates](#update-folio) · [Downloads](https://github.com/mkuziuk/folio/releases/latest)
 
 Reading and notes work offline. For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` to sign in.
 
+## Update Folio
+
+In Folio 1.3 or later, choose **Settings → Check for Updates**. Or use **Folio → Check for Updates…** from the menu bar.
+
+- **Mac** — Choose **Prepare Update**. Keep reading while Folio builds on your Mac. When ready, choose **Install and Restart**.
+- **Windows Setup** — Choose **Download Update**, then **Open Setup and Quit**. Complete the installer and reopen Folio.
+- **Debian or Ubuntu** — Choose **Download Update**, then **Open Installer**. Finish in your package manager and reopen Folio. You can also use APT on the downloaded DEB.
+- **Portable ZIP or tar.gz** — Choose **Download Update**, then **Show in Folder**. Quit Folio and extract into a fresh folder. For an archive installed under `/opt/folio-reader`, follow the [system installation steps](#other-linux-desktops).
+
+**Check automatically** is off by default. Turn it on to check once a day while Folio is open. The updater contacts GitHub without sending books, notes or chats.
+
+Folio verifies GitHub’s signed build record before offering an update. It checks the source commit on Mac and the downloaded file’s SHA-256 on Windows and Linux.
+
+**Using 1.2?** Follow the installation steps below once to get the updater. Your library is stored separately.
+
 ## macOS
 
-**No Open Anyway button?** macOS can quarantine Folio when you copy it from a downloaded DMG. The Mac download lacks Apple notarization. You can build a separate copy on your Mac without approving the download.
+**No Open Anyway button?** macOS can quarantine the unnotarized DMG. Eject it and build Folio locally. If you already copied Folio into Applications, add `--replace` to the second line below.
 
 ### Build on your Mac
 
@@ -15,15 +30,17 @@ Use macOS 13.5 or later on Apple silicon or Intel. If you don’t have Apple’s
 1. Quit Folio. Paste both lines into Terminal.
 
    ```sh
-   git clone --depth 1 --branch v1.2.2 https://github.com/mkuziuk/folio.git Folio-1.2.2 &&
-   ./Folio-1.2.2/scripts/install-mac.sh
+   git clone --depth 1 --branch v1.3.0 https://github.com/mkuziuk/folio.git Folio-1.3.0 &&
+   ./Folio-1.3.0/scripts/install-mac.sh
    ```
 
-2. In Finder, press **Shift-Command-G**, enter `~/Applications` and press Return. Double-click **Folio** there. A blocked copy in `/Applications` can stay where it is.
+2. Open **Folio** in **Applications**. If the shared folder isn’t writable, the installer uses `~/Applications`. Press **Shift-Command-G** in Finder to go there.
 
-The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download, builds Folio and removes the temporary build folder. No Homebrew, global Node installation or administrator access is required for the build.
+The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes the build folder afterward. No Homebrew or global Node installation is needed.
 
-**Already installed in your home folder?** To replace that copy, quit Folio and run `./Folio-1.2.2/scripts/install-mac.sh --replace`. Your library stays separate. You can remove the cloned source folder after installation.
+**Already installed?** Quit Folio and run `./Folio-1.3.0/scripts/install-mac.sh --replace` after cloning. It updates the existing copy in either Applications folder. You can remove the cloned source folder afterward.
+
+**More than one Folio icon?** In Spotlight, select a result and press **Command-Return** to see its location. Check both Applications folders and eject any mounted Folio disk image. Keep the copy you intend to use. Back up the [library](guide.md#keep-your-library) before changing versions.
 
 ### Using a DMG
 
@@ -49,7 +66,7 @@ Substitute your file name. A matching checksum detects a damaged download.
 For v1.2.1 and later, [GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. Match the tag to the release you chose.
 
 ```sh
-gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.2.2
+gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.3.0
 ```
 
 [Build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) verifies the source and build. Apple and Microsoft make separate decisions about whether to allow an app to run.
@@ -58,7 +75,7 @@ gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workfl
 
 Check **Settings → System → About → System type**. Use **x64** for Intel or AMD and **Arm64** for an Arm processor.
 
-- **Setup** installs for your account and adds a Start menu shortcut. Run the next installer to update.
+- **Setup** installs for your account and adds a Start menu shortcut. Open Setup from [Software Update](#update-folio) for future versions.
 - **ZIP** is portable. Choose **Extract All** and open `Folio\Folio.exe`. Keep the whole folder together.
 
 **Both downloads are unsigned.** If [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) warns you, verify the download and its origin first.
@@ -82,7 +99,7 @@ sudo apt install ./Folio-Linux-x64.deb
 folio-reader
 ```
 
-Install the next DEB to update. To remove the app, run `sudo apt remove folio-reader`.
+Use [Software Update](#update-folio) for the next DEB. To remove the app, run `sudo apt remove folio-reader`.
 
 ### Other Linux desktops
 

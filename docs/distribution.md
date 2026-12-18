@@ -4,6 +4,14 @@ For regular installs, see the [installation guide](install.md).
 
 The [release workflow](../.github/workflows/release.yml) tests x64 and Arm64 packages on native hosts. A manual run builds without publishing. A matching version tag also publishes checksums and [GitHub build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
 
+## In-app updates
+
+The updater checks the public latest release and queries GitHub’s attestations for the matching asset digest. It verifies the Sigstore certificate, workflow identity, repository and owner IDs, release tag, event, hosted runner and signed subject before offering code.
+
+The [trusted root](../src/main/updates/trusted_root.json) is a snapshot of Sigstore’s public `trusted_root.json` verified through its TUF client on 18 December 2026. Refresh it with [Sigstore’s TUF client](https://github.com/sigstore/sigstore-js/tree/main/packages/tuf) when keys rotate. Check both the recorded 1.2.2 fixture and a live release before publishing.
+
+On Mac, Folio checks out the attested commit, builds locally and stages a complete app before handing off to the native installer. The helper waits for a normal quit and swaps the two bundles atomically. Windows and Linux use their standard installers or archives.
+
 ## macOS
 
 The current DMG uses an ad hoc app signature. A browser can quarantine it, and macOS may block the copied app without offering an exception.

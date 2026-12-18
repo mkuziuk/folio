@@ -4,26 +4,50 @@ Read books, PDFs and Markdown offline. Take math notes or ask Codex about text a
 
 **For chat**, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` once to sign in.
 
-## Download
+## Install
 
-**[Build on your Mac](docs/install.md#build-on-your-mac)** with Apple’s Command Line Tools on macOS 13.5+. No **Open Anyway** button needed.
+### macOS 13.5+ · Apple silicon and Intel
 
-| System | Intel or AMD (x64) | Arm64 |
-| --- | --- | --- |
-| macOS 13+ (unnotarized) | [Intel DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-x64.dmg) | [Apple silicon DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-arm64.dmg) |
-| Windows | [Setup](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64-Setup.exe) · [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64.zip) | [Setup](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64-Setup.exe) · [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64.zip) |
-| Linux | [DEB](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.deb) · [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.tar.gz) | [DEB](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.deb) · [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.tar.gz) |
+Build locally to avoid the unnotarized DMG. If needed, run `xcode-select --install` first. Then paste both lines into Terminal.
 
-[Installation help](docs/install.md) · [All releases](https://github.com/mkuziuk/folio/releases) · [Verify a download](docs/install.md#verify-a-download) · [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS)
+```sh
+git clone --depth 1 --branch v1.3.0 https://github.com/mkuziuk/folio.git Folio-1.3.0 &&
+./Folio-1.3.0/scripts/install-mac.sh
+```
+
+Open **Folio** in Applications. Upgrading from 1.2? Quit Folio and add `--replace` to the second line. [Mac help](docs/install.md#build-on-your-mac)
+
+### Windows
+
+Run **[Setup for Intel or AMD](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64-Setup.exe)** or **[Setup for Arm64](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64-Setup.exe)**. Open **Folio** from Start. The installers are unsigned. [Windows security warnings](docs/install.md#windows)
+
+### Linux
+
+On **Debian or Ubuntu**, download your DEB and run the matching command in the download folder.
+
+| Download | Install |
+| --- | --- |
+| [Intel or AMD](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.deb) | `sudo apt install ./Folio-Linux-x64.deb` |
+| [Arm64](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.deb) | `sudo apt install ./Folio-Linux-arm64.deb` |
+
+Start **Folio** from the app menu or run `folio-reader`. [Other Linux desktops](docs/install.md#other-linux-desktops)
 
 <details>
-<summary>First launch and security warnings</summary>
+<summary>Portable downloads and disk images</summary>
 
-- **Mac** — macOS may quarantine the download. [Build locally](docs/install.md#build-on-your-mac) with Apple’s Command Line Tools.
-- **Windows** — Run Setup or extract the ZIP and open `Folio.exe`. [Both downloads are unsigned](docs/install.md#windows).
-- **Linux** — Use the DEB on Debian and Ubuntu. Other desktops can use the [tarball](docs/install.md#linux).
+| System | Intel or AMD | Arm64 |
+| --- | --- | --- |
+| [Linux archive](docs/install.md#other-linux-desktops) | [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.tar.gz) | [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.tar.gz) |
+| [Windows portable](docs/install.md#windows) | [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64.zip) | [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64.zip) |
+| [macOS 13+ · unnotarized](docs/install.md#using-a-dmg) | [Intel DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-x64.dmg) | [Apple silicon DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-arm64.dmg) |
+
+[All releases](https://github.com/mkuziuk/folio/releases) · [Verify a download](docs/install.md#verify-a-download) · [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS)
 
 </details>
+
+## Update Folio
+
+From 1.3 onward, use **Settings → Check for Updates**. Turn on **Check automatically** for a daily check. You decide when to [download and install](docs/install.md#update-folio).
 
 ![Folio’s library with ten complete books](docs/library.png)
 
@@ -123,7 +147,7 @@ Run the [Release workflow](https://github.com/mkuziuk/folio/actions/workflows/re
 
 For a Microsoft Store submission, see [Windows packaging](docs/distribution.md#windows).
 
-To publish, update the npm version, [Mac install commands](docs/install.md#build-on-your-mac) and [release notes](docs/release.md), then push the matching `vX.Y.Z` tag.
+To publish, update the npm version, the install command above, the [Mac guide](docs/install.md#build-on-your-mac) and [release notes](docs/release.md), then push the matching `vX.Y.Z` tag.
 
 </details>
 
