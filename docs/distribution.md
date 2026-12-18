@@ -22,7 +22,7 @@ Run `gh workflow run checks.yml --ref main -f updates=true -f baseline=published
 
 For a rehearsal before publication, select `baseline=candidate` and the candidate branch. The Windows and Linux runners build that branch with a temporary 1.2.99 version number to exercise its updater against the existing public release. The Mac handoff and rollback tests run in the release workflow.
 
-On Windows the test runs the exact downloaded, internet-marked EXE in unattended mode at the shell handoff. Interactive Windows security prompts require a separate manual check. On Linux a temporary file association records which DEB the desktop received, then APT installs that file. Portable upgrades verify the revealed path, extract the archive to a clean directory and reopen the saved library.
+On Windows the test captures the shell handoff and checks that Folio quits. A separate step verifies the path, SHA-256 and Internet zone marker again before running the downloaded EXE in unattended mode. Interactive Windows security prompts require a separate manual check. On Linux a temporary file association records which DEB the desktop received, then APT installs that file. Portable upgrades verify the revealed path, extract the archive to a clean directory and reopen the saved library.
 
 ## macOS
 

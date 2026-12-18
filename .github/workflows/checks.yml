@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}-${{ inputs.updates || false }}-${{ inputs.baseline || 'published' }}
+  group: checks-${{ inputs.updates && github.sha || github.ref }}-${{ inputs.updates || false }}-${{ inputs.baseline || 'published' }}
   cancel-in-progress: true
 
 jobs:
@@ -127,10 +127,26 @@ jobs:
             gh attestation verify "$file" -R mkuziuk/folio --source-ref refs/tags/v1.3.0 \
               --source-digest "$BASE_COMMIT" --signer-workflow mkuziuk/folio/.github/workflows/release.yml
           done
-      - name: Update Setup and portable ZIP
+      - name: Install the older Windows version
+        timeout-minutes: 5
+        if: runner.os == 'Windows'
+        run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} baseline
+      - name: Download Setup, verify the shell handoff and quit
         timeout-minutes: 8
         if: runner.os == 'Windows'
-        run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }}
+        run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} handoff
+      - name: Install the exact verified Setup after Folio exits
+        timeout-minutes: 5
+        if: runner.os == 'Windows'
+        run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} install
+      - name: Reopen the Windows installation and verify the restored library
+        timeout-minutes: 5
+        if: runner.os == 'Windows'
+        run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} verify
+      - name: Download, reveal, extract and reopen the portable ZIP
+        timeout-minutes: 8
+        if: runner.os == 'Windows'
+        run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} archive
       - name: Update DEB and tar.gz with Chromium sandboxing
         if: runner.os == 'Linux'
         run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}

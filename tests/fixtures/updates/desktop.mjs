@@ -1,6 +1,6 @@
 // Installs and removes real packages. Only use fresh GitHub-hosted machines.
 import assert from 'node:assert/strict'
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -10,7 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { once } from 'node:events'
+import { createHash } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { button, launch, prepare, seed, status, verify } from './reader.mjs'
@@ -21,7 +21,13 @@ assert.equal(env.GITHUB_ACTIONS, 'true')
 assert.equal(arch, process.argv[2])
 assert(['win32', 'linux'].includes(platform))
 const win = platform === 'win32'
-const work = mkdtempSync(join(env.RUNNER_TEMP, 'Folio upgrades '))
+const step = win ? process.argv[3] : 'all'
+if (win) assert(['baseline', 'handoff', 'install', 'verify', 'archive'].includes(step))
+const work = win
+  ? join(env.RUNNER_TEMP, 'Folio upgrades ' + env.GITHUB_RUN_ID)
+  : mkdtempSync(join(env.RUNNER_TEMP, 'Folio upgrades '))
+const receipt = join(work, 'download.json')
+const hash = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
 const program = win ? 'Folio.exe' : 'Folio'
 const installed = win ? join(env.LOCALAPPDATA, 'Programs', 'Folio') : '/opt/folio'
 const base = win ? 'Folio-Windows-' + arch : 'Folio-Linux-' + arch
@@ -33,7 +39,7 @@ const read = (file) => readFileSync(file, 'utf8')
 // pipes from leaving the runner without a useful diagnostic.
 if (win) {
   setTimeout(() => {
-    console.error('Timed out waiting for the Windows handoff')
+    console.error('Timed out waiting for Windows step', step)
     spawnSync(
       'pwsh',
       [
@@ -43,8 +49,6 @@ if (win) {
       ],
       { stdio: 'inherit', timeout: 15000 },
     )
-    const log = join(work, 'setup', 'handoff.json.log')
-    if (existsSync(log)) console.log(read(log).slice(-2000))
     process.exit(1)
   }, 300000).unref()
 }
@@ -118,9 +122,9 @@ async function update(folder, kind) {
     const file = join(downloads, dirs[0], portable ? archive : setup)
     assert.deepEqual(readdirSync(join(downloads, dirs[0])), [basename(file)])
     if (win) assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
-    // Keep the native Windows security prompt out of unattended CI. At the
-    // shell boundary, launch this exact marked file in Inno's silent mode.
-    // Report success to Folio only when the installer process has started.
+    // Windows normally shows an interactive prompt. On an unattended runner,
+    // capture the request at the shell boundary. Perform the actual install
+    // from a separate step, after the reader has released its files.
     const marker = join(home, 'handoff.json')
     await app.evaluate(
       ({ shell }, { marker, file }) => {
@@ -132,13 +136,12 @@ async function update(folder, kind) {
           if (path !== file) throw new Error('Unexpected installer path')
           record('open', path)
           if (process.platform !== 'win32') return open(path)
-          // The independent test host owns the installer handle so that
-          // process exit and its code remain observable after Folio quits.
+          // The test host must accept this exact handoff before Folio quits.
           for (let n = 0; n < 600; n++) {
-            if (fs.existsSync(marker + '.started')) return ''
+            if (fs.existsSync(marker + '.accepted')) return ''
             await new Promise((resolve) => setTimeout(resolve, 100))
           }
-          return 'Setup failed to launch.'
+          return 'Setup handoff timed out.'
         }
         shell.showItemInFolder = (path) => {
           record('reveal', path)
@@ -157,23 +160,11 @@ async function update(folder, kind) {
     })
     console.log(action, file)
     if (kind === 'setup') {
-      const installer = spawn(
-        file,
-        ['/LOG=' + marker + '.log', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'],
-        { stdio: 'ignore' },
-      )
-      await once(installer, 'spawn')
-      const exit = once(installer, 'exit')
-      console.log('Started Setup PID', installer.pid)
-      writeFileSync(marker + '.started', String(installer.pid))
+      writeFileSync(marker + '.accepted', file)
       if (!closed) await app.waitForEvent('close', { timeout: 60000 })
       for (let n = 0; n < 100 && child.exitCode === null; n++) await pause(100)
       assert.equal(child.exitCode, 0)
       console.log('Folio exited normally')
-      const [code] = await exit
-      if (code !== 0 && existsSync(marker + '.log')) console.log(read(marker + '.log').slice(-2000))
-      assert.equal(code, 0, 'Setup did not complete successfully')
-      console.log('Setup exited normally')
       assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
     } else {
       for (let n = 0; n < 200 && (await status(page)).phase === 'installing'; n++) await pause(100)
@@ -204,26 +195,53 @@ async function confirm(folder, kind, { before, version }) {
   }
 }
 
-assert(!existsSync(installed))
-if (win) silent(join(files, setup))
-else apt(join(files, setup))
-checkInstall(env.FOLIO_BASE_VERSION)
 const kind = win ? 'setup' : 'deb'
-const result = await update(installed, kind)
-if (!win) apt(result.file)
-checkInstall(result.version)
-await confirm(installed, kind, result)
-console.log('Removing verified installed package')
-if (win) silent(join(installed, 'unins000.exe'))
-else run('sudo', 'apt-get', 'remove', '-y', 'folio-reader')
-assert(!existsSync(join(installed, program)))
+if (!win || step === 'baseline') {
+  assert(!existsSync(installed))
+  if (win) {
+    mkdirSync(work)
+    silent(join(files, setup))
+  } else apt(join(files, setup))
+  checkInstall(env.FOLIO_BASE_VERSION)
+}
 
-const format = win ? 'zip' : 'tar'
-console.log('Testing portable archive', archive)
-const old = unpack(join(files, archive), 'Previous')
-const portable = await update(old, format)
-if (needsInstall) run('sudo', join(old, 'uninstall.sh'))
-const next = unpack(portable.file, 'New')
-await confirm(next, format, portable)
-if (needsInstall) run('sudo', join(next, 'uninstall.sh'))
-console.log('Native and archive upgrades passed on', platform, arch)
+let result
+if (!win || step === 'handoff') {
+  result = await update(installed, kind)
+  if (win)
+    writeFileSync(receipt, JSON.stringify({ ...result, sha256: hash(result.file) }), { flag: 'wx' })
+}
+if (win && (step === 'install' || step === 'verify')) result = JSON.parse(read(receipt))
+if (!win) apt(result.file)
+else if (step === 'install') {
+  const { file, sha256 } = result
+  const folder = join(work, 'setup', 'Downloads')
+  const entries = readdirSync(folder)
+  assert.equal(entries.length, 1)
+  assert.equal(file, join(folder, entries[0], setup))
+  assert.equal(hash(file), sha256)
+  assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
+  silent(file)
+  assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
+  console.log('Setup exited normally with the Internet zone marker intact')
+}
+if (!win || step === 'verify') {
+  checkInstall(result.version)
+  await confirm(installed, kind, result)
+  console.log('Removing verified installed package')
+  if (win) silent(join(installed, 'unins000.exe'))
+  else run('sudo', 'apt-get', 'remove', '-y', 'folio-reader')
+  assert(!existsSync(join(installed, program)))
+}
+
+if (!win || step === 'archive') {
+  const format = win ? 'zip' : 'tar'
+  console.log('Testing portable archive', archive)
+  const old = unpack(join(files, archive), 'Previous')
+  const portable = await update(old, format)
+  if (needsInstall) run('sudo', join(old, 'uninstall.sh'))
+  const next = unpack(portable.file, 'New')
+  await confirm(next, format, portable)
+  if (needsInstall) run('sudo', join(next, 'uninstall.sh'))
+  console.log('Native and archive upgrades passed on', platform, arch)
+}
