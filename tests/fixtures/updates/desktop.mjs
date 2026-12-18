@@ -52,7 +52,8 @@ if (win) {
     process.exit(1)
   }, 300000).unref()
 }
-const silent = (file) => run(file, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
+const silent = (file, ...extra) =>
+  run(file, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ...extra)
 const apt = (file) => run('sudo', 'apt-get', 'install', '-y', '--no-install-recommends', file)
 const files = resolve('release/files')
 
@@ -190,6 +191,9 @@ async function confirm(folder, kind, { before, version }) {
   const { app, page } = await launch(join(folder, program), join(work, kind))
   try {
     await verify(page, before, version, kind)
+    const again = await page.evaluate(() => window.folio.updateApp('check'))
+    assert.equal(again.phase, 'current', again.detail)
+    console.log('The upgraded reader confirmed it is current', kind, again.current)
   } finally {
     await app.close()
   }
@@ -221,7 +225,15 @@ else if (step === 'install') {
   assert.equal(file, join(folder, entries[0], setup))
   assert.equal(hash(file), sha256)
   assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
-  silent(file)
+  // An unattended install must never enlist Restart Manager to close
+  // other programs on the runner. Folio already exited in the previous step.
+  const log = join(work, 'install.log')
+  try {
+    silent(file, '/NOCLOSEAPPLICATIONS', '/NORESTARTAPPLICATIONS', '/LOG=' + log)
+  } catch (error) {
+    if (existsSync(log)) console.error(read(log).slice(-2000))
+    throw error
+  }
   assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
   console.log('Setup exited normally with the Internet zone marker intact')
 }

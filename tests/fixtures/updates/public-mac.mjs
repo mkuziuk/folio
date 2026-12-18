@@ -58,6 +58,8 @@ try {
     if (s?.phase === 'error') throw Error(s.detail)
   }
   assert(closed, 'Folio never exited after the handoff')
+  // The Electron connection can close slightly before Node observes exit.
+  for (let i = 0; i < 100 && old.exitCode === null; i++) await pause(100)
   assert.equal(old.exitCode, 0)
   const ready = () =>
     version() === target && !readdirSync(applications).some((n) => n.startsWith('.folio-install-'))
