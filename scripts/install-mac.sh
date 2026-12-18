@@ -53,8 +53,18 @@ unset ELECTRON_RUN_AS_NODE
 
 cd source
 folio_version=$(node -p 'require("./package.json").version')
-echo "Building Folio $folio_version on this Mac..."
+echo "Installing dependencies for Folio $folio_version..."
 npm ci --include=dev --include=optional --no-fund --no-audit
+# Electron's first import starts a separate download outside npm's retry
+# handling. Keep its bundled checksum verification on every attempt.
+echo 'Preparing the Electron runtime...'
+for attempt in 1 2 3; do
+  if node node_modules/electron/install.js; then break; fi
+  [[ $attempt -lt 3 ]] || fail 'Could not download and verify Electron. Check your connection and try again.'
+  echo 'Retrying the Electron download...' >&2
+  sleep "$((attempt * 2))"
+done
+echo "Building Folio $folio_version on this Mac..."
 if [[ -n $stage ]]; then
   npm run package
   ditto release/.mac.noindex/Folio.app "$stage/Folio.app"
