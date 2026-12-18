@@ -95,11 +95,13 @@ async function update(folder, kind) {
       const fs = process.getBuiltinModule('fs')
       const record = (action, path) =>
         fs.appendFileSync(marker, JSON.stringify({ action, path }) + '\n')
-      const open = shell.openPath
-      const reveal = shell.showItemInFolder
+      const open = shell.openPath.bind(shell)
+      const reveal = shell.showItemInFolder.bind(shell)
       shell.openPath = async (path) => {
         record('open', path)
-        return open(path)
+        const problem = await open(path)
+        record('result', problem)
+        return problem
       }
       shell.showItemInFolder = (path) => {
         record('reveal', path)
@@ -115,7 +117,18 @@ async function update(folder, kind) {
     })
     console.log(action, file)
     if (kind === 'setup') {
-      if (!closed) await app.waitForEvent('close', { timeout: 60000 })
+      for (let n = 0; n < 100 && !closed; n++) await pause(100)
+      if (!closed) {
+        console.log('Windows handoff', read(marker))
+        run(
+          'pwsh',
+          '-NoProfile',
+          '-Command',
+          'Get-Process | Where-Object { $_.MainWindowTitle -or $_.Name -match "Folio|Setup|SmartScreen" } | Select-Object Name, Id, MainWindowTitle | Format-Table -AutoSize',
+        )
+        console.log('Reader status', await status(page))
+        await app.waitForEvent('close', { timeout: 30000 })
+      }
       for (let n = 0; n < 100 && app.process().exitCode === null; n++) await pause(100)
       assert.equal(app.process().exitCode, 0)
     } else {
