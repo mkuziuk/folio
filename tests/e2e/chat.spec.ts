@@ -670,3 +670,54 @@ test('keeps pages after the spoiler boundary out of search attachments', async (
   expect(evt.references[0].text).not.toContain('secret')
   expect(evt.references[0].text.length).toBeLessThan(800)
 })
+
+test('shares the selected words after the chat reflows a paragraph past the spoiler boundary', async ({
+  reader: r,
+}) => {
+  const excerpt = 'Independent increments and continuous paths. '.repeat(24).trim()
+  const file = await r.newDocument(excerpt + '\n\n' + 'Later chapter. '.repeat(500), 'Seminar.md')
+  await r.import(file)
+  await r.page.evaluate(() =>
+    window.folio.update({ type: 'settings', settings: { preventSpoilers: true } }),
+  )
+  await r.page.reload()
+  const book = (await r.shelf()).books.find((b) => b.name === 'Seminar.md')!
+  await r.open(book.title)
+  await r.page
+    .locator('.flow-book p')
+    .first()
+    .click({ button: 'right', position: { x: 12, y: 8 } })
+  await r.page.locator('.selection-menu .ask-selection').click()
+  await r.size(810, 590)
+  await expect(r.button('Book access')).toContainText('No spoilers')
+  await r.ask('Inspect second')
+  const events = await r.audit()
+  const sent = events.find((e) => e.type === 'question')
+  expect(sent.openPage).toBe(1)
+  expect(sent.references).toHaveLength(1)
+  expect(sent.references[0].text).toBe(excerpt)
+  expect(events.at(-1)).toMatchObject({ type: 'result', success: false })
+})
+
+test('streams only complete reply blocks, renders math and keeps final citations', async ({
+  reader: r,
+}) => {
+  await r.pdf()
+  await r.button('Ask Codex').click()
+  await r.label('Question for Codex').fill('Stream in blocks')
+  await r.button('Send question').click()
+  const live = r.page.locator('.stream-answer .chat-markdown')
+  await expect(live).toContainText('First paragraph.')
+  await expect(live).not.toContainText('Second frag')
+  await expect(live).toContainText('Second fragment.')
+  await expect(live).not.toContainText('W_t')
+  await expect(live.locator('.katex-display')).toHaveCount(1)
+  await expect(live.locator('li')).toHaveText(['One'])
+  await expect(r.button('Stop answer')).toHaveCount(0)
+  const answer = r.page.locator('.chat-answer')
+  await expect(answer).toHaveCount(1)
+  await expect(answer.locator('li')).toHaveText(['One', 'Two'])
+  await expect(answer.locator('.katex-display')).toHaveCount(1)
+  await expect(r.button('Go to cited page 1')).toBeVisible()
+  await expect(answer).toContainText('Done.')
+})

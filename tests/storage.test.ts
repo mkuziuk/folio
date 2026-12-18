@@ -358,3 +358,125 @@ it('publishes a batch in order while isolating invalid covers and stale folders'
     'One.txt',
   ])
 })
+
+describe('in-place edits', () => {
+  async function draft(bookId: string, text: string) {
+    const file = join(temp, 'edit.txt')
+    await writeFile(file, text)
+    const result = await db.stageRevision(bookId, file, new AbortController().signal, true)
+    if (!result.info) throw new Error(result.error ?? 'Missing edit')
+    return result.info.id
+  }
+  it('switches file versions without moving the book, losing notes or using stale OCR', async () => {
+    const book = await add()
+    const { id } = book
+    const position = { page: 2, pages: 6, chapter: 'River', fraction: 0.25, offset: 20 }
+    db.update({ type: 'edit', ids: [id], changes: { favorite: true, position } })
+    const mark: Mark = {
+      id: 'remember',
+      bookId: id,
+      page: 2,
+      type: 'note',
+      color: 'mint',
+      quote: 'boat',
+      note: 'Study this',
+      chapter: 'North',
+      created: 20,
+    }
+    db.putMark(mark)
+    db.saveChat({ bookId: id, id: 'c', title: 'Question', updated: 40 })
+    db.saveMessage({ role: 'user', text: 'Question', bookId: id, chatId: 'c', time: 42, id: 'm' })
+    db.saveRecognition(id, 2, [])
+    const edit = await draft(id, 'Second version.')
+    expect(await readFile(db.file(id, 'content'), 'utf8')).toContain('copper')
+    await expect(db.finish(edit, { title: 'Duplicate', author: '' }, null)).rejects.toThrow(
+      'pending',
+    )
+    db.commitBookEdit(id, edit)
+    expect(() => db.commitBookEdit(id, edit)).toThrow()
+    db.close()
+    db = connect()
+    expect(db.library.books).toHaveLength(1)
+    expect(db.book(id)).toMatchObject({
+      title: book.title,
+      author: book.author,
+      position,
+      favorite: true,
+      editId: edit,
+    })
+    expect(db.marks(id)).toEqual([mark])
+    expect(db.history('c')[0].text).toBe('Question')
+    expect(db.recognized(id)).toEqual([])
+    expect(await readFile(db.file(id, 'original'), 'utf8')).toBe('Second version.')
+    expect(await readFile(source, 'utf8')).toContain('copper')
+    const third = await draft(id, 'Third version.')
+    db.commitBookEdit(id, third)
+    expect(() => db.undoBookEdit(id, edit)).toThrow()
+    db.undoBookEdit(id, third)
+    expect(await readFile(db.file(id, 'content'), 'utf8')).toBe('Second version.')
+    expect(db.book(id).previousFile).toBeUndefined()
+    expect(db.marks(id)).toEqual([mark])
+  })
+  it('deduplicates the live content and can import the unedited source separately', async () => {
+    const { id } = await add()
+    const edit = await draft(id, 'A new passage.')
+    db.commitBookEdit(id, edit)
+    const [same] = await db.import([join(temp, 'edit.txt')])
+    expect(same.duplicate?.id).toBe(id)
+    const [old] = await db.import([source])
+    expect(old.info?.id).not.toBe(id)
+    expect(await readFile(db.file(id, 'content'), 'utf8')).toBe('A new passage.')
+    const other = await db.finish(old.info!.id, { title: 'Separate import', author: '' }, null)
+    const [duplicate] = await db.import([source])
+    expect(duplicate.duplicate?.id).toBe(other.id)
+    db.update({ type: 'remove', ids: [id] })
+    expect(await readFile(db.file(other.id, 'original'), 'utf8')).toContain('copper')
+  })
+  it('refuses stale, revoked or cross-book writes and never publishes an unfinished draft', async () => {
+    const { id } = await add()
+    const stale = await draft(id, 'Outdated')
+    const current = await draft(id, 'Keep this')
+    db.commitBookEdit(id, current)
+    expect(() => db.commitBookEdit(id, stale)).toThrow('changed')
+    await db.abandon(stale)
+    const session = new WritingSession(db, id, 'c', join(temp, 'drafts'))
+    const path = await session.prepare('turn')
+    await writeFile(path, 'Interrupted')
+    const staged = await session.stage(true, 'turn')
+    if (staged.name !== 'save_book_in_place') throw Error('Missing in-place tool')
+    await session.revoke()
+    expect(() => session.commit(staged.info.id)).toThrow()
+    const other = await add()
+    expect(() => db.commitBookEdit(other.id, staged.info.id)).toThrow('changed')
+    db.close()
+    db = connect()
+    expect(await readFile(db.file(id, 'content'), 'utf8')).toBe('Keep this')
+    expect(await readFile(db.file(other.id, 'content'), 'utf8')).toContain('copper')
+    expect(await readdir(join(temp, 'profile', 'Imports'))).toEqual([])
+  })
+  it('keeps illustrated Markdown, restores converted content and reopens the latest bytes for each request', async () => {
+    const path = join(temp, 'Note.md')
+    await writeFile(path, '![Original](plot.png)')
+    await writeFile(join(temp, 'plot.png'), 'picture')
+    const [item] = await db.import([path])
+    const { id } = await db.finish(item.info!.id, { title: 'Note', author: '' }, null)
+    await rm(join(temp, 'plot.png'))
+    const session = new WritingSession(db, id, 'c', join(temp, 'draft'))
+    const edit = await session.prepare('one')
+    const newText = 'Updated\n\n![New](plot.png)'
+    await writeFile(edit, newText)
+    const request = await session.stage(true, 'one')
+    if (request.name !== 'save_book_in_place') throw Error('Missing in-place tool')
+    session.commit(request.info.id)
+    const packed = unzipSync(await readFile(db.file(id, 'content')))
+    expect(packed['plot.png']).toEqual(strToU8('picture'))
+    expect(packed['index.md']).toEqual(strToU8(newText))
+    await writeFile(edit, 'Unsaved text')
+    const next = await session.prepare('two')
+    expect(await readFile(next, 'utf8')).toBe(newText)
+    db.undoBookEdit(id, request.info.id)
+    expect(await readFile(db.file(id, 'original'), 'utf8')).toBe('![Original](plot.png)')
+    await expect(session.stage(true, 'two')).rejects.toThrow('changed')
+    await session.revoke()
+  })
+})

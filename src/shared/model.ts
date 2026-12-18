@@ -156,6 +156,8 @@ export interface Position extends Location {
 export type Box = { x: number; y: number; w: number; h: number; page?: number }
 export type TextSpan = { start: number; end: number }
 export interface Clip extends Location {
+  /** Exact text deliberately selected in the reader, without surrounding context. */
+  selectedText?: boolean
   pinned?: boolean
   endOffset?: number
   query?: string
@@ -167,6 +169,17 @@ export interface Clip extends Location {
   boxes?: Box[]
   image?: string
   chapter?: string
+}
+export function isSelectedText(clip: Clip) {
+  return (
+    clip.selectedText === true &&
+    clip.kind === 'text' &&
+    !clip.image &&
+    !clip.query &&
+    !clip.match &&
+    !!clip.text.trim() &&
+    (!!clip.span || !!clip.boxes?.length)
+  )
 }
 export interface Mark extends Location {
   id: string
@@ -186,6 +199,8 @@ export interface Mark extends Location {
 }
 export interface FileInfo {
   id: string
+  // The shelf ID is stable across edits. Older imports used their hash as ID.
+  contentHash?: string
   name: string
   format: Format
   size: number
@@ -199,6 +214,10 @@ export interface DocumentView {
   rotations: Record<number, number>
 }
 export interface Book extends FileInfo {
+  editId?: string
+  previousFile?: Pick<FileInfo, 'format' | 'size' | 'contentSize' | 'packed' | 'contentHash'> & {
+    editId?: string
+  }
   document?: DocumentView
   reader?: ReaderSettings | null
   title: string
@@ -294,6 +313,7 @@ export type Message = {
   lookups?: BookLookup[]
   referenceSources?: ReferenceSource[]
   revisionId?: string
+  bookEditId?: string
   noteIds?: string[]
   time: number
   model?: string
@@ -313,7 +333,7 @@ export interface Ask {
   clips: Clip[]
   current: Position
   lastVisible?: number
-  history: Pick<Message, 'role' | 'text'>[]
+  history: (Pick<Message, 'role' | 'text'> & { saved?: string[] })[]
   contents: string
   preventSpoilers: boolean
   allowBookSearch: boolean
@@ -328,6 +348,7 @@ export type BookTool =
 export type WritingTool =
   | { name: 'add_note'; accessId: string; page: number; text: string }
   | { name: 'save_book_revision'; accessId: string; info: FileInfo }
+  | { name: 'save_book_in_place'; accessId: string; info: FileInfo }
 export type ToolRequest = {
   requestId: string
   bookId: string

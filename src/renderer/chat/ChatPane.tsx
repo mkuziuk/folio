@@ -2,6 +2,8 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useS
 import type { Dispatch, SetStateAction } from 'react'
 import {
   ArrowDown,
+  Check,
+  Undo2,
   BookmarkCheck,
   BookmarkPlus,
   BookOpen,
@@ -336,16 +338,37 @@ function Welcome({
 
 function Changes({
   message,
+  busy,
   marks,
   readNote,
   port,
-}: Pick<ChatProps, 'marks' | 'readNote' | 'port'> & { message: Message }) {
-  const { library, openBook } = useApp()
+}: Pick<ChatProps, 'marks' | 'readNote' | 'port'> & { message: Message; busy: boolean }) {
+  const { library, openBook, opened, replace, alert, error } = useApp()
+  const current = !!message.bookEditId && opened?.editId === message.bookEditId
+  const undo = async () => {
+    if (!current || !message.bookEditId) return
+    try {
+      replace(await window.folio.undoBookEdit(message.bookId, message.bookEditId))
+      alert('Previous version restored')
+    } catch (e) {
+      error(e)
+    }
+  }
   const revision = message.revisionId && library.books.find((b) => b.id === message.revisionId)
   const notes = marks.filter((mark) => message.noteIds?.includes(mark.id))
-  if (!notes.length && !revision) return null
+  if (!notes.length && !revision && !current) return null
   return (
     <div className="chat-changes">
+      {current && (
+        <span className="book-updated">
+          <Check size={14} /> Book updated
+        </span>
+      )}
+      {current && opened?.previousFile && (
+        <button type="button" disabled={busy} onClick={() => void undo()}>
+          <Undo2 size={14} /> Undo edit
+        </button>
+      )}
       {notes.map((mark) => (
         <button type="button" key={mark.id} onClick={() => readNote(mark)}>
           <NotebookPen size={14} /> Note saved · p. {port.pageFor(mark)}
@@ -454,6 +477,40 @@ export default function ChatPane(props: ChatProps) {
     [alert, setClips, currentClips],
   )
   const deferred = useDeferredValue(working?.answer)
+  const revealed = useRef({ id: '', count: 0 })
+  const streaming = !!working
+  useLayoutEffect(() => {
+    const id = session.liveReply
+    if (!id || !log.current) return
+    if (revealed.current.id !== id) revealed.current = { id, count: 0 }
+    if (!streaming && messages.at(-1)?.id !== id) return
+    const body = log.current.querySelector(
+      streaming
+        ? '.stream-answer .chat-markdown'
+        : ':scope > .chat-answer:last-child .chat-markdown',
+    )
+    if (!body) return
+    // Several blocks can arrive in one CLI event. Fade in just the new
+    // blocks without replaying the previous ones on completion or reflow.
+    const blocks = body.querySelectorAll(':scope > :not(ul, ol), :scope > :is(ul, ol) > li')
+    const first = revealed.current.count
+    revealed.current.count = blocks.length
+    if (!open || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    for (let i = first; i < blocks.length; i++) {
+      blocks[i].animate(
+        [
+          { opacity: 0, transform: 'translateY(3px)' },
+          { opacity: 1, transform: 'translateY(0)' },
+        ],
+        {
+          duration: 180,
+          delay: Math.min(420, (i - first) * 75),
+          easing: 'ease-out',
+          fill: 'backwards',
+        },
+      )
+    }
+  }, [messages, deferred, streaming, session.liveReply, open])
   const lastQuestion = messages.findLast((m) => m.role === 'user')
   const width = clamp(settings.chatWidth, 318, Math.min(700, windowWidth - 380))
   const bottom = () => {
@@ -551,8 +608,9 @@ export default function ChatPane(props: ChatProps) {
                   go={jump}
                   message={m}
                   changes={
-                    m.noteIds?.length || m.revisionId ? (
+                    m.noteIds?.length || m.revisionId || m.bookEditId ? (
                       <Changes
+                        busy={!!working}
                         message={m}
                         marks={props.marks}
                         readNote={props.readNote}

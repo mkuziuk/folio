@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
-import { createReadStream, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -59,6 +59,13 @@ function assertId(id: string) {
   if (typeof id !== 'string' || !/^[0-9a-f]{64}$/.test(id))
     throw new Error('Invalid book identifier.')
 }
+function fileVersion(
+  book: NonNullable<Book['previousFile']>,
+  editId?: string,
+): NonNullable<Book['previousFile']> {
+  const { contentHash, format, size, contentSize, packed } = book
+  return { editId, contentHash, format, size, contentSize, packed }
+}
 function rowValue<T>(row: Record<string, unknown>): T {
   return JSON.parse(String(row.data)) as T
 }
@@ -85,6 +92,7 @@ export class Storage {
   private booksPath: string
   private staging: string
   private pending = new Map<string, FileInfo>()
+  private edits = new Map<string, { bookId: string; expected?: string }>()
   library: Library
 
   constructor(
@@ -218,10 +226,13 @@ export class Storage {
   file(id: string, kind: 'content' | 'original' | 'cover') {
     assertId(id)
     const pending = this.pending.get(id)
-    const dir = join(pending ? this.staging : this.booksPath, id)
+    let dir = join(pending ? this.staging : this.booksPath, id)
     if (kind === 'cover' && existsSync(join(dir, 'cover.jpg'))) return join(dir, 'cover.jpg')
     const info = pending ?? this.book(id)
-    if ('starter' in info && info.starter) {
+    if (kind !== 'cover' && 'editId' in info && typeof info.editId === 'string') {
+      assertId(info.editId)
+      dir = join(dir, info.editId)
+    } else if ('starter' in info && info.starter) {
       const sample = this.samples.find((s) => s.hash === info.id)
       if (!sample) throw new Error('The sample book is unavailable.')
       return join(this.shelf, sample.id + (kind === 'cover' ? '.jpg' : '.epub'))
@@ -295,6 +306,7 @@ export class Storage {
     name = basename(path),
     scope?: ImportScope,
     signal?: AbortSignal,
+    replace?: Book,
   ): Promise<ImportResult> {
     const format = identify(name)
     if (!format) return { name, error: 'Unsupported file type. Try EPUB, PDF, or a text edition.' }
@@ -311,23 +323,42 @@ export class Storage {
       const converted = join(dir, 'converted')
       const packed =
         format === 'markdown' && scope && (await packMarkdown(path, temp, converted, scope, signal))
-      const id = await hashFile(packed ? converted : temp, signal)
+      const hash = await hashFile(packed ? converted : temp, signal)
       signal?.throwIfAborted()
-      const duplicate = this.library.books.find((b) => b.id === id)
-      if (duplicate) return { name, duplicate }
-      if (this.pending.has(id)) return { name, pendingId: id }
+      const duplicate = (): ImportResult | undefined => {
+        // A saved copy from an earlier chat may already contain the desired
+        // bytes. Applying it in place does not add another shelf entry.
+        if (replace)
+          return (replace.contentHash ?? replace.id) === hash
+            ? { name, duplicate: replace }
+            : undefined
+        const existing = this.library.books.find((b) => (b.contentHash ?? b.id) === hash)
+        if (existing) return { name, duplicate: existing }
+        for (const [id, file] of this.pending)
+          if (!this.edits.has(id) && (file.contentHash ?? id) === hash)
+            return { name, pendingId: id }
+      }
+      const found = duplicate()
+      if (found) return found
+      // Reimporting the original after a change must not reuse the edited
+      // book's identity or shadow its resource URLs during validation.
+      const id =
+        replace || this.library.books.some((b) => b.id === hash)
+          ? randomBytes(32).toString('hex')
+          : hash
       const info: FileInfo = { id, format, name, extension, size: data.size }
+      if (hash !== id) info.contentHash = hash
       if (packed) {
         info.packed = true
         info.contentSize = (await stat(converted)).size
       }
       await this.convert(info, dir, signal)
       signal?.throwIfAborted()
-      if (this.pending.has(id)) return { name, pendingId: id }
-      const existing = this.library.books.find((b) => b.id === id)
-      if (existing) return { name, duplicate: existing }
-      await rename(dir, join(this.staging, id))
+      const existing = duplicate()
+      if (existing) return existing
+      renameSync(dir, join(this.staging, id))
       this.pending.set(id, info)
+      if (replace) this.edits.set(id, { bookId: replace.id, expected: replace.editId })
       return { name, info }
     } catch (e) {
       const problem = errorMessage(e)
@@ -344,12 +375,93 @@ export class Storage {
 
   // The trusted edit session supplies one working copy. A revision never
   // expands as a directory, a collection or a set of neighboring files.
-  stageRevision(bookId: string, file: string, signal: AbortSignal) {
+  stageRevision(bookId: string, file: string, signal: AbortSignal, inPlace = false) {
     const source = this.book(bookId)
     const scope = source.packed
       ? { archive: this.file(bookId, 'content') }
       : { usedImages: new Set<string>() }
-    return this.stage(file, 'Revision.' + source.extension, scope, signal)
+    return this.stage(
+      file,
+      'Revision.' + source.extension,
+      scope,
+      signal,
+      inPlace ? source : undefined,
+    )
+  }
+
+  // Publish a complete set of files with one catalog transaction. The old
+  // directory remains readable by open PDF streams and is the undo target.
+  private publishEdit(book: Book) {
+    const previous = this.library
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      this.db.prepare('DELETE FROM recognized WHERE book=?').run(book.id)
+      this.persist({ ...previous, books: previous.books.map((b) => (b.id === book.id ? book : b)) })
+      this.db.exec('COMMIT')
+    } catch (e) {
+      this.library = previous
+      this.db.exec('ROLLBACK')
+      throw e
+    }
+    return this.library
+  }
+
+  commitBookEdit(bookId: string, id: string) {
+    const book = this.book(bookId)
+    const file = this.pending.get(id)
+    const target = this.edits.get(id)
+    if (!file || target?.bookId !== bookId || target.expected !== book.editId)
+      throw new Error('The open book has changed. Prepare a fresh edit.')
+    const root = join(this.booksPath, book.id)
+    const output = join(root, id)
+    mkdirSync(root, { recursive: true, mode: 0o700 })
+    renameSync(join(this.staging, id), output)
+    this.pending.delete(id)
+    this.edits.delete(id)
+    try {
+      this.publishEdit({
+        ...book,
+        ...fileVersion(file, id),
+        previousFile: fileVersion(book, book.editId),
+      })
+    } catch (e) {
+      rmSync(output, { recursive: true, force: true })
+      throw e
+    }
+    // Keep the initial import and one undo step. Never remove the root,
+    // which also owns the cover and any original converted assets.
+    const retired = book.previousFile?.editId
+    if (retired) this.retireEdit(book.id, retired)
+    return this.library
+  }
+
+  private retireEdit(bookId: string, editId: string) {
+    assertId(editId)
+    void rm(join(this.booksPath, bookId, editId), {
+      recursive: true,
+      force: true,
+      maxRetries: 3,
+    }).catch(() => {})
+  }
+
+  undoBookEdit(bookId: string, editId: string) {
+    assertId(editId)
+    const book = this.book(bookId)
+    const previous = book.previousFile
+    if (book.editId !== editId || !previous) throw new Error('This edit can no longer be undone.')
+    if (previous.editId) assertId(previous.editId)
+    if (
+      (previous.editId || !book.starter) &&
+      !existsSync(join(this.booksPath, bookId, previous.editId ?? '', 'original.' + book.extension))
+    )
+      throw new Error('The previous file is unavailable.')
+    const result = this.publishEdit({
+      ...book,
+      ...fileVersion(previous, previous.editId),
+      previousFile: undefined,
+    })
+    this.retireEdit(bookId, editId)
+    return result
   }
 
   async import(paths: string[], signal?: AbortSignal, progress?: (count: number) => void) {
@@ -424,7 +536,7 @@ export class Storage {
   private async prepareBook({ id, metadata }: ImportMetadata): Promise<Book> {
     assertId(id)
     const pending = this.pending.get(id)
-    if (!pending) throw new Error('The pending file was not found.')
+    if (!pending || this.edits.has(id)) throw new Error('The pending file was not found.')
     const temp = join(this.staging, id)
     const dir = join(this.booksPath, id)
     const book: Book = {
@@ -482,6 +594,7 @@ export class Storage {
   async abandon(id: string) {
     assertId(id)
     if (!this.pending.delete(id)) return
+    this.edits.delete(id)
     await rm(join(this.staging, id), { recursive: true, force: true })
   }
 

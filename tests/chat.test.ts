@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Ask, Clip, Model } from '../src/shared/model'
+import { isSelectedText } from '../src/shared/model'
 import { makeInput, normalizeModels, validateTool } from '../src/main/codex'
 import {
   citationsFor,
@@ -146,6 +147,41 @@ describe('model and tool boundaries', () => {
 })
 
 describe('page references', () => {
+  it('only exempts exact text selections from attachment limits, without disclosing later chapters', () => {
+    const quote: Clip = {
+      kind: 'text',
+      selectedText: true,
+      page: 2,
+      label: 'Selection',
+      text: 'Selected words.',
+      boxes: [
+        { page: 2, x: 0, y: 0, w: 1, h: 1 },
+        { page: 3, x: 0, y: 0, w: 1, h: 1 },
+      ],
+      chapter: 'A later chapter',
+    }
+    expect(withinLimit(quote, port, 2)).toBe(false)
+    expect(isSelectedText(quote)).toBe(true)
+    expect(isSelectedText({ ...quote, kind: 'page' })).toBe(false)
+    expect(isSelectedText({ ...quote, query: 'Selected' })).toBe(false)
+    expect(isSelectedText({ ...quote, image: 'attached' })).toBe(false)
+    expect(isSelectedText({ ...quote, selectedText: undefined })).toBe(false)
+    const input = makeInput({ ...ask, preventSpoilers: true, clips: [quote] }, book)
+    expect(JSON.stringify(input)).toContain('Selected words.')
+    expect(JSON.stringify(input)).not.toContain('A later chapter')
+    const messages = [
+      {
+        role: 'user' as const,
+        id: 'm',
+        bookId: 'b',
+        chatId: 'c',
+        time: 1,
+        clips: [quote],
+        text: 'Explain',
+      },
+    ]
+    expect(priorTurns(messages, port, 2)[0].text).toBe('Explain')
+  })
   it('validates attachment ranges and limits', () => {
     expect(pageRange('4 – 6', 8, 3).numbers).toEqual([4, 5, 6])
     expect(pageRange('4', 8, 1).numbers).toEqual([4])

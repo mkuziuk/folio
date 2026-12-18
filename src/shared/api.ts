@@ -57,6 +57,8 @@ export interface Folio {
   takeIncoming(): Promise<ImportResult[]>
   cancelImport(): Promise<void>
   finishImports(items: ImportMetadata[], folder: string | null): Promise<ImportOutcome[]>
+  commitBookEdit(callId: string): Promise<Library>
+  undoBookEdit(bookId: string, editId: string): Promise<Library>
   abandon(id: string): Promise<void>
   resetSamples(restore: boolean): Promise<Library>
   chooseCover(): Promise<string | null>

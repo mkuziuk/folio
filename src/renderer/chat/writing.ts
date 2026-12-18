@@ -32,8 +32,27 @@ export async function saveNote(
   return mark
 }
 
+type PreparedBook = Exclude<WritingTool, { name: 'add_note' }>
+
+export async function saveInPlace(
+  tool: PreparedBook,
+  callId: string,
+  app: AppState,
+  signal: AbortSignal,
+) {
+  if (!app.opened) throw new Error('The book has closed.')
+  // Open the staged bytes with the actual reader before changing the catalog.
+  // A converted or password-protected file must be readable without a prompt.
+  const { openSource } = await import('../books')
+  const source = await openSource({ ...app.opened, ...tool.info }, async () => null, signal)
+  source.dispose()
+  signal.throwIfAborted()
+  const library = await window.folio.commitBookEdit(callId)
+  app.replace(library)
+}
+
 export async function saveRevision(
-  tool: Extract<WritingTool, { name: 'save_book_revision' }>,
+  tool: PreparedBook,
   app: AppState,
   signal: AbortSignal,
 ): Promise<Book> {

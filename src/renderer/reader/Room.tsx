@@ -521,7 +521,9 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }, [settings.theme])
 
   const props: ViewProps = {
-    book,
+    // When the source changes, use the live position, including any scroll
+    // events that have not yet been flushed to the library.
+    book: position ? { ...book, position } : book,
     settings,
     marks: annotations.marks,
     port,
@@ -656,9 +658,15 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
           }}
         >
           {fixed ? (
-            <FixedView {...props} source={source} zoom={zoom} rotations={rotations} />
+            <FixedView
+              key={book.editId}
+              {...props}
+              source={source}
+              zoom={zoom}
+              rotations={rotations}
+            />
           ) : (
-            <FlowView {...props} source={source} />
+            <FlowView key={book.editId} {...props} source={source} />
           )}
           {settings.mode !== 'scroll' && !picking && !(fixed && zoom !== 1) && (
             <div className="edge-turns">

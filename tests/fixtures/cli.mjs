@@ -5,6 +5,13 @@ import { appendFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
+const editRequests = [
+  'Revise the open document',
+  'Break the PDF',
+  'Update this book in place',
+  'Apply the previous revision here',
+  'Break this book in place',
+]
 let partialSent = false
 const audit = (event) => appendFileSync(process.env.FOLIO_TEST_AUDIT, JSON.stringify(event) + '\n')
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n')
@@ -102,6 +109,28 @@ createInterface({ input: process.stdin })
         tool('find_references', { query: question === 'Read CU notes' ? 'заметки' : 'стох' })
         return
       }
+      if (question === 'Stream in blocks') {
+        const item = { id: 'blocks', type: 'agentMessage', phase: 'final_answer', text: '' }
+        notify('item/started', { item })
+        const chunks = [
+          'First paragraph. [p. 1]\n\nSecond frag',
+          'ment.\n\n\\[\nW_t - W_s\\sim\n\n',
+          'N(0,t-s)\n\\]\n\n- One\n- Tw',
+          'o\n\nDone.',
+        ]
+        function emit() {
+          const delta = chunks.shift()
+          item.text += delta
+          notify('item/agentMessage/delta', { itemId: item.id, delta })
+          if (chunks.length) timeout = setTimeout(emit, 1200)
+          else {
+            notify('item/completed', { item })
+            notify('turn/completed', { turn: { id: turnId, status: 'completed', items: [item] } })
+          }
+        }
+        emit()
+        return
+      }
       if (question === 'First attempt is interrupted') {
         if (partialSent) {
           finish('The complete answer [p. 1].')
@@ -121,8 +150,10 @@ createInterface({ input: process.stdin })
         })
         return
       }
-      if (question === 'Revise the open document' || question === 'Break the PDF') {
-        tool('prepare_book_edit', {})
+      if (editRequests.includes(question)) {
+        tool('prepare_book_edit', {
+          fromLastRevision: question === 'Apply the previous revision here',
+        })
         return
       }
       if (question === 'Hold reply') {
@@ -214,7 +245,7 @@ $$\underbrace{a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{
         finish('Your note is ready.')
         return
       }
-      if (result.success && ['Revise the open document', 'Break the PDF'].includes(question)) {
+      if (result.success && editRequests.includes(question)) {
         if (text.startsWith('{')) {
           const { workingCopy } = JSON.parse(text)
           const base = join(process.env.FOLIO_USER_DATA, 'Imports')
@@ -223,12 +254,23 @@ $$\underbrace{a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{
             relative(base, workingCopy).startsWith('..')
           )
             throw new Error('Expected a disposable working copy')
-          writeFileSync(
-            workingCopy,
-            question === 'Break the PDF' ? 'broken' : 'A newly revised paragraph.',
+          if (question === 'Update this book in place')
+            appendFileSync(workingCopy, '\n\nНезависимые приращения.')
+          else if (question !== 'Apply the previous revision here')
+            writeFileSync(
+              workingCopy,
+              question.startsWith('Break') ? 'broken' : 'A newly revised paragraph.',
+            )
+          tool(
+            question === 'Revise the open document' || question === 'Break the PDF'
+              ? 'save_book_revision'
+              : 'save_book_in_place',
+            {},
           )
-          tool('save_book_revision', {})
-        } else finish('The edited copy is on the shelf.')
+        } else
+          finish(
+            text.includes('in place') ? 'Updated in place.' : 'The edited copy is on the shelf.',
+          )
         return
       }
       if (result.success && ['Compare CU', 'Read CU notes'].includes(question)) {

@@ -5,7 +5,7 @@ import { errorMessage } from '../../shared/model'
 import { openSource } from '../books'
 import type { BookSource, PasswordRequest } from '../books/types'
 import { useApp } from '../state'
-import { Busy, Modal } from '../components/UI'
+import { Busy, Modal, useCurrent } from '../components/UI'
 import { ReadingRoom } from './Room'
 import './reader.css'
 
@@ -52,14 +52,18 @@ function PasswordDialog({ request }: { request: Password }) {
 
 export default function Reader({ book }: { book: Book }) {
   const { closeBook } = useApp()
-  const [source, setSource] = useState<BookSource>()
+  const [loaded, setLoaded] = useState<{ book: Book; source: BookSource }>()
   const [password, setPassword] = useState<Password>()
   const [issue, setIssue] = useState('')
-  const initial = useRef(book)
+  const current = useCurrent(book)
+  // Swap only the page source. Remounting the room would stop the answer,
+  // clear the permission grant and close the chat that requested the edit.
+  useEffect(() => () => loaded?.source.dispose(), [loaded])
   useEffect(() => {
+    const initial = current.current
     const controller = new AbortController()
     let ended = false,
-      loaded: BookSource | undefined,
+      ready = false,
       pending: Password | undefined
     const prompt: PasswordRequest = (incorrect) =>
       new Promise((resolve) => {
@@ -77,12 +81,12 @@ export default function Reader({ book }: { book: Book }) {
         }
         setPassword(pending)
       })
-    openSource(initial.current, prompt, controller.signal)
+    openSource(initial, prompt, controller.signal)
       .then((result) => {
         if (ended) result.dispose()
         else {
-          loaded = result
-          setSource(result)
+          ready = true
+          setLoaded({ book: initial, source: result })
         }
       })
       .catch((e) => {
@@ -93,11 +97,11 @@ export default function Reader({ book }: { book: Book }) {
     return () => {
       ended = true
       pending?.answer(null)
-      if (!loaded) controller.abort()
-      loaded?.dispose()
+      if (!ready) controller.abort()
     }
-  }, [closeBook])
-  if (source) return <ReadingRoom book={initial.current} source={source} />
+  }, [closeBook, book.editId, current])
+  if (loaded && !issue && !password)
+    return <ReadingRoom book={loaded.book} source={loaded.source} />
   return (
     <main className="loading-view opening">
       <div className="opening-head drag-region">

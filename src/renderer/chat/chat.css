@@ -244,6 +244,13 @@
   gap: 6px;
   margin-top: 12px;
 }
+.book-updated {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--sub);
+  font-size: 12px;
+}
 .chat-changes button {
   padding: 6px 9px;
   border-radius: 8px;

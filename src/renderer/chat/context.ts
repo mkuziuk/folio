@@ -79,8 +79,13 @@ export function withinLimit(clip: Clip, port: BookPages, last: number) {
   return boundary === undefined || end <= boundary
 }
 
-export function priorTurns(messages: Message[], port: BookPages, last: number) {
-  const history: Pick<Message, 'role' | 'text'>[] = []
+export function priorTurns(
+  messages: Message[],
+  port: BookPages,
+  last: number,
+  currentEdit?: string,
+) {
+  const history: (Pick<Message, 'role' | 'text'> & { saved?: string[] })[] = []
   let skipAnswer = false
   for (const message of messages.slice(-20)) {
     if (message.interrupted) continue
@@ -100,7 +105,19 @@ export function priorTurns(messages: Message[], port: BookPages, last: number) {
       }
       return ['[p. ' + port.pageFor(clip) + '] ' + (clip.text || clip.label).slice(0, 1200)]
     })
+    const saved: string[] = []
+    if (message.role === 'assistant') {
+      if (message.revisionId) saved.push('Separate revision saved to the shelf')
+      if (message.bookEditId)
+        saved.push(
+          message.bookEditId === currentEdit
+            ? 'Open book updated in place'
+            : 'An earlier in-place edit was saved and has since been replaced or undone',
+        )
+      if (message.noteIds?.length) saved.push('Page note saved')
+    }
     history.push({
+      ...(saved.length ? { saved } : {}),
       role: message.role,
       text: [message.text, ...(refs ?? [])].join('\n').slice(0, 4000),
     })

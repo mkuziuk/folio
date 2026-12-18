@@ -429,6 +429,11 @@ function installHandlers() {
       },
       cancelImport,
       finishImports: (items, folder) => serializeImport(() => storage.finishImports(items, folder)),
+      commitBookEdit: async (callId) => codex.commitBookEdit(callId),
+      undoBookEdit: async (bookId, editId) => {
+        if (codex.busy) throw new Error('Wait for the current reply or stop it first.')
+        return storage.undoBookEdit(bookId, editId)
+      },
       abandon: (id) => serializeImport(() => storage.abandon(id)),
       resetSamples: async (restore) => storage.samplesVisible(restore),
       chooseCover: async () => {
@@ -556,7 +561,7 @@ function installHandlers() {
       },
       recognized: async (id) => storage.recognized(id),
       recognize: async (id, page, image, rotation = 0) => {
-        storage.book(id)
+        const editId = storage.book(id).editId
         if (!Number.isSafeInteger(page) || page < 1) throw new Error('Invalid page number.')
         const orient = (lines: OCRLine[]) =>
           rotation ? lines.map((line) => ({ ...line, rotation })) : lines
@@ -565,7 +570,7 @@ function installHandlers() {
             send('ocr-preview', { id, page, lines: orient(lines) }),
           ),
         )
-        storage.saveRecognition(id, page, result)
+        if (storage.book(id).editId === editId) storage.saveRecognition(id, page, result)
         return result
       },
       defineSelection: async () => {
