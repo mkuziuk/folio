@@ -18,6 +18,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } 
 import { Updates } from './updates/controller'
 import { updateKind } from './updates/release'
 import { installedMac } from './updates/mac'
+import { hasDebInstaller } from './updates/linux'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
@@ -622,7 +623,12 @@ if (!app.requestSingleInstanceLock()) {
       downloads: () => app.getPath('downloads'),
       status: (state) => send('update-status', state),
       busy: () => !!importController || codex.busy,
-      open: async (file) => (hiddenTest ? 'Blocked in tests' : shell.openPath(file)),
+      open: async (file) => {
+        if (hiddenTest) return 'Blocked in tests'
+        if (process.platform === 'linux' && !(await hasDebInstaller(file)))
+          return 'No DEB installer'
+        return shell.openPath(file)
+      },
       reveal: (file) => {
         if (!hiddenTest) shell.showItemInFolder(file)
       },

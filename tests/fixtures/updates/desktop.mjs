@@ -73,6 +73,8 @@ async function update(folder, kind) {
   const portable = kind === 'zip' || kind === 'tar'
   const home = join(work, kind)
   const { app, page, state } = await launch(join(folder, program), home, true)
+  // Playwright releases its process dispatcher as soon as the reader quits.
+  const child = app.process()
   let closed = false
   app.on('close', () => {
     closed = true
@@ -134,8 +136,8 @@ async function update(folder, kind) {
     console.log(action, file)
     if (kind === 'setup') {
       if (!closed) await app.waitForEvent('close', { timeout: 60000 })
-      for (let n = 0; n < 100 && app.process().exitCode === null; n++) await pause(100)
-      assert.equal(app.process().exitCode, 0)
+      for (let n = 0; n < 100 && child.exitCode === null; n++) await pause(100)
+      assert.equal(child.exitCode, 0)
       const pid = Number(read(marker + '.pid'))
       assert(Number.isSafeInteger(pid) && pid > 1)
       console.log('Folio exited normally. Waiting for Setup PID', pid)

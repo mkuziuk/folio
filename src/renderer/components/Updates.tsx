@@ -158,7 +158,10 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
             : kind === 'deb'
               ? 'Install with your package manager, then reopen Folio.'
               : 'Quit Folio and extract the archive into a new folder. Your library stays on this device.',
-      installing: 'Please wait a moment.',
+      installing:
+        kind === 'setup'
+          ? 'Check for a Windows security prompt. Folio stays open if you cancel.'
+          : 'Please wait a moment.',
       error: 'Please try again.',
     }[phase]
   const working = phase === 'checking' || phase === 'preparing' || phase === 'installing'

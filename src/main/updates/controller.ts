@@ -90,9 +90,19 @@ export class Updates {
             this.set('ready')
           } else {
             const problem = await this.options.open(this.staged)
-            if (problem) {
+            if (problem && kind === 'deb') {
+              this.set(
+                'ready',
+                'Couldn’t open a DEB installer. Choose Show in Folder, quit Folio and run sudo apt install ./' +
+                  this.release.name +
+                  ' in that folder.',
+              )
+            } else if (problem) {
               this.options.reveal(this.staged)
-              this.set('ready', 'Open the verified file in Downloads with your system installer.')
+              this.set(
+                'ready',
+                'Windows didn’t open Setup. Your current version is still installed.',
+              )
             } else if (kind === 'setup') this.options.quit()
             else
               this.set('ready', 'Complete installation in your package manager and reopen Folio.')

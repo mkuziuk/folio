@@ -14,6 +14,7 @@ import {
 import * as network from '../src/main/updates/network'
 import { Updates } from '../src/main/updates/controller'
 import { installedMac } from '../src/main/updates/mac'
+import { hasDebInstaller } from '../src/main/updates/linux'
 import bundle from './fixtures/updates/v1.2.2.json'
 
 const proof = { attestations: [{ bundle }] }
@@ -80,6 +81,22 @@ describe('stable Folio updates', () => {
     }
     expect(() => fileName('mac', 'arm')).toThrow()
     expect(() => updateKind('freebsd', false)).toThrow()
+  })
+  it('checks for a DEB handler before asking the desktop to open the package', async () => {
+    const file = '/home/me/Downloads/Folio 1.3.0/Folio-Linux-x64.deb'
+    const type = 'application/vnd.debian.binary-package'
+    const query = vi.fn().mockResolvedValueOnce(type).mockResolvedValueOnce('gdebi.desktop')
+    expect(await hasDebInstaller(file, query)).toBe(true)
+    expect(query.mock.calls).toEqual([
+      ['filetype', file],
+      ['default', type],
+    ])
+    query.mockResolvedValueOnce('application/x-deb').mockResolvedValueOnce('')
+    expect(await hasDebInstaller(file, query)).toBe(false)
+    query.mockResolvedValueOnce('application/octet-stream')
+    expect(await hasDebInstaller(file, query)).toBe(false)
+    query.mockRejectedValueOnce(new Error('xdg-mime unavailable'))
+    expect(await hasDebInstaller(file, query)).toBe(false)
   })
   it('only updates an installed Mac bundle', () => {
     if (process.platform === 'win32') return
@@ -220,7 +237,13 @@ describe('stable Folio updates', () => {
       busy = false
       if (kind === 'setup' || kind === 'deb') {
         open.mockResolvedValueOnce('No default installer')
-        expect((await controller.run('install')).phase).toBe('ready')
+        const fallback = await controller.run('install')
+        expect(fallback.phase).toBe('ready')
+        if (kind === 'deb') {
+          expect(fallback.detail).toContain('sudo apt install ./' + name)
+          expect(reveal).not.toHaveBeenCalled()
+          await controller.run('reveal')
+        }
         expect(reveal).toHaveBeenCalledWith(file)
         expect(quit).not.toHaveBeenCalled()
         await controller.run('install')
