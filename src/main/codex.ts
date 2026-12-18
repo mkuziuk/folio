@@ -363,7 +363,7 @@ export class Codex {
   disableWriting(id: string) {
     if (!this.writing || this.writing.grant.id !== id) return
     if (this.active) this.stop(this.active.ask.id)
-    this.close()
+    return this.close()
   }
   connectFolder(folder: FolderGrant) {
     if (this.active) throw new Error('Wait for the current reply or stop it first.')
@@ -910,10 +910,13 @@ export class Codex {
     }
   }
   close() {
-    this.writing?.revoke()
+    // Revoke immediately. Callers that need to inspect the filesystem can
+    // also wait for an in-flight copy and the removal of its draft.
+    const cleanup = this.writing?.revoke()
     this.writing = undefined
     this.folder?.revoke()
     this.folder = undefined
     this.disconnect(new Error('Codex was closed.'))
+    return cleanup
   }
 }

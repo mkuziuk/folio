@@ -51,7 +51,8 @@ describe('library storage', () => {
     expect(files['index.md']).toEqual(strToU8('Added text.\n' + original))
     expect(await readFile(path, 'utf8')).toBe(original)
     expect(await readFile(db.file(source.id, 'original'), 'utf8')).toBe(original)
-    session.revoke()
+    await session.revoke()
+    expect(await readdir(temp)).not.toContain('draft')
     await expect(session.prepare()).rejects.toThrow()
   })
 
@@ -65,7 +66,20 @@ describe('library storage', () => {
     await rm(draft)
     await symlink(join(temp, 'shelf'), draft, 'junction')
     await expect(session.stage()).rejects.toThrow('regular')
-    session.revoke()
+    await session.revoke()
+    expect(await readdir(temp)).not.toContain('editing')
+    expect(await readFile(db.file(book.id, 'original'), 'utf8')).toContain('copper')
+  })
+
+  it('revokes an in-flight book copy immediately and waits for draft cleanup', async () => {
+    const book = await add()
+    const session = new WritingSession(db, book.id, 'c', join(temp, 'editing'))
+    const copying = session.prepare()
+    const cleanup = session.revoke()
+    await expect(session.prepare()).rejects.toThrow()
+    await expect(copying).rejects.toThrow()
+    await cleanup
+    expect(await readdir(temp)).not.toContain('editing')
     expect(await readFile(db.file(book.id, 'original'), 'utf8')).toContain('copper')
   })
 

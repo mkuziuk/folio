@@ -74,16 +74,13 @@ export class WritingSession {
     return this.storage.abandon(id)
   }
 
-  revoke() {
+  async revoke() {
     this.abort.abort()
     // An interrupted copy may still hold the file open on Windows. The
     // normal startup cleanup of Imports also removes abandoned drafts.
-    if (this.draft)
-      void this.draft
-        .catch(() => {})
-        .then(() =>
-          rm(this.directory, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}),
-        )
+    if (!this.draft) return
+    await this.draft.catch(() => {})
+    await rm(this.directory, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
   }
 }
 
