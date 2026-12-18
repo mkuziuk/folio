@@ -15,8 +15,11 @@ export async function launch(executablePath, home, native = false) {
   // Native installer dialogs may only run on disposable CI desktops.
   if (native) {
     assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
-    assert.notEqual(process.platform, 'darwin')
+    assert.equal(process.env.GITHUB_ACTIONS, 'true')
   }
+  // Only the native Mac runner uses the default profile and OS temp
+  // directory, just as Launch Services will on the automatic restart.
+  const productionMac = native && process.platform === 'darwin'
   const downloads = join(home, 'Downloads')
   mkdirSync(downloads, { recursive: true })
   const env =
@@ -25,7 +28,7 @@ export async function launch(executablePath, home, native = false) {
           PATH: '/usr/bin:/bin:/usr/sbin:/sbin',
           HOME: home,
           CFFIXED_USER_HOME: home,
-          TMPDIR: join(home, 'tmp') + '/',
+          TMPDIR: productionMac ? process.env.TMPDIR : join(home, 'tmp') + '/',
         }
       : { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
@@ -37,7 +40,7 @@ export async function launch(executablePath, home, native = false) {
     env: {
       ...env,
       FOLIO_TEST_HIDDEN: native ? '' : '1',
-      FOLIO_USER_DATA: join(home, 'data'),
+      FOLIO_USER_DATA: productionMac ? '' : join(home, 'data'),
       FOLIO_CODEX: join(home, 'offline'),
     },
   })

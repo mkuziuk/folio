@@ -10,12 +10,17 @@ on:
         description: Test installed and portable upgrades to the public release
         type: boolean
         default: false
+      baseline:
+        description: Starting build for upgrade tests
+        type: choice
+        options: [published, candidate]
+        default: published
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}-${{ inputs.updates || false }}
+  group: checks-${{ github.ref }}-${{ inputs.updates || false }}-${{ inputs.baseline || 'published' }}
   cancel-in-progress: true
 
 jobs:
@@ -76,7 +81,13 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.updates
     name: Update Folio on ${{ matrix.os }} (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      BASE_COMMIT: 026b7543ac65dbb4e6b6163260a44322e79f8793
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || '1.3.0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -97,13 +108,69 @@ jobs:
           architecture: ${{ matrix.arch }}
           cache: npm
       - run: npm ci
-      # Actual 1.2.x releases predate the updater. Only the disposable
-      # runner's starting package gets this version. Never publish it.
-      - run: npm pkg set version=1.2.99
-      - run: npm run dist
+      # The candidate path exercises proposed updater changes before a
+      # release. Never publish its disposable, artificially older version.
+      - name: Build a disposable candidate baseline
+        if: inputs.baseline == 'candidate'
+        run: |
+          npm pkg set version=1.2.99
+          npm run dist
+      - name: Fetch and authenticate the installed and portable baselines
+        if: inputs.baseline == 'published'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download v1.3.0 -R mkuziuk/folio -D release/files -p "Folio-$RUNNER_OS-${{ matrix.arch }}*"
+          for file in release/files/Folio-*; do
+            gh attestation verify "$file" -R mkuziuk/folio --source-ref refs/tags/v1.3.0 \
+              --source-digest "$BASE_COMMIT" --signer-workflow mkuziuk/folio/.github/workflows/release.yml
+          done
       - name: Update Setup and portable ZIP
+        timeout-minutes: 8
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }}
       - name: Update DEB and tar.gz with Chromium sandboxing
         if: runner.os == 'Linux'
         run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}
+
+  mac-upgrades:
+    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline == 'published'
+    name: Update installed Folio on ${{ matrix.os }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      BASE_COMMIT: 026b7543ac65dbb4e6b6163260a44322e79f8793
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, arch: arm64 }
+          - { os: macos-26-intel, arch: x64 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          architecture: ${{ matrix.arch }}
+          cache: npm
+      - run: npm ci
+      # 1.3.0 is the first production release with in-app updates.
+      - name: Build and install the pinned Mac baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test ! -e /Applications/Folio.app
+          test ! -e "$HOME/Applications/Folio.app"
+          git clone --no-checkout --depth 1 --branch v1.3.0 https://github.com/mkuziuk/folio.git "$RUNNER_TEMP/previous"
+          cd "$RUNNER_TEMP/previous"
+          test "$(git rev-parse HEAD)" = "$BASE_COMMIT"
+          git checkout --detach "$BASE_COMMIT"
+          if [[ "$RUNNER_ARCH" = X64 ]]; then export FOLIO_INSTALL_USER_ONLY=1; fi
+          ./scripts/install-mac.sh
+      - name: Check, build, install and relaunch with the original Mac updater
+        run: node tests/fixtures/updates/public-mac.mjs ${{ matrix.arch }}

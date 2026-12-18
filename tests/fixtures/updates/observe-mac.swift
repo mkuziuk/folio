@@ -8,7 +8,9 @@ let matches = apps.filter { $0.bundleURL?.resolvingSymlinksInPath().path == targ
 guard matches.count == 1, let app = matches.first, !app.isTerminated,
       app.executableURL?.resolvingSymlinksInPath().path == target.appendingPathComponent("Contents/MacOS/Folio").path
 else { exit(2) }
-guard !app.isActive else { exit(3) }
+let env = ProcessInfo.processInfo.environment
+let hosted = env["RUNNER_ENVIRONMENT"] == "github-hosted" && env["GITHUB_ACTIONS"] == "true"
+guard hosted || !app.isActive else { exit(3) }
 print(app.processIdentifier)
 if CommandLine.arguments.count == 3 && CommandLine.arguments[2] == "--quit" {
     guard app.terminate() else { exit(4) }

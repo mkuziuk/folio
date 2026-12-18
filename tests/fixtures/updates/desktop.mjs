@@ -20,6 +20,25 @@ const setup = base + (win ? '-Setup.exe' : '.deb')
 const archive = base + (win ? '.zip' : '.tar.gz')
 const run = (binary, ...args) => execFileSync(binary, args, { stdio: 'inherit', timeout: 240000 })
 const read = (file) => readFileSync(file, 'utf8')
+// Prevent a hidden desktop dialog or a shell inheriting the automation
+// pipes from leaving the runner without a useful diagnostic.
+if (win) {
+  setTimeout(() => {
+    console.error('Timed out waiting for the Windows handoff')
+    spawnSync(
+      'pwsh',
+      [
+        '-NoProfile',
+        '-Command',
+        "Get-Process -Name 'Folio*','smartscreen','explorer','OpenWith' -ErrorAction SilentlyContinue | Select-Object Name,Id,MainWindowTitle | Format-Table",
+      ],
+      { stdio: 'inherit', timeout: 15000 },
+    )
+    const log = join(work, 'setup', 'handoff.json.log')
+    if (existsSync(log)) console.log(read(log).slice(-2000))
+    process.exit(1)
+  }, 300000).unref()
+}
 const silent = (file) => run(file, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-')
 const apt = (file) => run('sudo', 'apt-get', 'install', '-y', '--no-install-recommends', file)
 const files = resolve('release/files')
@@ -80,7 +99,7 @@ async function update(folder, kind) {
     closed = true
   })
   try {
-    assert.equal(state.current, '1.2.99')
+    assert.equal(state.current, env.FOLIO_BASE_VERSION)
     assert.equal(state.kind, kind)
     const before = await seed(page)
     const version = await prepare(page, kind)
@@ -106,10 +125,14 @@ async function update(folder, kind) {
           if (process.platform !== 'win32') return open(path)
           const setup = process
             .getBuiltinModule('child_process')
-            .spawn(path, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], {
-              detached: true,
-              stdio: 'ignore',
-            })
+            .spawn(
+              path,
+              ['/LOG=' + marker + '.log', '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'],
+              {
+                detached: true,
+                stdio: 'ignore',
+              },
+            )
           return new Promise((done, fail) => {
             setup.once('error', fail)
             setup.once('spawn', () => {
@@ -127,7 +150,8 @@ async function update(folder, kind) {
       { marker, file },
     )
     const action = portable ? 'Show in Folder' : win ? 'Open Setup and Quit' : 'Open Installer'
-    await button(page, action).click()
+    console.log('Requesting', action)
+    await button(page, action).click({ timeout: 60000 })
     for (let n = 0; n < 300 && !existsSync(marker); n++) await pause(100)
     assert.deepEqual(JSON.parse(read(marker)), {
       action: portable ? 'reveal' : 'open',
@@ -150,6 +174,7 @@ async function update(folder, kind) {
           ' -ErrorAction SilentlyContinue; ' +
           'if ($p -and (!$p.WaitForExit(120000) -or $p.ExitCode -ne 0)) {throw "Setup failed"}',
       )
+      console.log('Setup exited')
       assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
     } else {
       for (let n = 0; n < 200 && (await status(page)).phase === 'installing'; n++) await pause(100)
@@ -164,7 +189,10 @@ async function update(folder, kind) {
     }
     return { before, version, file }
   } finally {
-    if (!closed) await app.close()
+    if (!closed) {
+      console.log('Closing previous', kind, child.pid)
+      await app.close()
+    }
   }
 }
 
@@ -180,17 +208,19 @@ async function confirm(folder, kind, { before, version }) {
 assert(!existsSync(installed))
 if (win) silent(join(files, setup))
 else apt(join(files, setup))
-checkInstall('1.2.99')
+checkInstall(env.FOLIO_BASE_VERSION)
 const kind = win ? 'setup' : 'deb'
 const result = await update(installed, kind)
 if (!win) apt(result.file)
 checkInstall(result.version)
 await confirm(installed, kind, result)
+console.log('Removing verified installed package')
 if (win) silent(join(installed, 'unins000.exe'))
 else run('sudo', 'apt-get', 'remove', '-y', 'folio-reader')
 assert(!existsSync(join(installed, program)))
 
 const format = win ? 'zip' : 'tar'
+console.log('Testing portable archive', archive)
 const old = unpack(join(files, archive), 'Previous')
 const portable = await update(old, format)
 if (needsInstall) run('sudo', join(old, 'uninstall.sh'))
