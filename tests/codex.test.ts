@@ -135,6 +135,36 @@ describe('Codex process recovery', () => {
     await expect(codex.ask({ ...ask, fullAccess }, book)).rejects.toThrow('Full access is off')
   })
 
+  it.each(['revoke', 'close'])(
+    'flushes a live shell interrupt on %s and isolates the next CLI',
+    async (action) => {
+      const storage = { chats: () => [{ id: 'chat' }] } as unknown as Storage
+      const session = new WritingSession(storage, ask.bookId, 'chat', join(cwd, 'draft'))
+      const fullAccess = codex.enableWriting(session)
+      await codex.ask({ ...ask, fullAccess }, book)
+      if (action === 'close') await codex.close()
+      else await codex.disableWriting(fullAccess.id)
+      expect(server.methods).toContain('turn/interrupt')
+      expect(server.child.stdin.writableEnded).toBe(true)
+      expect(server.kill).not.toHaveBeenCalled()
+      expect(events).toEqual([{ type: 'stopped', id: 'first' }])
+      await expect(codex.ask({ ...ask, fullAccess }, book)).rejects.toThrow('Full access is off')
+      const replacement = transport()
+      vi.mocked(spawn).mockReturnValue(replacement.child)
+      await codex.ask({ ...ask, id: 'limited' }, book)
+      expect(vi.mocked(spawn).mock.calls[1][1]).toContain('features.shell_tool=false')
+      await vi.advanceTimersByTimeAsync(500)
+      expect(server.kill).toHaveBeenCalledOnce()
+      server.finish(1, 'Ignore this')
+      await vi.advanceTimersByTimeAsync(1600)
+      expect(server.kill).toHaveBeenLastCalledWith('SIGKILL')
+      expect(replacement.kill).not.toHaveBeenCalled()
+      replacement.finish(1, 'Limited')
+      expect(events).toHaveLength(2)
+      expect(events[1]).toMatchObject({ id: 'limited', type: 'result', text: 'Limited' })
+    },
+  )
+
   it('limits notes to valid pages and preserves Markdown formatting', () => {
     const signed = { ...ask, fullAccess: { full: true as const, id: 'access', chatId: 'chat' } }
     const text = '    code block  '

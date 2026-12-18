@@ -1041,8 +1041,7 @@ export class Codex {
         this.answer(callId, { text: 'The question was closed.', error: true })
     this.unsubscribe(state)
     if (state.ask.fullAccess && event.type !== 'result') {
-      // An interrupted shell-enabled turn must not outlive the Stop action.
-      this.disconnect(new Error('The active command was stopped.'))
+      this.disconnect(new Error('The active command was stopped.'), true)
     }
     this.event(event)
   }
@@ -1065,7 +1064,7 @@ export class Codex {
     this.interrupt(state)
     this.finish({ type: 'stopped', id })
   }
-  private disconnect(error: Error) {
+  private disconnect(error: Error, flushInterrupt = false) {
     const child = this.child
     this.child = undefined
     this.listing = undefined
@@ -1078,17 +1077,28 @@ export class Codex {
     this.pending.clear()
     if (this.active) this.finish({ id: this.active.ask.id, type: 'error', text: error.message })
     if (child && child.exitCode === null && child.signalCode === null) {
+      // Detach first and close input immediately. Killing older CLI versions
+      // before they process turn/interrupt can orphan the running command.
       child.stdin.end()
-      child.kill()
+      const terminate = () => {
+        if (child.exitCode === null && child.signalCode === null) child.kill()
+      }
+      const drain = flushInterrupt ? setTimeout(terminate, 350) : undefined
+      if (drain) drain.unref()
+      else terminate()
       // Only the child spawned here is eligible for cleanup.
       const grace = setTimeout(() => {
         if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
       }, 2000)
       grace.unref()
-      child.once('exit', () => clearTimeout(grace))
+      child.once('exit', () => {
+        clearTimeout(drain)
+        clearTimeout(grace)
+      })
     }
   }
   close() {
+    if (this.active?.ask.fullAccess) this.stop(this.active.ask.id)
     // Revoke immediately. Callers that need to inspect the filesystem can
     // also wait for an in-flight copy and the removal of its draft.
     const cleanup = this.writing?.revoke()
