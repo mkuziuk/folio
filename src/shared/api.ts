@@ -15,7 +15,10 @@ import type {
   ToolResult,
 } from './model'
 
+import type { UpdateAction, UpdateState } from './updates'
+
 export type MenuCommand =
+  | 'updates'
   | 'import'
   | 'importDirectory'
   | 'folder'
@@ -42,6 +45,9 @@ export type ImportOutcome = { book: Book } | { error: string }
 
 export interface Folio {
   platform(): string
+  updateStatus(): Promise<UpdateState>
+  updateApp(action: UpdateAction): Promise<UpdateState>
+  onUpdateStatus: Watch<UpdateState>
   library(): Promise<Library>
   update(action: LibraryAction): Promise<void>
   choose(directory?: boolean): Promise<ImportResult[]>

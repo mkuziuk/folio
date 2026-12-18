@@ -58,6 +58,7 @@ export interface Settings {
   bookSize: number
   chat: ChatOptions
   chatWidth: number
+  checkForUpdates: boolean
   showMetadata: boolean
   highlightColor: HighlightColor
   preventSpoilers: boolean
@@ -71,6 +72,7 @@ export const defaultSettings: Settings = {
   bookSize: 1,
   chat: { model: '', effort: '', speed: 'default' },
   chatWidth: 370,
+  checkForUpdates: false,
   showMetadata: true,
   highlightColor: 'yellow',
   preventSpoilers: false,

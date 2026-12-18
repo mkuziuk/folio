@@ -12,8 +12,8 @@ const windows = platform === 'win32'
 if (!['linux', 'darwin', 'win32'].includes(platform) || !['x64', 'arm64'].includes(arch))
   throw new Error('Folio packages support macOS, Windows and Linux on x64 or arm64.')
 const root = resolve('dist/package')
-const out = resolve('dist/packaged')
-const release = resolve('release', mac ? 'Folio.app' : 'Folio')
+const out = resolve(mac ? 'dist/.packaged.noindex' : 'dist/packaged')
+const release = resolve('release', mac ? '.mac.noindex/Folio.app' : 'Folio')
 const pkg = JSON.parse(await readFile('package.json', 'utf8'))
 const { name, version, productName, main, author, description } = pkg
 const id = 'app.folio.reader'
@@ -136,7 +136,7 @@ for (const required of [
 ]) {
   if (!existsSync(join(app, required))) throw new Error('Missing package file: ' + required)
 }
-await mkdir(resolve('release'), { recursive: true })
+await mkdir(resolve(release, '..'), { recursive: true })
 if (existsSync(release)) {
   if (mac) {
     const existing = run(

@@ -8,6 +8,7 @@ import type { ImportMetadata } from '../shared/api'
 import { reduceLibrary } from '../shared/library'
 import { AppContext, type AlertInfo, type AppState } from './state'
 import { Busy, Modal, overlayOpen, useCurrent, useMenu } from './components/UI'
+import { SoftwareUpdate, UpdateNotices } from './components/Updates'
 import { Preferences, Guide } from './components/Preferences'
 import { Shelf, type ShelfActions } from './library/Shelf'
 
@@ -97,7 +98,7 @@ function Application() {
   const [library, setLibrary] = useState<Library>()
   const [errorLoading, setErrorLoading] = useState('')
   const [openId, setOpenId] = useState('')
-  const [modal, setModal] = useState<'settings' | 'help' | ''>('')
+  const [modal, setModal] = useState<'settings' | 'help' | 'updates' | ''>('')
   const [notice, setNotice] = useState<Notice>()
   const [job, setJob] = useState('')
   const [problems, setProblems] = useState<Pending[]>([])
@@ -350,6 +351,7 @@ function Application() {
   useMenu((cmd) => {
     if (overlayOpen()) return
     if (cmd === 'settings') setModal('settings')
+    if (cmd === 'updates') setModal('updates')
     if (cmd === 'help') setModal('help')
     if (cmd === 'library') closeBook()
     if (cmd === 'import' || cmd === 'importDirectory')
@@ -459,8 +461,14 @@ function Application() {
               </button>
             </div>
           )}
+          <UpdateNotices visible={modal === 'updates'} show={() => setModal('updates')} />
+          {modal === 'updates' && <SoftwareUpdate onClose={() => setModal('')} />}
           {modal === 'settings' && (
-            <Preferences onClose={() => setModal('')} onGuide={() => setModal('help')} />
+            <Preferences
+              onUpdate={() => setModal('updates')}
+              onClose={() => setModal('')}
+              onGuide={() => setModal('help')}
+            />
           )}
           {modal === 'help' && <Guide onClose={() => setModal('')} />}
           {!!problems.length && (

@@ -20,10 +20,10 @@ const { version, homepage } = JSON.parse(await readFile('package.json', 'utf8'))
 assert.match(version, /^\d+\.\d+\.\d+$/)
 assert(['arm64', 'x64'].includes(arch))
 const files = resolve('release/files')
-const app = resolve('release/Folio')
+const app = resolve(platform === 'darwin' ? 'release/.mac.noindex/Folio' : 'release/Folio')
 const run = (binary, ...args) => execFileSync(binary, args, { stdio: 'inherit' })
 await mkdir(files, { recursive: true })
-const staging = await mkdtemp(resolve('dist/distribution-'))
+const staging = await mkdtemp(resolve('dist/.distribution-'))
 
 async function mac() {
   const output = join(files, 'Folio-macOS-' + arch + '.dmg')

@@ -4,8 +4,17 @@ import type { Appearance } from '../../shared/model'
 import { useApp } from '../state'
 import { Modal, Row, Segment, Toggle } from './UI'
 import { useState } from 'react'
+import { UpdateRow } from './Updates'
 
-export function Preferences({ onClose, onGuide }: { onClose: () => void; onGuide: () => void }) {
+export function Preferences({
+  onClose,
+  onGuide,
+  onUpdate,
+}: {
+  onClose: () => void
+  onGuide: () => void
+  onUpdate: () => void
+}) {
   const {
     library: { settings },
     configure,
@@ -34,6 +43,7 @@ export function Preferences({ onClose, onGuide }: { onClose: () => void; onGuide
           onChange={(showMetadata) => configure({ showMetadata })}
         />
       </Row>
+      <UpdateRow onOpen={onUpdate} />
       <SampleAction onClose={onClose} />
       <h3>Reading companion</h3>
       <Row

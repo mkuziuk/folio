@@ -3,9 +3,6 @@ import AppKit
 import Foundation
 
 let files = FileManager.default
-let applications = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
-let target = applications.appendingPathComponent("Folio.app")
-let source = URL(fileURLWithPath: files.currentDirectoryPath).appendingPathComponent("release/Folio.app")
 
 struct Failure: Error, CustomStringConvertible {
     let description: String
@@ -47,20 +44,58 @@ func checkLocalBuild(_ app: URL) throws {
     }
 }
 
+let env = ProcessInfo.processInfo.environment
+let personal = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Folio.app")
+let shared = URL(fileURLWithPath: "/Applications/Folio.app")
+let userOnly = env["FOLIO_INSTALL_USER_ONLY"] == "1"
+
+// Keep updates in the same folder. New installations prefer the visible,
+// system-wide Applications folder whenever it is writable without sudo.
+func destination() throws -> URL {
+    if userOnly { return personal }
+    let installed = [personal, shared].filter { files.fileExists(atPath: $0.path) }
+    guard installed.count < 2 else {
+        throw Failure("Folio is installed in both /Applications and ~/Applications. Keep one copy and retry.")
+    }
+    return installed.first ?? (files.isWritableFile(atPath: "/Applications") ? shared : personal)
+}
+
 func install() throws {
-    let arguments = Array(CommandLine.arguments.dropFirst())
-    guard arguments.isEmpty || arguments == ["--replace"] else {
+    let args = Array(CommandLine.arguments.dropFirst())
+    let handoff = args.count == 4 && args.first == "--handoff"
+    guard args.isEmpty || args == ["--replace"] || handoff else {
         throw Failure("Usage: npm run install:mac [-- --replace]")
     }
+    let root = URL(fileURLWithPath: files.currentDirectoryPath)
+    let source = root.appendingPathComponent(handoff ? "Folio.app" : "release/.mac.noindex/Folio.app")
     let version = try verify(source)
     try checkLocalBuild(source)
+    let target: URL
+    if handoff {
+        guard let pid = pid_t(args[1]), pid > 1, pid == getppid(), args[3] == version,
+              let location = (userOnly ? [personal] : [personal, shared]).first(where: { $0.path == args[2] }) else {
+            throw Failure("The installed application or update version has changed.")
+        }
+        target = location
+    } else {
+        target = try destination()
+    }
+    let applications = target.deletingLastPathComponent()
     try files.createDirectory(at: applications, withIntermediateDirectories: true)
     let existing = files.fileExists(atPath: target.path)
-    if existing && arguments != ["--replace"] {
+    if existing && args.isEmpty {
         throw Failure("Folio is already installed. To update, quit Folio and run npm run install:mac -- --replace.")
     }
+    let prior = existing ? try verify(target) : nil
+    if let prior = prior, prior.compare(version, options: .numeric) == .orderedDescending {
+        throw Failure("Folio \(prior) is newer than \(version). Keeping the installed app.")
+    }
+    if handoff && (prior == nil || prior == version) {
+        throw Failure("The new version must be newer than the installed app.")
+    }
 
-    // Keep staging on the target volume. Only swap a fully copied and verified app into place.
+    // Only the verified copy is swapped in. The old bundle stays available
+    // for rollback until Launch Services accepts the new one.
     let staging = applications.appendingPathComponent(".folio-install-\(UUID().uuidString)")
     try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     defer { try? files.removeItem(at: staging) }
@@ -68,11 +103,21 @@ func install() throws {
     try run("/usr/bin/ditto", [source.path, copy.path])
     guard try verify(copy) == version else { throw Failure("The copied version changed.") }
     try checkLocalBuild(copy)
-    if existing {
-        let prior = try verify(target)
-        guard prior.compare(version, options: .numeric) != .orderedDescending else {
-            throw Failure("Folio \(prior) is newer than \(version). Keeping the installed app.")
+    if handoff {
+        // The reader only closes after all copying and permission checks pass.
+        let parent = getppid()
+        guard parent > 1, String(parent) == args[1], files.changeCurrentDirectoryPath(applications.path) else {
+            throw Failure("The original reader is no longer available.")
         }
+        FileHandle.standardOutput.write(Data("FOLIO_READY\n".utf8))
+        guard readLine() == "INSTALL" else { throw Failure("Update cancelled.") }
+        let deadline = Date().addingTimeInterval(60)
+        while getppid() == parent && Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
+        guard getppid() != parent, try verify(target) == prior else {
+            throw Failure("The running app did not quit or was changed during the update.")
+        }
+    }
+    if existing {
         guard NSRunningApplication.runningApplications(withBundleIdentifier: "app.folio.reader").isEmpty else {
             throw Failure("Quit Folio before updating.")
         }
@@ -81,7 +126,22 @@ func install() throws {
     guard renamex_np(copy.path, target.path, mode) == 0 else {
         throw Failure("Could not install Folio: \(String(cString: strerror(errno))).")
     }
-    print("Installed Folio \(version) at \(target.path)")
+    if handoff {
+        // The isolated handoff tests never open a GUI on a developer's Mac.
+        if userOnly && env["FOLIO_TEST_HIDDEN"] == "1" { return }
+        unsetenv("ELECTRON_RUN_AS_NODE")
+        do {
+            try run("/usr/bin/open", [target.path])
+        } catch {
+            if renamex_np(copy.path, target.path, UInt32(RENAME_SWAP)) == 0 {
+                try? run("/usr/bin/open", [target.path])
+            }
+            throw error
+        }
+    } else {
+        print("Installed Folio \(version) at \(target.path)")
+        print("Open \(target == personal ? "~/Applications" : "/Applications") in Finder and double-click Folio.")
+    }
 }
 
 do { try install() }

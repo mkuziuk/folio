@@ -10,10 +10,13 @@ import {
   shell,
 } from 'electron'
 import type { MenuItemConstructorOptions as MenuItem } from 'electron'
-import { basename, extname, join, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { copyFile, readFile, writeFile, stat } from 'node:fs/promises'
-import { createReadStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { Updates } from './updates/controller'
+import { updateKind } from './updates/release'
+import { installedMac } from './updates/mac'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
@@ -39,6 +42,8 @@ let win: BrowserWindow | null = null
 let storage: Storage
 let codex: Codex
 const recognition = new Recognition(join(assets, 'native', isMac ? 'recognize' : 'recognize.cjs'))
+let updates: Updates
+let showUpdates = false
 let ready = false
 const startupFiles = (argv: string[], cwd: string) =>
   isMac ? [] : launchDocuments(argv.slice(app.isPackaged ? 1 : 2), cwd)
@@ -159,6 +164,15 @@ function installMenus() {
         label: 'Folio',
         submenu: [
           { role: 'about' },
+          {
+            label: 'Check for Updates…',
+            click: () => {
+              if (!win || !ready) {
+                showUpdates = true
+                if (!win) createWindow()
+              } else command('updates')
+            },
+          },
           line,
           item('Settings…', 'settings', 'CommandOrControl+,'),
           line,
@@ -368,6 +382,8 @@ type AsyncApi = {
 function installHandlers() {
   const actions: Omit<AsyncApi, 'drop'> & { drop: (paths: string[]) => ReturnType<Folio['drop']> } =
     {
+      updateStatus: async () => updates.state,
+      updateApp: (action) => updates.run(action),
       library: async () => storage.library,
       update: async (a) => {
         storage.update(a)
@@ -537,6 +553,10 @@ function installHandlers() {
   ipcMain.on('folio:ready', (e) => {
     checkSource(e)
     ready = true
+    if (showUpdates) {
+      showUpdates = false
+      command('updates')
+    }
     ingest()
   })
 }
@@ -578,6 +598,26 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.webRequest.onBeforeRequest((details, cb) => {
       cb({ cancel: !/^(folio:|data:|blob:|devtools:|chrome-extension:)/.test(details.url) })
     })
+    const portable =
+      process.platform === 'win32'
+        ? existsSync(join(dirname(process.execPath), 'INSTALL.txt'))
+        : process.execPath !== '/opt/folio/Folio'
+    updates = new Updates({
+      kind: updateKind(process.platform, portable),
+      current: app.getVersion(),
+      arch: process.arch,
+      macTarget: app.isPackaged && !hiddenTest ? installedMac(process.execPath) : undefined,
+      downloads: () => app.getPath('downloads'),
+      status: (state) => send('update-status', state),
+      busy: () => !!importController || codex.busy,
+      open: async (file) => (hiddenTest ? 'Blocked in tests' : shell.openPath(file)),
+      reveal: (file) => {
+        if (!hiddenTest) shell.showItemInFolder(file)
+      },
+      quit: () => {
+        if (!hiddenTest) app.quit()
+      },
+    })
     installHandlers()
     installMenus()
     createWindow()
@@ -587,6 +627,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit()
   })
   app.on('will-quit', () => {
+    updates?.close()
     codex?.close()
     recognition.close()
     storage?.close()

@@ -15,6 +15,9 @@ const watch = <T>(name: string, handler: (item: T) => void) => {
 }
 const api: Folio = {
   platform: () => process.platform,
+  updateStatus: () => invoke('updateStatus'),
+  updateApp: (action) => invoke('updateApp', action),
+  onUpdateStatus: (handler) => watch('update-status', handler),
   library: () => invoke('library'),
   update: (action) => invoke('update', action),
   choose: (directory) => invoke('choose', directory),

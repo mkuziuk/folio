@@ -239,6 +239,9 @@ export class Codex {
   private pending = new Map<number, Request>()
   private calls = new Map<string, ToolWait>()
   private active?: Active
+  get busy() {
+    return !!this.active
+  }
   constructor(
     private cwd: string,
     private event: (e: ChatEvent) => void,

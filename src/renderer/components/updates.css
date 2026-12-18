@@ -1,0 +1,66 @@
+.software-update {
+  width: min(460px, 94vw);
+}
+.update-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 6px 0 20px;
+}
+.update-symbol {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--accent-tint);
+  border-radius: 14px;
+}
+.update-summary h3 {
+  font-size: 15px;
+  font-weight: 580;
+  margin: 0 0 4px;
+}
+.update-summary p {
+  margin: 0;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.update-meta,
+.update-progress,
+.software-update .btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.update-meta,
+.update-progress {
+  color: var(--sub);
+  font-size: 12px;
+  margin-top: 10px;
+}
+.update-meta svg {
+  color: var(--accent);
+}
+.update-progress {
+  margin: 0 0 16px;
+  font-variant-numeric: tabular-nums;
+}
+.update-progress progress {
+  accent-color: var(--accent);
+  flex: 1;
+  height: 6px;
+}
+.software-update .setting-row {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.software-update .actions {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.software-update .actions:empty {
+  display: none;
+}

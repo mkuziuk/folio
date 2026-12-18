@@ -2,13 +2,14 @@
 set -euo pipefail
 
 [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+export FOLIO_INSTALL_USER_ONLY=1
 mount="$RUNNER_TEMP/FolioMount"
 copy="$RUNNER_TEMP/Installed Apps/Folio.app"
 download="$RUNNER_TEMP/Browser download"
-blocked="$download/release/Folio.app"
+blocked="$download/release/.mac.noindex/Folio.app"
 installed="$HOME/Applications/Folio.app"
 [[ ! -e "$installed" && ! -L "$installed" ]]
-mkdir -p "$mount" "$RUNNER_TEMP/Installed Apps" "$download/release"
+mkdir -p "$mount" "$RUNNER_TEMP/Installed Apps" "$download/release/.mac.noindex"
 
 copy_from_disk() (
   hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$1"
@@ -72,3 +73,6 @@ xattr -p com.apple.quarantine "$blocked"
 swift tests/fixtures/launch-mac.swift
 # Editor terminals can set this flag even when the user has not configured it.
 ELECTRON_RUN_AS_NODE=1 swift tests/fixtures/launch-mac.swift
+
+# Exercise a real two-process replacement, without launching a visible app.
+node tests/fixtures/update-mac.mjs

@@ -35,6 +35,12 @@ for (const [path, pkg] of Object.entries(lock.packages)) {
   if (known.has(key)) continue
   known.add(key)
   const notices = await licenses(path)
+  // @sigstore/verify omits the repository's Apache license from its npm tarball.
+  if (name === '@sigstore/verify' && !notices.length)
+    notices.push(
+      'Copyright 2023 The Sigstore Authors. https://github.com/sigstore/sigstore-js',
+      await read('node_modules/@sigstore/bundle/LICENSE'),
+    )
   if (name.startsWith('@tesseract.js-data/'))
     notices.push(
       'Tesseract language data from https://github.com/naptha/tessdata, Apache License 2.0. ' +

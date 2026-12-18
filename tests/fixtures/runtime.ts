@@ -27,7 +27,7 @@ export function testExecutable(packaged?: string) {
     process.env.RUNNER_ENVIRONMENT === 'github-hosted'
   )
     return join(source, 'Contents/MacOS/Folio')
-  const base = resolve('dist', 'test-hosts')
+  const base = resolve('dist', '.test-hosts.noindex')
   const id = createHash('sha256')
     .update('folio-hidden-v1')
     .update(source)

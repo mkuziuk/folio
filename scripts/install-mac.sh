@@ -4,10 +4,19 @@ set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
 fail() { printf '%s\n' "$1" >&2; exit 1; }
-[[ $# = 0 || ( $# = 1 && $1 = --replace ) ]] || fail "Usage: $0 [--replace]"
+stage=
+case "${1:-}" in
+  '') [[ $# = 0 ]] || fail 'Invalid installer option.' ;;
+  --replace) [[ $# = 1 ]] || fail "Usage: $0 [--replace]" ;;
+  --stage)
+    [[ $# = 2 && $2 = /* && -d $2 && ! -L $2 && ! -e $2/Folio.app && ! -e $2/install-folio ]] ||
+      fail 'Expected an empty, private update folder.'
+    stage=$2 ;;
+  *) fail "Usage: $0 [--replace]" ;;
+esac
 [[ $(uname -s) = Darwin ]] || fail 'This installer is for macOS.'
 [[ $EUID -ne 0 ]] || fail 'Run this as your normal user, without sudo.'
-if [[ -e "$HOME/Applications/Folio.app" && $# = 0 ]]; then
+if [[ $# = 0 && ( -e "$HOME/Applications/Folio.app" || ( ${FOLIO_INSTALL_USER_ONLY:-0} != 1 && -e /Applications/Folio.app ) ) ]]; then
   fail "Folio is already installed. To update, quit Folio and run \"$0\" --replace"
 fi
 
@@ -53,5 +62,11 @@ cd source
 folio_version=$(node -p 'require("./package.json").version')
 echo "Building Folio $folio_version on this Mac..."
 npm ci --include=dev --include=optional --no-fund --no-audit
-npm run install:mac -- "$@"
-echo 'Open Finder, press Shift-Command-G, enter ~/Applications and double-click Folio there.'
+if [[ -n $stage ]]; then
+  npm run package
+  ditto release/.mac.noindex/Folio.app "$stage/Folio.app"
+  codesign --verify --deep --strict "$stage/Folio.app"
+  swiftc scripts/install-mac.swift -o "$stage/install-folio"
+else
+  npm run install:mac -- "$@"
+fi
