@@ -3,6 +3,7 @@ import type { Book, FileInfo, Meta } from '../../shared/model'
 import type { BookSource, FixedSource, PasswordRequest } from './types'
 import { fetchBook, fixedImage } from './media'
 import { unzip, type ZipContents } from './archive'
+import { epubRanges } from './epubRanges'
 import {
   ebookMetadata,
   flowSource,
@@ -31,6 +32,8 @@ async function parse(
     const { pdfSource } = await import('./pdf')
     return { kind: 'fixed', fixed: await pdfSource(info, password, metadata, signal) }
   }
+  const ranges = await epubRanges(info, metadata, signal)
+  if (ranges) return parseEbook(await unzip(ranges, !metadata), info, metadata, signal)
   const file = await fetchBook(info, signal)
   signal?.throwIfAborted()
   if (info.format === 'djvu') return { kind: 'fixed', fixed: await djvuSource(file, info) }
@@ -62,7 +65,8 @@ async function parse(
   }
   let zip: ZipContents | undefined
   try {
-    if (magic[0] === 80 && magic[1] === 75) zip = await unzip(file)
+    if (magic[0] === 80 && magic[1] === 75)
+      zip = await unzip(file, !metadata && info.format === 'ebook')
     if (
       zip &&
       (info.extension === 'fb3' ||
@@ -91,20 +95,32 @@ async function parse(
         fixed: zip ? await cbzSource(zip, info) : await archiveSource(file, info),
       }
     }
-    const ebook = await makeEbook(file, zip)
-    try {
-      signal?.throwIfAborted()
-      if (!metadata || !ebook.getCover) {
-        const fixed = await plateEdition(ebook, info, () => zip?.close(), signal)
-        if (fixed) return { kind: 'fixed', fixed }
-      }
-      return { kind: 'ebook', ebook, close: () => zip?.close() }
-    } catch (e) {
-      ebook.destroy?.()
-      throw e
-    }
+    return parseEbook(zip ?? file, info, metadata, signal)
   } catch (e) {
     zip?.close()
+    throw e
+  }
+}
+
+async function parseEbook(
+  input: File | ZipContents,
+  info: FileInfo,
+  metadata: boolean,
+  signal?: AbortSignal,
+): Promise<Parsed> {
+  const close = input instanceof File ? () => {} : input.close
+  let ebook: Awaited<ReturnType<typeof makeEbook>> | undefined
+  try {
+    ebook = await makeEbook(input)
+    signal?.throwIfAborted()
+    if (!metadata || !ebook.getCover) {
+      const fixed = await plateEdition(ebook, info, close, signal)
+      if (fixed) return { kind: 'fixed', fixed }
+    }
+    return { kind: 'ebook', ebook, close }
+  } catch (e) {
+    ebook?.destroy?.()
+    close()
     throw e
   }
 }

@@ -81,6 +81,9 @@
   overflow: auto;
 }
 .rich-text .katex-display {
+  /* KaTeX struts can add 1–2px of vertical overflow. Wheel events belong
+     to the conversation or note, including over a wide expression. */
+  overflow-y: hidden;
   padding: 0.3em 0.2em;
   margin: 0.6em 0;
   overscroll-behavior-x: contain;

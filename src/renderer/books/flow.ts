@@ -1,8 +1,10 @@
 import DOMPurify from 'dompurify'
+import { unzlibSync } from 'fflate'
 import { clean, titleFromName } from '../../shared/model'
 import type { Book, FileInfo, Meta } from '../../shared/model'
 import type { Ebook, ESection, FlowChapter, FlowSource, NavNode } from './types'
-import { imageType, type ZipContents } from './archive'
+import type { ZipContents } from './archive'
+import { illustrations } from './illustrations'
 import { imageCover } from './media'
 import { decodeText } from './text'
 
@@ -19,7 +21,8 @@ export function field(value: unknown): string {
   return ''
 }
 
-export async function makeEbook(file: Blob, zip?: ZipContents): Promise<Ebook> {
+export async function makeEbook(file: File | ZipContents): Promise<Ebook> {
+  const zip = file instanceof File ? undefined : file
   let book: Ebook
   if (zip?.files.has('META-INF/container.xml')) {
     const { EPUB } = await import('foliate-js/epub.js')
@@ -27,17 +30,14 @@ export async function makeEbook(file: Blob, zip?: ZipContents): Promise<Ebook> {
     if (encryption && /(?:Algorithm|algorithm)=["'][^"']*(?:aes|tripledes)/i.test(encryption))
       throw new Error('This edition appears to have DRM. Please import an unlocked copy.')
     book = await new EPUB(zip.loader).init()
+    book.pictureSize = zip.pictureSize
   } else {
     const fb = zip?.loader.entries.find((e) => /\.fb2$/i.test(e.filename))
-    const mobi = zip ? false : await (await import('foliate-js/mobi.js')).isMOBI(file as File)
-    if (mobi) {
-      const [{ MOBI }, { unzlibSync }] = await Promise.all([
-        import('foliate-js/mobi.js'),
-        import('fflate'),
-      ])
-      book = await new MOBI({ unzlib: unzlibSync }).open(file as File)
+    if (file instanceof File && (await (await import('foliate-js/mobi.js')).isMOBI(file))) {
+      const { MOBI } = await import('foliate-js/mobi.js')
+      book = await new MOBI({ unzlib: unzlibSync }).open(file)
     } else {
-      const data = fb ? await zip!.loader.loadBlob(fb.filename) : file
+      const data = file instanceof File ? file : fb && (await file.loader.loadBlob(fb.filename))
       if (!data) throw new Error('No FictionBook document found.')
       const { makeFB2 } = await import('foliate-js/fb2.js')
       book = await makeFB2(data)
@@ -82,7 +82,6 @@ const rewrite: Record<string, string> = {
   tt: 'code',
   big: 'strong',
 }
-const safeMedia = /^(?:blob:|data:image\/(?:png|jpeg|jpg|gif|webp|svg\+xml|avif|bmp);)/i
 const parser = new DOMParser()
 function maybeDecode(s: string) {
   try {
@@ -189,87 +188,13 @@ export async function flowSource(
   if (markdown) content.dataset.markdown = 'true'
   const language = field(book.metadata?.language).split(',')[0]
   if (language) content.lang = language
-  const urls = new Set<string>()
-  const blobs = new Map<string, Promise<string>>()
+  const figures = illustrations(book)
   const records: SectionInfo[] = []
   const links: Link[] = []
-  const media: Promise<void>[] = []
-  let disposed = false
-  const makeURL = (blob: Blob) => {
-    if (disposed) return ''
-    const src = URL.createObjectURL(blob)
-    urls.add(src)
-    return src
-  }
   const dispose = () => {
-    if (disposed) return
-    disposed = true
-    urls.forEach((s) => URL.revokeObjectURL(s))
+    figures.dispose()
     book.destroy?.()
     close()
-  }
-
-  async function localImage(src: string, section: ESection) {
-    const cleanSrc = src.trim()
-    if (safeMedia.test(cleanSrc)) return cleanSrc
-    if (!book.loadBlob || !section.resolveHref || /^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(cleanSrc))
-      return ''
-    const path = section.resolveHref(cleanSrc).split('#')[0]
-    if (!path) return ''
-    if (!blobs.has(path)) {
-      const pending = Promise.resolve(book.loadBlob(path)).then((blob) => {
-        if (!blob) return ''
-        return makeURL(
-          imageType(path) && !blob.type ? new Blob([blob], { type: imageType(path) }) : blob,
-        )
-      })
-      blobs.set(path, pending)
-    }
-    return blobs.get(path)!
-  }
-  function addImage(original: Element, parent: HTMLElement, section: SectionInfo) {
-    const image = document.createElement('img')
-    const graphic = original.localName === 'svg'
-    const nested = graphic ? original.querySelector('image') : null
-    const src = nested
-      ? nested.getAttribute('href') || nested.getAttribute('xlink:href')
-      : original.getAttribute('src')
-    image.alt = original.getAttribute('alt') || original.querySelector('title')?.textContent || ''
-    if (
-      (graphic && !src) ||
-      (src && (/\.svg(?:[?#]|$)/i.test(src) || /^data:image\/svg\+xml/i.test(src)))
-    )
-      image.dataset.vector = 'true'
-    image.decoding = 'async'
-    image.draggable = false
-    const inline = (original.getAttribute('height') || '').match(/^(\d+)(?:px)?$/)
-    if (inline && Number(inline[1]) <= 44) image.dataset.inline = 'true'
-    if (original.getAttribute('epub:type')?.includes('black-on-transparent'))
-      image.dataset.ink = 'true'
-    const anchor = original.getAttribute('id')
-    if (anchor) section.ids.set(anchor, image)
-    parent.append(image)
-    if (graphic && !src) {
-      const svg = DOMPurify.sanitize(original.outerHTML, {
-        USE_PROFILES: { svg: true, svgFilters: true },
-        FORBID_TAGS: ['foreignObject', 'script', 'animate', 'set'],
-      })
-      const doc = parser.parseFromString(svg, 'image/svg+xml')
-      doc.documentElement.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-      image.src = makeURL(
-        new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' }),
-      )
-    } else if (src) {
-      media.push(
-        localImage(src, section.raw)
-          .then((path) => {
-            if (path && safeMedia.test(path)) image.src = path
-            else if (image.alt) image.replaceWith(document.createTextNode(image.alt))
-            else image.remove()
-          })
-          .catch(() => image.remove()),
-      )
-    } else image.remove()
   }
 
   function copyNodes(
@@ -305,7 +230,7 @@ export async function flowSource(
     )
       return
     if (tag === 'img' || tag === 'svg') {
-      addImage(original, parent, section)
+      figures.add(original, parent, section.raw, section.ids)
       return
     }
     if (tag === 'math') {
@@ -396,7 +321,14 @@ export async function flowSource(
   }
 
   try {
+    let lastYield = performance.now()
     for (const [index, raw] of book.sections.entries()) {
+      // Yield based on time so thousands of short chapters stay responsive
+      // without waiting on a timer for every few pages.
+      if (performance.now() - lastYield > 12) {
+        await new Promise((resolve) => setTimeout(resolve, 0))
+        lastYield = performance.now()
+      }
       signal?.throwIfAborted()
       const doc = simple ? source : await readSection(book, raw)
       const section = document.createElement('section')
@@ -417,9 +349,10 @@ export async function flowSource(
       }
       if (doc.body?.id) record.ids.set(doc.body.id, section)
       for (const node of doc.body?.childNodes ?? []) copyNodes(node, section, record)
-      if (!section.textContent?.trim() && !section.querySelector('img,math')) continue
-      if (!section.textContent?.trim() && section.querySelector('img'))
-        section.classList.add('flow-plate')
+      if (!section.textContent?.trim()) {
+        if (section.querySelector('img')) section.classList.add('flow-plate')
+        else if (!section.querySelector('math')) continue
+      }
       const head = section.querySelector<HTMLElement>('h1,h2,h3')
       const ordinal = head?.dataset.semantic?.includes('ordinal')
       if (head && ordinal && /^[IVXLCDM]+$/i.test(head.textContent?.trim() ?? '')) {
@@ -435,12 +368,11 @@ export async function flowSource(
       if (!record.title) record.title = clean(head?.textContent ?? '')
       records.push(record)
       content.append(section)
-      if (index % 35 === 34) await new Promise((r) => setTimeout(r, 0))
     }
     signal?.throwIfAborted()
-    await Promise.all(media)
+    await figures.prepare(signal)
     signal?.throwIfAborted()
-    if (!content.textContent?.trim() && !content.querySelector('img[src],math'))
+    if (!content.textContent?.trim() && !content.querySelector('img[src],img[loading=lazy],math'))
       throw new Error('The book contains no readable pages.')
     if (markdown)
       for (const table of content.querySelectorAll('table')) {
@@ -536,7 +468,7 @@ export async function flowSource(
           ) ?? main
         )?.el
       : (firstBody && (await resolve(firstBody.href))) || main?.el
-    return { kind: 'flow', content, chapters, initial, dispose }
+    return { kind: 'flow', content, chapters, initial, deferred: figures.deferred, dispose }
   } catch (e) {
     dispose()
     throw e

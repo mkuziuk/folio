@@ -182,7 +182,6 @@
 }
 .flow-book img {
   display: block;
-  width: auto;
   height: auto;
   max-height: calc(var(--page-h) - 2em);
   max-width: 100%;
@@ -192,8 +191,8 @@
   cursor: zoom-in;
   user-select: none;
 }
-.flow-book img:not([src]) {
-  display: none;
+.flow-book img:not([src], [data-missing]) {
+  visibility: hidden;
 }
 .flow-book img[data-inline] {
   display: inline-block;
@@ -446,8 +445,6 @@
    columns. Short math stays on the baseline and ordinary tables can paginate. */
 .flow-book [data-equation] {
   max-inline-size: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
   line-height: 1.15;
   vertical-align: middle;
   break-inside: avoid;
@@ -460,7 +457,17 @@
   display: block;
   margin: 0.8em 0;
   padding-block: 0.12em;
+}
+/* Continuous reading lets tall proofs grow with the page. Only a fixed
+   page can require vertical movement within an equation. */
+.flow-host:not([data-mode='scroll']) .flow-book [data-equation='block'] {
   max-height: calc(var(--page-h) - 2em);
+}
+.flow-book [data-equation][data-pan] {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.flow-book [data-equation][data-pan-y] {
   overflow-y: auto;
 }
 .flow-book [data-equation] math {
@@ -495,8 +502,8 @@
   max-inline-size: 24em;
   hyphens: none;
 }
-.flow-book :is([data-equation], [data-wide]) {
-  overscroll-behavior: contain;
+.flow-book [data-pan] {
+  overscroll-behavior-x: contain;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--ink-sub) 47%, transparent) transparent;
 }

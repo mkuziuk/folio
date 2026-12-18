@@ -44,7 +44,11 @@ export async function pageImage(index: TextIndex, start: number, end: number, st
       continue
     }
     try {
-      if (!original.complete) await original.decode()
+      image.loading = 'eager'
+      if (!original.complete) {
+        original.loading = 'eager'
+        await original.decode()
+      }
       image.src = resizeImage(original, 1750)
       image.style.width = original.offsetWidth + 'px'
     } catch {

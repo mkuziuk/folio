@@ -10,6 +10,13 @@ import type {
   TextSpan,
 } from '../../shared/model'
 import type { Chapter } from '../books/types'
+import { clamp } from '../../shared/model'
+
+// The restored chat and its loading placeholder must occupy the same space.
+// Otherwise the reader paginates once for each width as the panel opens.
+export function chatPanelWidth(preferred = 700, viewport = window.innerWidth) {
+  return clamp(Math.round(preferred), 318, Math.min(700, viewport - 380))
+}
 
 export type Hit = Location & { before: string; match: string; after: string; span: TextSpan }
 export type SelectionInfo = {

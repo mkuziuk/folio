@@ -10,13 +10,12 @@ import {
   FilePlus2,
   FileText,
   FolderOpen,
-  Image,
+  LockKeyhole,
   LockKeyholeOpen,
   NotebookPen,
   Paperclip,
   Plus,
   Scan,
-  Search,
   ShieldCheck,
   Square,
   X,
@@ -181,22 +180,6 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
           <button
             onClick={() => {
               setOpen(false)
-              props.findPassage()
-            }}
-          >
-            <Search size={16} />
-            Find a passage…
-          </button>
-          <button
-            onClick={() => void addPages([page], true)}
-            disabled={!session.selection?.model.images || busy}
-          >
-            <Image size={16} />
-            Include page image
-          </button>
-          <button
-            onClick={() => {
-              setOpen(false)
               selectArea()
             }}
           >
@@ -218,17 +201,6 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
               {session.folder ? 'Change folder…' : 'Connect folder…'}
             </button>
           )}
-          <button
-            disabled={!session.fullAccess && (!!session.working || session.switching)}
-            onClick={() => {
-              setOpen(false)
-              if (session.fullAccess) session.disconnectFullAccess()
-              else void session.enableFullAccess()
-            }}
-          >
-            <LockKeyholeOpen size={16} />
-            {session.fullAccess ? 'Turn off full access' : 'Enable full access'}
-          </button>
         </>
       ) : (
         <>
@@ -361,90 +333,88 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
   )
 }
 
-export function Permissions({ session }: { session: ChatSession }) {
-  const [open, setOpen] = useState(false)
+function Permissions({ session }: { session: ChatSession }) {
   const full = !!session.fullAccess
   const {
     library: { settings },
     configure,
   } = useApp()
+  const scope = !settings.allowBookSearch
+    ? 'Attached only'
+    : settings.preventSpoilers
+      ? 'No spoilers'
+      : 'Book access'
   return (
-    <Pop
-      label="Book access"
-      open={open}
-      onOpenChange={setOpen}
-      className="book-access"
-      align="end"
-      side="top"
-      trigger={
-        <button
-          className={cx('access-btn', full && 'full-access')}
-          aria-label={full ? 'Full access' : 'Book access'}
-          type="button"
-          title={full ? 'Full computer access is on for this chat' : 'Book access'}
-        >
-          {full ? (
-            <LockKeyholeOpen size={13} />
-          ) : settings.preventSpoilers ? (
-            <EyeOff size={13} />
-          ) : settings.allowBookSearch ? (
-            <BookOpen size={13} />
-          ) : (
-            <ShieldCheck size={13} />
-          )}
-          {full
-            ? 'Full access'
-            : settings.allowBookSearch
-              ? settings.preventSpoilers
-                ? 'No spoilers'
-                : 'Book access'
-              : 'Attached only'}
-        </button>
-      }
-    >
-      <h3>Book access</h3>
-      <Row
-        label="Search the open book"
-        description="Codex can look up passages and other pages in this book."
+    <>
+      <button
+        type="button"
+        className={cx('access-btn', full && 'full-access')}
+        aria-label="Full access"
+        aria-pressed={full}
+        disabled={session.switching || (!full && !!session.working)}
+        title={
+          full
+            ? session.working
+              ? 'Stop answer and turn off full access'
+              : 'Turn off full access. New chats started here will also have it off.'
+            : 'Allow commands, network access and file changes or deletions. New chats started here inherit this choice.'
+        }
+        onClick={() => {
+          if (full) session.disconnectFullAccess()
+          else void session.enableFullAccess()
+        }}
       >
-        <Toggle
+        {full ? <LockKeyholeOpen size={13} /> : <LockKeyhole size={13} />}
+        Full access
+      </button>
+      <Pop
+        label="Book access"
+        className="book-access"
+        align="start"
+        side="top"
+        trigger={
+          <button
+            className="access-btn book-scope"
+            aria-label="Book access"
+            type="button"
+            title="Book search and spoiler settings"
+          >
+            {!settings.allowBookSearch ? (
+              <ShieldCheck size={14} />
+            ) : settings.preventSpoilers ? (
+              <EyeOff size={14} />
+            ) : (
+              <BookOpen size={14} />
+            )}
+            {scope !== 'Book access' && <span>{scope}</span>}
+          </button>
+        }
+      >
+        <h3>Book access</h3>
+        <Row
           label="Search the open book"
-          checked={settings.allowBookSearch}
-          onChange={(allowBookSearch) => configure({ allowBookSearch })}
-        />
-      </Row>
-      <Row label="Avoid spoilers" description="Limit lookups to the open page and earlier pages.">
-        <Toggle
-          label="Avoid spoilers"
-          checked={settings.preventSpoilers}
-          onChange={(preventSpoilers) => configure({ preventSpoilers })}
-        />
-      </Row>
-      <div className="access-choice">
-        <h3>{full ? 'Full access is on' : 'Full access'}</h3>
+          description="Codex can look up passages and other pages in this book."
+        >
+          <Toggle
+            label="Search the open book"
+            checked={settings.allowBookSearch}
+            onChange={(allowBookSearch) => configure({ allowBookSearch })}
+          />
+        </Row>
+        <Row label="Avoid spoilers" description="Limit lookups to the open page and earlier pages.">
+          <Toggle
+            label="Avoid spoilers"
+            checked={settings.preventSpoilers}
+            onChange={(preventSpoilers) => configure({ preventSpoilers })}
+          />
+        </Row>
         <p>
           {full
-            ? 'Commands can reach files outside this book and bypass page limits. Remembered for this chat until you turn it off.'
-            : 'Codex can run commands, use the network and read, change or delete files on this computer. This chat will remember your choice.'}
+            ? 'Full access is on. These limits apply to book lookups. Commands can access other pages and files, change or delete files, and use the network.'
+            : 'Your question, attachments, book details and recent chat history go to your signed-in Codex CLI.'}
         </p>
-        <button
-          type="button"
-          className="btn toned"
-          disabled={!full && (!!session.working || session.switching)}
-          onClick={() => {
-            setOpen(false)
-            if (full) session.disconnectFullAccess()
-            else void session.enableFullAccess()
-          }}
-        >
-          {full ? 'Turn off full access' : 'Enable full access'}
-        </button>
-      </div>
-      <p>
-        Your question, attachments, book details and recent chat history go to your signed-in Codex
-        CLI. Files it reads may also be shared.
-      </p>
-    </Pop>
+      </Pop>
+    </>
   )
 }
 

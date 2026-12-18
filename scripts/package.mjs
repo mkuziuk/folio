@@ -9,8 +9,12 @@ import './notices.mjs'
 const { platform, arch } = process
 const mac = platform === 'darwin'
 const windows = platform === 'win32'
-if (!['linux', 'darwin', 'win32'].includes(platform) || !['x64', 'arm64'].includes(arch))
-  throw new Error('Folio packages support macOS, Windows and Linux on x64 or arm64.')
+if (
+  mac
+    ? arch !== 'arm64'
+    : !['linux', 'win32'].includes(platform) || !['x64', 'arm64'].includes(arch)
+)
+  throw new Error('Build on an Apple silicon Mac or on Windows or Linux with x64 or Arm64.')
 const root = resolve('dist/package')
 const out = resolve(mac ? 'dist/.packaged.noindex' : 'dist/packaged')
 const release = resolve('release', mac ? '.mac.noindex/Folio.app' : 'Folio')

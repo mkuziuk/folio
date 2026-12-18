@@ -69,9 +69,10 @@ describe('stable Folio updates', () => {
     }
     expect(candidate(latest, '1.2.1', 'mac', 'arm64')).toEqual(release)
   })
-  it('selects the installed format and architecture for all ten official artifacts', () => {
+  it('restricts Mac updates to Apple silicon and supports both Windows and Linux architectures', () => {
+    expect(fileName(updateKind('darwin', false), 'arm64')).toBe('Folio-macOS-arm64.dmg')
+    expect(() => candidate(latest, '1.2.1', 'mac', 'x64')).toThrow(/Apple silicon/)
     for (const arch of ['x64', 'arm64']) {
-      expect(fileName(updateKind('darwin', false), arch)).toBe('Folio-macOS-' + arch + '.dmg')
       expect(fileName(updateKind('win32', false), arch)).toBe(
         'Folio-Windows-' + arch + '-Setup.exe',
       )

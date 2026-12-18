@@ -14,6 +14,8 @@ execFileSync(
     'reference-folder.spec.ts',
     'full-access.spec.ts',
     'workspace.spec.ts',
+    'equations.spec.ts',
+    'epub.spec.ts',
   ],
   {
     env: { ...process.env, FOLIO_TEST_APP: packaged },

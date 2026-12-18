@@ -355,7 +355,7 @@
   border-top: 1px solid var(--ink-line);
 }
 .chat-loading {
-  width: var(--chat-width, 370px);
+  flex: none;
   display: grid;
   place-items: center;
 }

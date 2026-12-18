@@ -18,7 +18,7 @@ import { join, relative, resolve } from 'node:path'
 const { arch, platform, env } = process
 const { version, homepage } = JSON.parse(await readFile('package.json', 'utf8'))
 assert.match(version, /^\d+\.\d+\.\d+$/)
-assert(['arm64', 'x64'].includes(arch))
+assert(arch === 'arm64' || (arch === 'x64' && platform !== 'darwin'))
 const files = resolve('release/files')
 const app = resolve(platform === 'darwin' ? 'release/.mac.noindex/Folio' : 'release/Folio')
 const run = (binary, ...args) => execFileSync(binary, args, { stdio: 'inherit' })
@@ -26,7 +26,7 @@ await mkdir(files, { recursive: true })
 const staging = await mkdtemp(resolve('dist/.distribution-'))
 
 async function mac() {
-  const output = join(files, 'Folio-macOS-' + arch + '.dmg')
+  const output = join(files, 'Folio-macOS-arm64.dmg')
   run('/usr/bin/ditto', app + '.app', join(staging, 'Folio.app'))
   await symlink('/Applications', join(staging, 'Applications'))
   await copyFile('resources/packaging/install-mac.txt', join(staging, 'Install Folio.txt'))

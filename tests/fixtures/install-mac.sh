@@ -17,6 +17,7 @@ copy_from_disk() (
   test "$(readlink "$mount/Applications")" = /Applications
   cmp resources/packaging/install-mac.txt "$mount/Install Folio.txt"
   codesign --verify --deep --strict "$mount/Folio.app"
+  test "$(lipo -archs "$mount/Folio.app/Contents/MacOS/Folio")" = arm64
   ditto "$mount/Folio.app" "$2"
   codesign --verify --deep --strict "$2"
 )

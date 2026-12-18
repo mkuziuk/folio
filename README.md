@@ -6,13 +6,13 @@ Read books, PDFs and Markdown offline. Take math notes or ask Codex about text a
 
 ## Install
 
-### macOS 13.5+ · Apple silicon and Intel
+### macOS 13.5+ · Apple silicon
 
 Build locally to avoid the unnotarized DMG. If needed, run `xcode-select --install` first. Then paste both lines into Terminal.
 
 ```sh
-git clone --depth 1 --branch v1.5.0 https://github.com/mkuziuk/folio.git Folio-1.5.0 &&
-./Folio-1.5.0/scripts/install-mac.sh
+git clone --depth 1 --branch v1.6.0 https://github.com/mkuziuk/folio.git Folio-1.6.0 &&
+./Folio-1.6.0/scripts/install-mac.sh
 ```
 
 Open **Folio** in Applications. Upgrading from 1.2? Quit Folio and add `--replace` to the second line. [Mac help](docs/install.md#build-on-your-mac)
@@ -39,7 +39,8 @@ Start **Folio** from the app menu or run `folio-reader`. [Other Linux desktops](
 | --- | --- | --- |
 | [Linux archive](docs/install.md#other-linux-desktops) | [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-x64.tar.gz) | [tar.gz](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Linux-arm64.tar.gz) |
 | [Windows portable](docs/install.md#windows) | [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-x64.zip) | [ZIP](https://github.com/mkuziuk/folio/releases/latest/download/Folio-Windows-arm64.zip) |
-| [macOS 13+ · unnotarized](docs/install.md#using-a-dmg) | [Intel DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-x64.dmg) | [Apple silicon DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-arm64.dmg) |
+
+**macOS 13+** · [Apple silicon DMG](https://github.com/mkuziuk/folio/releases/latest/download/Folio-macOS-arm64.dmg) ([unnotarized](docs/install.md#using-a-dmg))
 
 [All releases](https://github.com/mkuziuk/folio/releases) · [Verify a download](docs/install.md#verify-a-download) · [SHA-256 checksums](https://github.com/mkuziuk/folio/releases/latest/download/SHA256SUMS)
 
@@ -85,7 +86,7 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 ## Ask about a book
 
 - In [**Ask Codex**](docs/reading.png), choose a model, reasoning effort and speed.
-- Attach pages, passages, images or notes with **+**. Paste a screenshot, drop a document into the chat or use **+ → Attach files…**. You can compare a PDF or Word document without importing it into the library.
+- Attach pages, images or notes with **+**. Use **Search book** to attach a passage. Paste a screenshot, drop a document into the chat or use **+ → Attach files…**. You can compare a PDF or Word document without importing it into the library.
 - Folio remembers the last shelf and scroll position. Each book restores its open or closed chat panel and the conversation you selected. Each conversation keeps its draft, model, reasoning level, speed and current-page choice.
 - Replies appear in blocks as Codex writes. Click a citation to check the source or save a reply as a note.
 
@@ -94,7 +95,7 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 **Book access** controls page lookups. **Avoid spoilers** limits them to pages you’ve reached. You can still ask about the exact text you select, even if it wraps onto another page.
 
 - **+ → Connect folder…** gives this chat read-only access to PDF, text and Markdown references. Replies list the files and pages used.
-- **+ → Enable full access** turns it on immediately for this chat and remembers it after restarts. Codex can run commands, use the network, and read, change or delete files. Only enable it for material you trust. Choose **Full access → Turn off full access** to revoke it. New chats start with it off.
+- Click **Full access** beside **+** to turn it on or off immediately. It starts off in each book. New chats inherit the current chat’s setting in that book. Existing conversations keep their own choice after a restart. Codex can run commands, use the network, and read, change or delete files. Only enable it for material you trust.
 - Select a heading, choose **Ask Codex**, then ask “Move the note you just saved to this heading.” Codex can also add notes to selected text, images and areas. Open **Note saved** to read or edit the result.
 
 Ask “Update this document in place” to keep the same shelf entry and chat. **Undo edit** restores the previous version. To keep both editions, ask for a separate copy. [How editing works](docs/guide.md#what-gets-shared)
@@ -139,7 +140,7 @@ npm run test:package
 <details>
 <summary>Build requirements, testing and releases</summary>
 
-- **macOS** — Xcode Command Line Tools
+- **macOS** — Apple silicon, Arm64 Node.js and Xcode Command Line Tools
 - **Windows** — Inno Setup 6 for the installer
 - **Linux** — `dpkg-deb` and GNU tar
 
@@ -150,7 +151,7 @@ Package tests run offscreen with a temporary library and a simulated Codex CLI. 
 - `npm run dev` opens a visible window.
 - `FOLIO_USER_DATA` sets the library folder. `FOLIO_CODEX` sets the absolute CLI path.
 
-Run the [Release workflow](https://github.com/mkuziuk/folio/actions/workflows/release.yml) manually to test all six targets without publishing.
+Run the [Release workflow](https://github.com/mkuziuk/folio/actions/workflows/release.yml) manually to test all five targets without publishing.
 
 For a Microsoft Store submission, see [Windows packaging](docs/distribution.md#windows).
 

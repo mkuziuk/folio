@@ -69,8 +69,8 @@ export function Preferences({
       <div className="privacy-note">
         Books, progress, notes, and conversations are saved on this device. Sending a question
         shares its context through your signed-in Codex CLI. Full access permits commands and file
-        changes outside Folio. It stays on for that conversation until you turn it off. Reading
-        works offline.
+        changes outside Folio. New chats in this book start with the current chat’s access setting.
+        Reading works offline.
       </div>
       <button className="help-link" onClick={onGuide}>
         <BookOpen size={17} /> Guide & keyboard shortcuts <span className="grow" />

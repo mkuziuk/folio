@@ -482,6 +482,56 @@ describe('in-place edits', () => {
 })
 
 describe('saved workspaces', () => {
+  it('starts fresh chats with preferences from this book and leaves older chats alone', async () => {
+    const { id } = await add()
+    const select = (chatId: string) => db.update({ type: 'edit', ids: [id], changes: { chatId } })
+    const options = { model: 'active', effort: 'high', speed: 'fast' }
+    const save = (chatId: string) =>
+      db.saveChat({ id: chatId, bookId: id, title: chatId, updated: 1 })
+    save('legacy')
+    select('first')
+    db.saveDraft(id, 'first', { text: 'Keep this private', sharePage: false, options })
+    db.saveAccess(id, 'first', { kind: 'full' })
+    save('first')
+    select('second')
+    const inherited = { access: { kind: 'full' }, draft: { text: '', sharePage: false, options } }
+    expect(db.chatState(id, 'second')).toEqual(inherited)
+    // New chat again before typing or sending a message.
+    select('third')
+    db.discardEmptyChats(id, 'third')
+    db.close()
+    db = connect()
+    expect(db.chatState(id, 'third')).toEqual(inherited)
+    expect(db.history('third')).toEqual([])
+    save('third')
+    select('legacy')
+    expect(db.chatState(id, 'legacy')).toEqual({})
+    select('third')
+    db.saveAccess(id, 'third')
+    select('after-revocation')
+    expect(db.chatState(id, 'after-revocation').access).toBeUndefined()
+    select('first')
+    expect(db.chatState(id, 'first')).toMatchObject({
+      access: { kind: 'full' },
+      draft: { text: 'Keep this private' },
+    })
+    db.saveAccess(id, 'first', { kind: 'folder', root: temp, ino: 1, dev: 1 })
+    select('after-folder')
+    expect(db.chatState(id, 'after-folder')).toEqual({ draft: inherited.draft })
+    db.deleteChat('first')
+    expect(db.chatState(id, 'third').access).toBeUndefined()
+  })
+
+  it('does not re-enable access when the last conversation is deleted', async () => {
+    const { id } = await add()
+    db.update({ type: 'edit', ids: [id], changes: { chatId: 'old' } })
+    db.saveChat({ id: 'old', bookId: id, title: 'Later', updated: 1 })
+    db.saveAccess(id, 'old', { kind: 'full' })
+    db.deleteChat('old')
+    db.update({ type: 'edit', ids: [id], changes: { chatId: 'fresh' } })
+    expect(db.chatState(id, 'fresh').access).toBeUndefined()
+  })
+
   it('scopes permissions, drafts and options to the book and chat and forgets them on deletion', async () => {
     const { id: book } = await add()
     const chat = { id: 'lesson', bookId: book, title: 'Course', updated: 1 }

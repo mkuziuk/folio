@@ -45,7 +45,7 @@ import { PageNav } from './PageNav'
 import { FindBar, useFind } from './Find'
 import { BookPanel, type Panel } from './BookPanel'
 import type { Hit, SelectionInfo, ViewPort, ViewProps } from './viewer'
-import { chapterAt, emptySelection, scrollEdges, scrollMotion } from './viewer'
+import { chapterAt, chatPanelWidth, emptySelection, scrollEdges, scrollMotion } from './viewer'
 import { AreaPicker, SelectionMenu, useMarks } from './Annotations'
 import { NoteEditor, type NoteMode } from './NoteEditor'
 import { Lightbox } from './Lightbox'
@@ -53,6 +53,13 @@ import { useReading } from './useReading'
 import { useRecognition } from './useRecognition'
 
 const ChatPane = lazy(() => import('../chat/ChatPane'))
+
+function canPan(element: HTMLElement, horizontal: boolean, direction: number) {
+  if (horizontal) return element.scrollWidth > element.clientWidth + 1
+  if (!element.hasAttribute('data-pan-y')) return false
+  const edges = scrollEdges(element)
+  return direction < 0 ? edges.canPrev : edges.canNext
+}
 
 export function ReadingRoom({ book, source }: { book: Book; source: BookSource }) {
   const {
@@ -369,8 +376,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     const pan = e.target instanceof Element && e.target.closest<HTMLElement>('[data-pan]')
     if (pan && e.key.startsWith('Arrow')) {
       const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
-      if (horizontal ? pan.scrollWidth > pan.clientWidth : pan.scrollHeight > pan.clientHeight) {
-        const distance = (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) * 85
+      const distance = (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : -1) * 85
+      if (canPan(pan, horizontal, distance)) {
         pan.scrollBy(horizontal ? { left: distance } : { top: distance })
         e.preventDefault()
         return
@@ -470,11 +477,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       const doc = root.querySelector<HTMLElement>('.fixed-host')
       const horizontal = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)
       const pan = e.target.closest<HTMLElement>('[data-pan]')
-      if (
-        pan &&
-        (horizontal ? pan.scrollWidth > pan.clientWidth : pan.scrollHeight > pan.clientHeight)
-      )
-        return
+      if (pan && canPan(pan, horizontal, e.deltaY)) return
       if (
         doc &&
         (horizontal
@@ -540,6 +543,11 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     error,
   }
   const finalPage = reading && reading.position.page + reading.spread > reading.position.pages
+  const loadingChat = chat && (
+    <div className="chat-loading" style={{ width: chatPanelWidth(global.chatWidth) }}>
+      <Busy />
+    </div>
+  )
   return (
     <main
       className={cx(
@@ -805,14 +813,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         )}
         {lightbox && <Lightbox clip={lightbox} onClose={() => setLightbox(undefined)} ask={ask} />}
       </div>
-      {chatAwake && reading && port.current && (
-        <Suspense
-          fallback={
-            <div className="chat-loading">
-              <Busy />
-            </div>
-          }
-        >
+      {chatAwake && reading && port.current ? (
+        <Suspense fallback={loadingChat}>
           <ChatPane
             open={chat}
             close={() => setChat(false)}
@@ -824,10 +826,6 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             setClips={setAttachments}
             go={go}
             selectArea={togglePick}
-            findPassage={() => {
-              closeSelection()
-              setPanel('search')
-            }}
             zoom={setLightbox}
             marks={annotations.marks}
             readNote={(mark) => edit(mark, 'read')}
@@ -835,6 +833,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             saveAnswer={saveAnswer}
           />
         </Suspense>
+      ) : (
+        loadingChat
       )}
     </main>
   )

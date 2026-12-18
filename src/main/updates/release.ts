@@ -28,9 +28,12 @@ export function updateKind(platform: string, portable: boolean): UpdateKind {
   throw new UpdateError('Updates are unavailable on this system.')
 }
 export function fileName(kind: UpdateKind, arch: string) {
+  if (kind === 'mac') {
+    if (arch !== 'arm64') throw new UpdateError('Folio for Mac requires Apple silicon.')
+    return 'Folio-macOS-arm64.dmg'
+  }
   if (arch !== 'arm64' && arch !== 'x64') throw new UpdateError('This processor is not supported.')
   return {
-    mac: 'Folio-macOS-' + arch + '.dmg',
     setup: 'Folio-Windows-' + arch + '-Setup.exe',
     zip: 'Folio-Windows-' + arch + '.zip',
     deb: 'Folio-Linux-' + arch + '.deb',

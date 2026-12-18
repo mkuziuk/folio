@@ -193,6 +193,8 @@ export class Storage {
         throw new Error('Unknown book property.')
       if (action.changes.chatOpen !== undefined && typeof action.changes.chatOpen !== 'boolean')
         throw new Error('Invalid chat visibility.')
+      if (action.changes.title !== undefined && !clean(action.changes.title))
+        throw new Error('Please enter a title.')
       if (action.changes.chatId !== undefined) {
         const chatId = action.changes.chatId
         if (
@@ -204,9 +206,8 @@ export class Storage {
         const existing = this.db.prepare('SELECT book FROM chats WHERE id=?').get(chatId)
         if (existing && existing.book !== action.ids[0])
           throw new Error('Conversation belongs to a different book.')
+        if (!existing) this.inheritChatSettings(action.ids[0], chatId)
       }
-      if (action.changes.title !== undefined && !clean(action.changes.title))
-        throw new Error('Please enter a title.')
     }
     const next = reduceLibrary(this.library, action)
     if (action.type === 'remove') return this.remove(action.ids, next)
@@ -684,6 +685,25 @@ export class Storage {
   }
   removeMark(id: string) {
     this.db.prepare('DELETE FROM marks WHERE id=?').run(id)
+  }
+  // New chats inherit preferences from the selected conversation in this
+  // book, even when it has no messages yet. Existing chats keep their own
+  // settings. Never transfer text, a folder, or a live CLI capability.
+  private inheritChatSettings(book: string, chat: string) {
+    const previous = this.book(book).chatId
+    if (!previous || previous === chat) return
+    const { access, draft } = this.chatState(book, previous)
+    if (!draft && access?.kind !== 'full') return
+    this.db
+      .prepare('INSERT OR IGNORE INTO chat_state (book,chat,access,draft) VALUES (?,?,?,?)')
+      .run(
+        book,
+        chat,
+        access?.kind === 'full' ? JSON.stringify({ kind: 'full' }) : null,
+        draft
+          ? JSON.stringify({ text: '', sharePage: draft.sharePage, options: draft.options })
+          : null,
+      )
   }
   chatState(book: string, chat: string): { access?: AccessChoice; draft?: ChatDraft } {
     this.book(book)

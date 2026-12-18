@@ -31,8 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Routine checks use x64. The release workflow covers both CPU families.
-        os: [ubuntu-24.04, macos-26-intel, windows-2025]
+        os: [ubuntu-24.04, macos-26, windows-2025]
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -87,8 +86,8 @@ jobs:
       attestations: read
     env:
       FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '402e5a469b1241a9036d5a2c81cd8c3efad02c73' }}
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || inputs.baseline == 'first-updater' && '1.3.0' || '1.4.1' }}
+      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '32b3b7e8282040ae704928073c7eb23bf5b7fcd6' }}
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || inputs.baseline == 'first-updater' && '1.3.0' || '1.5.0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -164,18 +163,12 @@ jobs:
 
   mac-upgrades:
     if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'candidate' && inputs.baseline != 'previous-to-checkout'
-    name: Update installed Folio on ${{ matrix.os }} (${{ matrix.arch }})
-    runs-on: ${{ matrix.os }}
+    name: Update installed Folio on macOS (arm64)
+    runs-on: macos-26
     timeout-minutes: 30
     env:
-      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '402e5a469b1241a9036d5a2c81cd8c3efad02c73' }}
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'first-updater' && '1.3.0' || '1.4.1' }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-26, arch: arm64 }
-          - { os: macos-26-intel, arch: x64 }
+      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '32b3b7e8282040ae704928073c7eb23bf5b7fcd6' }}
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'first-updater' && '1.3.0' || '1.5.0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -183,7 +176,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
-          architecture: ${{ matrix.arch }}
+          architecture: arm64
           cache: npm
       - run: npm ci
       # Test the preceding release or the first release with in-app updates.
@@ -198,7 +191,6 @@ jobs:
           cd "$RUNNER_TEMP/previous"
           test "$(git rev-parse HEAD)" = "$BASE_COMMIT"
           git checkout --detach "$BASE_COMMIT"
-          if [[ "$RUNNER_ARCH" = X64 ]]; then export FOLIO_INSTALL_USER_ONLY=1; fi
           ./scripts/install-mac.sh
       - name: Check, build, install and relaunch with the original Mac updater
-        run: node tests/fixtures/updates/public-mac.mjs ${{ matrix.arch }}
+        run: node tests/fixtures/updates/public-mac.mjs

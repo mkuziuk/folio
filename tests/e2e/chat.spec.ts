@@ -137,6 +137,7 @@ test('fits a compact window and keeps chat and reading controls reachable', asyn
     'New chat',
     'Next page',
     'Book access',
+    'Full access',
     'Question for Codex',
   ]) {
     await expect(r.label(name)).toBeInViewport()
@@ -274,8 +275,7 @@ test('renders whole illustrated or text-only EPUB pages as visual references', a
   await expect(r.button('Model, Test One')).toBeVisible()
   for (let i = 0; i < 2; i++) {
     if (i === 1) await r.button('Next page').click()
-    await r.button('Add a reference').click()
-    await r.button('Include page image').click()
+    await r.attachPageImage()
     const preview = r.page.locator('.composer .ref-button img').nth(i)
     await expect(preview).toBeVisible()
     await expect
@@ -423,8 +423,7 @@ test('keeps only pinned images attached to follow-up questions and clears them f
   await r.pdf()
   await r.button('Ask Codex').click()
   await expect(r.button('Model, Test One')).toBeVisible()
-  await r.button('Add a reference').click()
-  await r.button('Include page image').click()
+  await r.attachPageImage()
   const ref = p.locator('.composer .ref-button')
   await ref.click()
   await r.button('Keep for follow-ups').click()
@@ -550,8 +549,7 @@ test('clears only a deleted conversation’s draft and pinned pictures', async (
   await r.button('New chat').click()
   await r.ask('Second thread')
   await r.button('New chat').click()
-  await r.button('Add a reference').click()
-  await r.button('Include page image').click()
+  await r.attachPageImage()
   await r.ask('Illustration thread')
   await r.page.locator('.chat-question .ref-button').click()
   await r.button('Use in next question').click()
@@ -597,8 +595,7 @@ test('drops late page images when switching chats before the image is ready', as
       await decode.call(this)
     }
   })
-  await r.button('Add a reference').click()
-  await r.button('Include page image').click()
+  await r.attachPageImage()
   await r.page.locator('html[data-waiting=true]').waitFor()
   await r.page.keyboard.press('Escape')
   await r.button('New chat').click()
@@ -617,8 +614,7 @@ test('attaches a search result without leaving the current page and highlights i
   await r.pdf()
   await r.button('Ask Codex').click()
   await r.label('Question for Codex').fill('Inspect second')
-  await r.button('Add a reference').click()
-  await r.button('Find a passage…').click()
+  await r.button('Search book').click()
   await expect(r.label('Search in book')).toBeFocused()
   await r.label('Search in book').fill('turquoise')
   await r.button('Ask Codex about match 1').click()

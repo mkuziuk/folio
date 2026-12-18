@@ -2,7 +2,7 @@
 
 For regular installs, see the [installation guide](install.md).
 
-The [release workflow](../.github/workflows/release.yml) tests x64 and Arm64 packages on native hosts. A manual run builds without publishing. A matching version tag also publishes checksums and [GitHub build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
+The [release workflow](../.github/workflows/release.yml) tests macOS on Apple silicon, plus Windows and Linux on both x64 and Arm64. A manual run builds without publishing. A matching version tag also publishes checksums and [GitHub build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
 
 ## In-app updates
 
@@ -18,7 +18,7 @@ The release tests exercise a successful restart and a signed test process that e
 
 ### Testing a public upgrade
 
-Run `gh workflow run checks.yml --ref main -f updates=true -f baseline=published` after publication. This starts from the original 1.4.1 source on hosted Intel and Apple silicon Macs and attested Setup, ZIP, DEB and tar.gz packages on Windows and Ubuntu x64 and Arm64. It imports the same small test library everywhere and opens the upgraded copy to check the data. The Mac jobs use Launch Services and a normal, disposable desktop profile. Use `baseline=first-updater` to test 1.3.0, the first build with an updater.
+Run `gh workflow run checks.yml --ref main -f updates=true -f baseline=published` after publication. This starts from the original 1.5.0 source on a hosted Apple silicon Mac and attested Setup, ZIP, DEB and tar.gz packages on Windows and Ubuntu x64 and Arm64. It imports the same small test library everywhere and opens the upgraded copy to check the data. The Mac job uses Launch Services and a normal, disposable desktop profile. Use `baseline=first-updater` to test 1.3.0, the first build with an updater.
 
 To check how the **new** version handles a real older library before publishing, run `gh workflow run checks.yml --ref main -f updates=true -f baseline=previous-to-checkout`. Hosted Windows and Linux machines install the attested previous version, create a test library, and close it. They then install the checkout’s Setup or DEB, or extract its ZIP or tar.gz into a fresh folder. They check the installed version, application archive, documents, reading position, notes and chat. This path does not exercise release discovery, download signatures for the new build or desktop handoff. Run the public upgrade checks after publishing.
 
@@ -30,7 +30,7 @@ On Windows the test captures the shell handoff and checks that Folio quits. A se
 
 The current DMG uses an ad hoc app signature. A browser can quarantine it, and macOS may block the copied app without offering an exception.
 
-The [local installer](../scripts/install-mac.sh) builds the checked-out Git revision in a temporary directory. When updating Node.js, verify both pinned archive hashes against the [Node.js release checksums](https://nodejs.org/dist/).
+The [local installer](../scripts/install-mac.sh) builds the checked-out Git revision in a temporary directory. When updating Node.js, verify the pinned macOS Arm64 archive hash against the [Node.js release checksums](https://nodejs.org/dist/).
 
 The Mac release tests mark a disposable DMG as quarantined, verify that the copied app inherits the marker and check that the installer refuses that copy. They then replace a blocked test installation with a fresh build and launch it through Launch Services.
 

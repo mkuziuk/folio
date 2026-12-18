@@ -7,6 +7,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import { mkdir, cp, writeFile, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
+if (process.platform === 'darwin' && process.arch !== 'arm64')
+  throw new Error('Building Folio on macOS requires Apple silicon and Arm64 Node.js.')
+
 const renderer = resolve('dist/renderer')
 const options = {
   bundle: true,
@@ -60,7 +63,7 @@ await writeFile('dist/shelf/catalog.json', JSON.stringify(catalog))
 if (process.platform === 'darwin') {
   await mkdir('dist/native', { recursive: true })
   // Match Electron's deployment target, even on a newer GitHub runner.
-  const target = (process.arch === 'arm64' ? 'arm64' : 'x86_64') + '-apple-macosx13.0'
+  const target = 'arm64-apple-macosx13.0'
   for (const name of ['recognize', 'scans']) {
     const src = 'src/native/' + name + '.swift',
       out = 'dist/native/' + name

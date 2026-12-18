@@ -175,6 +175,12 @@ export class ReaderApp {
   async marks(id: string) {
     return this.page.evaluate((book) => window.folio.getMarks(book), id)
   }
+  async attachPageImage() {
+    await this.button('Add a reference').click()
+    await this.button('Add pages…').click()
+    await this.page.getByRole('switch', { name: 'Include page images' }).click()
+    await this.button('Add to question').click()
+  }
   async ask(question: string) {
     await this.label('Question for Codex').fill(question)
     await this.button('Send question').click()

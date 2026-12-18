@@ -45,6 +45,7 @@ class FlowLayout implements ViewPort {
   private scrollFrame = 0
   private resizeFrame = 0
   private observer: ResizeObserver
+  private illustrations?: IntersectionObserver
   private handlers = new AbortController()
   private ready = false
   private marks: Mark[] = []
@@ -57,8 +58,7 @@ class FlowLayout implements ViewPort {
     private frames: Frames,
     private props: () => Props,
   ) {
-    const { host, clip, track } = frames
-    track.replaceChildren(source.content)
+    const { host, clip } = frames
     this.index = new TextIndex(source.content)
     this.wideContent = [
       ...source.content.querySelectorAll<HTMLElement>('[data-columns],[data-equation]'),
@@ -71,8 +71,21 @@ class FlowLayout implements ViewPort {
     this.observer.observe(host)
     const options = { signal: this.handlers.signal }
     const request = () => this.schedule(true)
+    if (source.deferred.size) {
+      this.illustrations = new IntersectionObserver(
+        (entries, observer) => {
+          for (const { target, isIntersecting } of entries) {
+            if (!isIntersecting || !(target instanceof HTMLImageElement)) continue
+            observer.unobserve(target)
+            void source.deferred.get(target)?.()
+          }
+        },
+        { root: clip, rootMargin: '100%' },
+      )
+      for (const image of source.deferred.keys()) this.illustrations.observe(image)
+    }
     for (const { image } of this.index.images)
-      if (!image.complete) {
+      if (!image.complete && image.loading !== 'lazy') {
         image.addEventListener('load', request, options)
         image.addEventListener('error', request, options)
       }
@@ -89,6 +102,7 @@ class FlowLayout implements ViewPort {
     cancelAnimationFrame(this.resizeFrame)
     this.handlers.abort()
     this.observer.disconnect()
+    this.illustrations?.disconnect()
     this.frames.track.replaceChildren()
     for (const color of highlightColors) CSS.highlights.delete('folio-' + color)
     this.clearFind()
@@ -161,15 +175,26 @@ class FlowLayout implements ViewPort {
         )
       }
     }
+    // Measure the empty host first. Reading its size after mounting an
+    // unstyled EPUB forces the browser to lay out every chapter twice.
+    if (body.parentNode !== track) track.replaceChildren(body)
     // Batch measurements to avoid a document reflow for every formula.
-    const overflow = this.wideContent.map(
-      (element) =>
-        element.scrollWidth > element.clientWidth + 1 ||
-        (element.dataset.equation !== 'inline' && element.scrollHeight > element.clientHeight + 1),
-    )
+    const overflow = this.wideContent.map((element) => {
+      // MathML glyphs and annotations can extend the reported scroll area
+      // by a few pixels even when the equation itself fits comfortably.
+      const equation = element.dataset.equation
+      const math = equation && element.firstElementChild?.getBoundingClientRect()
+      const x = (math ? math.width : element.scrollWidth) > element.clientWidth + 1
+      const y = math
+        ? !this.scroll && equation === 'block' && math.height > element.clientHeight + 1
+        : element.scrollHeight > element.clientHeight + 1
+      return { x, y }
+    })
     this.wideContent.forEach((element, i) => {
-      element.toggleAttribute('data-pan', overflow[i])
-      if (overflow[i]) {
+      const { x, y } = overflow[i]
+      element.toggleAttribute('data-pan', x || y)
+      element.toggleAttribute('data-pan-y', y)
+      if (x || y) {
         element.tabIndex = 0
         element.setAttribute('role', 'region')
         const message = element.dataset.columns ? 'Scrollable table' : 'Scrollable equation'
@@ -459,7 +484,6 @@ class FlowLayout implements ViewPort {
       .map((i) => i.image.alt)
       .filter(Boolean)
       .join(' · ')
-    const figure = figures.find((item) => item.image.naturalWidth > 0)
     const result: Clip = {
       kind: 'page',
       label: pageLabel(page),
@@ -469,11 +493,24 @@ class FlowLayout implements ViewPort {
       endOffset: end,
       chapter: chapterAt(chapters, { page, offset: start + 2 }),
     }
+    // A Codex reference can request a page that has never been on screen.
+    if (withImage || !text)
+      await Promise.all(figures.map(({ image }) => this.source.deferred.get(image)?.()))
     if (withImage || (!text && figures.length > 1)) {
       result.image = await pageImage(this.index, start, end, style).catch(() => undefined)
     }
-    if (!result.image && (withImage || !text) && figure)
-      result.image = resizeImage(figure.image, 1750)
+    if (!result.image && (withImage || !text)) {
+      for (const { image } of figures) {
+        if (!image.complete) {
+          image.loading = 'eager'
+          await image.decode().catch(() => undefined)
+        }
+        if (image.naturalWidth) {
+          result.image = resizeImage(image, 1750)
+          break
+        }
+      }
+    }
     return result
   }
   async passage(hit: Hit, lastPage: number): Promise<Clip | undefined> {

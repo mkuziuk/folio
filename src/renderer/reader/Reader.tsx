@@ -2,11 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import type { Book } from '../../shared/model'
 import { errorMessage } from '../../shared/model'
-import { openSource } from '../books'
-import type { BookSource, PasswordRequest } from '../books/types'
+import type { PasswordRequest } from '../books/types'
 import { useApp } from '../state'
 import { Busy, Modal, useCurrent } from '../components/UI'
-import { ReadingRoom } from './Room'
 import './reader.css'
 
 interface Password {
@@ -50,9 +48,21 @@ function PasswordDialog({ request }: { request: Password }) {
   )
 }
 
+// Start the book and room imports together. Keeping this small loading view
+// available with the shelf avoids delaying the first file read behind a
+// Suspense fallback, without loading every reader dependency on app launch.
+async function loadBook(book: Book, prompt: PasswordRequest, signal: AbortSignal) {
+  const [{ openSource }, { ReadingRoom }] = await Promise.all([
+    import('../books'),
+    import('./Room'),
+  ])
+  signal.throwIfAborted()
+  return { book, source: await openSource(book, prompt, signal), Room: ReadingRoom }
+}
+
 export default function Reader({ book }: { book: Book }) {
   const { closeBook } = useApp()
-  const [loaded, setLoaded] = useState<{ book: Book; source: BookSource }>()
+  const [loaded, setLoaded] = useState<Awaited<ReturnType<typeof loadBook>>>()
   const [password, setPassword] = useState<Password>()
   const [issue, setIssue] = useState('')
   const current = useCurrent(book)
@@ -81,12 +91,12 @@ export default function Reader({ book }: { book: Book }) {
         }
         setPassword(pending)
       })
-    openSource(initial, prompt, controller.signal)
+    loadBook(initial, prompt, controller.signal)
       .then((result) => {
-        if (ended) result.dispose()
+        if (ended) result.source.dispose()
         else {
           ready = true
-          setLoaded({ book: initial, source: result })
+          setLoaded(result)
         }
       })
       .catch((e) => {
@@ -101,7 +111,7 @@ export default function Reader({ book }: { book: Book }) {
     }
   }, [closeBook, book.editId, current])
   if (loaded && !issue && !password)
-    return <ReadingRoom book={loaded.book} source={loaded.source} />
+    return <loaded.Room book={loaded.book} source={loaded.source} />
   return (
     <main className="loading-view opening">
       <div className="opening-head drag-region">

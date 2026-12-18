@@ -5,12 +5,11 @@ import { test, expect, type ReaderApp } from './app'
 test.describe.configure({ timeout: 120000 })
 
 async function allow(reader: ReaderApp) {
-  await reader.button('Book access').click()
-  await reader.button('Enable full access').click()
-  await expect(reader.button('Full access')).toBeVisible()
+  await reader.button('Full access').click()
+  await expect(reader.button('Full access')).toHaveAttribute('aria-pressed', 'true')
 }
 
-test('reopens the selected shelf, older chat, access, draft and page choice without carrying access to a new chat', async ({
+test('uses the active chat settings for a new conversation and still restores the original draft', async ({
   reader: r,
 }) => {
   await r.button('Nonfiction').click()
@@ -27,19 +26,24 @@ test('reopens the selected shelf, older chat, access, draft and page choice with
   await r.button('Remove current page').click()
   await r.label('Question for Codex').fill('Compare this to the lecture')
   await r.button('New chat').click()
-  await expect(r.button('Book access')).toBeVisible()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'true')
   await expect(r.label('Question for Codex')).toHaveValue('')
+  await expect(r.button('Remove current page')).toHaveCount(0)
+  await expect(r.button('Reasoning, Extra high')).toBeVisible()
+  await expect(r.button('Speed, Ultrafast')).toBeVisible()
+  await r.button('Full access').click()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'false')
   await r.button('Model, Test Two').click()
   await r.page.getByRole('menuitem', { name: /Test One/ }).click()
   await r.ask('Second seminar')
   await r.button('Chat history').click()
   await r.page.locator('.history-entry button.grow').filter({ hasText: 'First seminar' }).click()
-  await expect(r.button('Full access')).toBeVisible()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'true')
   await expect(r.label('Question for Codex')).toHaveValue('Compare this to the lecture')
   await r.restart()
   await expect(r.button('Nonfiction')).toHaveAttribute('aria-pressed', 'true')
   await r.open('Meditations')
-  await expect(r.button('Full access')).toBeVisible()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'true')
   await expect(r.page.locator('.chat-question')).toHaveText(/First seminar/)
   await expect(r.label('Question for Codex')).toHaveValue('Compare this to the lecture')
   await expect(r.button('Remove current page')).toHaveCount(0)
@@ -48,12 +52,28 @@ test('reopens the selected shelf, older chat, access, draft and page choice with
   await expect(r.button('Speed, Ultrafast')).toBeVisible()
   await r.ask('Save a page note')
   expect((await r.audit()).at(-1)).toMatchObject({ success: true })
+  // Test One was the most recent global choice. Use the displayed settings
+  // of this older conversation as the starting point for its new chat.
+  await r.button('New chat').click()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'true')
+  await expect(r.button('Model, Test Two')).toBeVisible()
+  await expect(r.button('Reasoning, Extra high')).toBeVisible()
+  await expect(r.button('Speed, Ultrafast')).toBeVisible()
+  await expect(r.button('Remove current page')).toHaveCount(0)
+  await r.ask('Third seminar')
+  expect((await r.audit()).filter((e) => e.type === 'question').at(-1)).toMatchObject({
+    model: 'fixture-two',
+    effort: 'xhigh',
+    speed: 'ultrafast',
+    references: [],
+    earlierConversation: [],
+  })
   await r.button('Close chat').click()
   await r.button('Back to library').click()
   await r.open('Meditations')
   await expect(r.button('Ask Codex')).toBeVisible()
   await r.button('Ask Codex').click()
-  await expect(r.button('Full access')).toBeVisible()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'true')
   await expect(r.label('Question for Codex')).toHaveValue('')
 })
 
@@ -360,7 +380,7 @@ test('keeps unsent text in its own draft and never grants another book access', 
   await allow(r)
   await r.label('Question for Codex').fill('Question in progress')
   await r.button('New chat').click()
-  await expect(r.button('Book access')).toBeVisible()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'true')
   await expect(r.label('Question for Codex')).toHaveValue('')
   await r.button('Chat history').click()
   await r.page
@@ -368,15 +388,15 @@ test('keeps unsent text in its own draft and never grants another book access', 
     .filter({ hasText: 'Question in progress' })
     .click()
   await expect(r.label('Question for Codex')).toHaveValue('Question in progress')
-  await expect(r.button('Full access')).toBeVisible()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'true')
   await r.button('Back to library').click()
   await r.open('Meditations')
   await r.button('Ask Codex').click()
-  await expect(r.button('Book access')).toBeVisible()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'false')
   await expect(r.label('Question for Codex')).toHaveValue('')
   await r.button('Back to library').click()
   await r.open('Harbor Almanac')
-  await expect(r.button('Full access')).toBeVisible()
+  await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'true')
   await expect(r.label('Question for Codex')).toHaveValue('Question in progress')
   expect(await r.audit()).toEqual([])
 })

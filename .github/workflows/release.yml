@@ -22,7 +22,6 @@ jobs:
       matrix:
         include:
           - { name: macOS, os: macos-26, arch: arm64 }
-          - { name: macOS, os: macos-26-intel, arch: x64 }
           - { name: Windows, os: windows-2025, arch: x64 }
           - { name: Windows, os: windows-11-arm, arch: arm64 }
           - { name: Linux, os: ubuntu-24.04, arch: x64 }
@@ -95,12 +94,12 @@ jobs:
           pattern: Folio-*
           path: release/files
           merge-multiple: true
-      - name: Require all ten downloads
+      - name: Require all nine downloads
         working-directory: release/files
         run: |
-          test "$(find . -type f | wc -l)" = 10
+          test "$(find . -type f | wc -l)" = 9
+          test -s Folio-macOS-arm64.dmg
           for arch in x64 arm64; do
-            test -s "Folio-macOS-$arch.dmg"
             test -s "Folio-Windows-$arch-Setup.exe"
             test -s "Folio-Windows-$arch.zip"
             test -s "Folio-Linux-$arch.deb"
@@ -108,7 +107,7 @@ jobs:
           done
           sha256sum Folio-* > SHA256SUMS
           sha256sum --check SHA256SUMS
-      - name: Attest the ten installers and their checksum file
+      - name: Attest the packages and their checksum file
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:

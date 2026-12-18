@@ -131,6 +131,19 @@ export async function seed(page) {
         text: 'A test answer.',
         time: 3,
       })
+      // Older public baselines predate per-book chat preferences. Exercise
+      // the main-process persistence path when the old reader supports it.
+      if (f.saveChatDraft && f.openChatState) {
+        await f.update({ type: 'edit', ids: [bookId], changes: { chatId: 'c', chatOpen: true } })
+        await f.saveChatDraft(bookId, 'c', {
+          text: 'Compare currents',
+          sharePage: false,
+          options: { model: 'test', speed: 'fast', effort: 'high' },
+        })
+        const grant = await f.enableFullAccess(bookId, 'c')
+        if (!grant?.full) throw new Error('Unable to set test chat access')
+        await f.disableFullAccess(grant.id)
+      }
     },
     'data:image/png;base64,' + image.toString('base64'),
   )
@@ -140,6 +153,12 @@ export async function seed(page) {
   assert.equal(before.marks[0].color, 'mint')
   assert.equal(before.marks[0].note, 'Area $x^2$\n\n$$y=2x$$')
   assert.equal(before.messages.length, 2)
+  if (before.book.chatOpen) {
+    assert.equal(before.workspace.full, true)
+    assert.equal(before.workspace.draft.text, 'Compare currents')
+    assert.equal(before.workspace.draft.sharePage, false)
+    assert.equal(before.workspace.draft.options.speed, 'fast')
+  }
   assert.equal(before.image, createHash('sha256').update(image).digest('hex'))
   return before
 }
@@ -152,6 +171,12 @@ async function snapshot(page) {
     const marks = await f.getMarks(book.id)
     const [chat] = await f.chats(book.id)
     const messages = await f.history(chat.id)
+    let workspace = null
+    if (book.chatOpen) {
+      const { draft, grant } = await f.openChatState(book.id, book.chatId)
+      workspace = { draft, full: grant?.full === true }
+      if (grant?.full) await f.disableFullAccess(grant.id)
+    }
     async function hash(url) {
       const response = await fetch(url)
       if (!response.ok) throw new Error('Missing library file')
@@ -164,6 +189,7 @@ async function snapshot(page) {
       marks,
       chat,
       messages,
+      workspace,
       pdf: await hash('/books/' + book.id + '/content'),
       image: await hash(messages[0].clips[0].image),
     }
@@ -181,6 +207,25 @@ export async function verify(page, before, version, kind) {
     .locator('.fixed-sheet[data-page="2"]:not(:has(.sheet-loading))')
     .waitFor({ timeout: 60000 })
   assert.match(await button(page, 'Go to page').innerText(), /^2 of 5$/)
+  if (before.workspace) {
+    const access = page.locator('button[aria-label="Full access"][aria-pressed="true"]')
+    const question = page.getByLabel('Question for Codex')
+    await access.waitFor()
+    assert.equal(await question.inputValue(), before.workspace.draft.text)
+    await button(page, 'New chat').click()
+    await page.waitForFunction(
+      (previous) =>
+        window.folio
+          .library()
+          .then(({ books }) => books.some((b) => b.chatId && b.chatId !== previous)),
+      before.chat.id,
+    )
+    await access.waitFor()
+    assert.equal(await question.inputValue(), '')
+    console.log(
+      'Restored chat, draft and Full access. New chat inherited access without the draft.',
+    )
+  }
   console.log('Verified', version, kind, 'PDF, page 2, note, chat and image', before.image)
 }
 

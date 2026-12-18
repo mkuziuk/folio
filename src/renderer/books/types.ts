@@ -14,6 +14,7 @@ export interface FlowSource {
   content: HTMLElement
   chapters: FlowChapter[]
   initial?: HTMLElement
+  deferred: Map<HTMLImageElement, () => Promise<void>>
   dispose: () => void
 }
 export type PageSize = { width: number; height: number }
@@ -65,6 +66,7 @@ export interface Ebook {
     | null
   loadText?: (name: string) => Promise<string | null> | null
   loadBlob?: (name: string) => Promise<Blob | null> | null
+  pictureSize?: (name: string) => Promise<PageSize | undefined>
   getCover?: () => Promise<Blob | null> | null
   destroy?: () => void
 }

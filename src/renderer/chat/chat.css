@@ -261,6 +261,14 @@
 .access-btn.full-access {
   font-weight: 600;
 }
+.access-btn.full-access:hover {
+  background: color-mix(in srgb, var(--accent) 23%, var(--surface));
+}
+@container (max-width: 345px) {
+  .book-scope span {
+    display: none;
+  }
+}
 .chat-changes {
   display: flex;
   flex-wrap: wrap;
@@ -282,19 +290,6 @@
 }
 .chat-changes button:hover {
   background: var(--hover);
-}
-.access-choice {
-  border-top: 1px solid var(--line);
-  padding: 14px 0;
-}
-.access-choice p {
-  color: var(--sub);
-  font-size: 12px;
-  line-height: 1.45;
-  margin: 6px 0 10px;
-}
-.access-choice .btn {
-  width: 100%;
 }
 .book-access {
   max-height: var(--radix-popover-content-available-height);

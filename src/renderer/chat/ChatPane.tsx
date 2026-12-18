@@ -25,8 +25,8 @@ import {
   X,
 } from 'lucide-react'
 import type { Book, Chat, Clip, Location, Mark, Message } from '../../shared/model'
-import { clamp } from '../../shared/model'
 import type { ReadingState, ViewPort } from '../reader/viewer'
+import { chatPanelWidth } from '../reader/viewer'
 import { Busy, Confirm, IconButton, Modal, Pop, cx, useCurrent } from '../components/UI'
 import { useApp } from '../state'
 import { conversationMarkdown } from '../notes'
@@ -48,7 +48,6 @@ export interface ChatProps {
   setClips: Dispatch<SetStateAction<Clip[]>>
   go: (target: Location) => void
   selectArea: () => void
-  findPassage: () => void
   zoom: (clip: Clip) => void
   marks: Mark[]
   readNote: (mark: Mark) => void
@@ -389,8 +388,6 @@ function Changes({
 
 function ResizeHandle({ width, save }: { width: number; save: (n: number) => void }) {
   const [drag, setDrag] = useState<number>()
-  const max = () => Math.min(700, Math.max(318, window.innerWidth - 380))
-  const adjust = (n: number) => clamp(Math.round(n), 318, max())
   return (
     <div
       className={cx('chat-handle', drag !== undefined && 'resizing')}
@@ -400,7 +397,7 @@ function ResizeHandle({ width, save }: { width: number; save: (n: number) => voi
       aria-orientation="vertical"
       aria-valuenow={width}
       aria-valuemin={318}
-      aria-valuemax={max()}
+      aria-valuemax={chatPanelWidth()}
       style={{ transform: drag === undefined ? undefined : 'translateX(' + (width - drag) + 'px)' }}
       onPointerDown={(e) => {
         if (e.button === 0) {
@@ -409,13 +406,13 @@ function ResizeHandle({ width, save }: { width: number; save: (n: number) => voi
         }
       }}
       onPointerMove={(e) => {
-        if (drag !== undefined) setDrag(adjust(window.innerWidth - e.clientX))
+        if (drag !== undefined) setDrag(chatPanelWidth(window.innerWidth - e.clientX))
       }}
       onPointerCancel={() => setDrag(undefined)}
       onPointerUp={(e) => {
         if (drag !== undefined) {
           setDrag(undefined)
-          save(adjust(window.innerWidth - e.clientX))
+          save(chatPanelWidth(window.innerWidth - e.clientX))
         }
       }}
       onDoubleClick={() => save(370)}
@@ -423,7 +420,7 @@ function ResizeHandle({ width, save }: { width: number; save: (n: number) => voi
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
           e.preventDefault()
           e.stopPropagation()
-          save(adjust(width + (e.key === 'ArrowLeft' ? 20 : -20)))
+          save(chatPanelWidth(width + (e.key === 'ArrowLeft' ? 20 : -20)))
         }
       }}
     />
@@ -554,7 +551,7 @@ export default function ChatPane(props: ChatProps) {
     }
   }, [messages, deferred, streaming, session.liveReply, open])
   const lastQuestion = messages.findLast((m) => m.role === 'user')
-  const width = clamp(settings.chatWidth, 318, Math.min(700, windowWidth - 380))
+  const width = chatPanelWidth(settings.chatWidth, windowWidth)
   const bottom = () => {
     pin.current = true
     setUnpinned(false)

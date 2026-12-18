@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, Component, Suspense, lazy, memo } from 'react'
+import { useCallback, useEffect, useRef, useState, Component, memo } from 'react'
 import type { ReactNode, Ref } from 'react'
 import { Tooltip } from 'radix-ui'
 import { AlertCircle, BookPlus, Check, Files, FolderPlus, RefreshCcw, X } from 'lucide-react'
@@ -11,8 +11,8 @@ import { Busy, Modal, overlayOpen, useCurrent, useMenu } from './components/UI'
 import { SoftwareUpdate, UpdateNotices } from './components/Updates'
 import { Preferences, Guide } from './components/Preferences'
 import { Shelf, type ShelfActions } from './library/Shelf'
+import Reader from './reader/Reader'
 
-const Reader = lazy(() => import('./reader/Reader'))
 type Notice = AlertInfo & { id: number }
 type ImportOptions = { folder?: string | null; open?: boolean; explicitFolder?: boolean }
 type ImportJob = { controller: AbortController; stopping?: Promise<void> }
@@ -436,15 +436,7 @@ function Application() {
           <ShelfHost value={value} actions={shelfActions} dropTarget={dropTarget} />
           {opened && (
             <ReaderBoundary key={opened.id} close={closeBook}>
-              <Suspense
-                fallback={
-                  <div className="loading-view">
-                    <Busy />
-                  </div>
-                }
-              >
-                <Reader book={opened} />
-              </Suspense>
+              <Reader book={opened} />
             </ReaderBoundary>
           )}
           {dropTarget && (
