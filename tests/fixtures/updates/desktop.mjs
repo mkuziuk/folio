@@ -88,53 +88,76 @@ async function update(folder, kind) {
     const file = join(downloads, dirs[0], portable ? archive : setup)
     assert.deepEqual(readdirSync(join(downloads, dirs[0])), [basename(file)])
     if (win) assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
-    // Observe the actual OS handoff. A desktop file manager is not required
-    // for the portable paths, which end at Show in Folder.
-    const marker = join(home, 'handoff.jsonl')
-    await app.evaluate(({ shell }, marker) => {
-      const fs = process.getBuiltinModule('fs')
-      const record = (action, path) =>
-        fs.appendFileSync(marker, JSON.stringify({ action, path }) + '\n')
-      const open = shell.openPath.bind(shell)
-      const reveal = shell.showItemInFolder.bind(shell)
-      shell.openPath = async (path) => {
-        record('open', path)
-        const problem = await open(path)
-        record('result', problem)
-        return problem
-      }
-      shell.showItemInFolder = (path) => {
-        record('reveal', path)
-        reveal(path)
-      }
-    }, marker)
+    // Keep the native Windows security prompt out of unattended CI. At the
+    // shell boundary, launch this exact marked file in Inno's silent mode.
+    // Report success to Folio only when the installer process has started.
+    const marker = join(home, 'handoff.json')
+    await app.evaluate(
+      ({ shell }, { marker, file }) => {
+        const fs = process.getBuiltinModule('fs')
+        const record = (action, path) => fs.writeFileSync(marker, JSON.stringify({ action, path }))
+        const open = shell.openPath.bind(shell)
+        const reveal = shell.showItemInFolder.bind(shell)
+        shell.openPath = async (path) => {
+          if (path !== file) throw new Error('Unexpected installer path')
+          record('open', path)
+          if (process.platform !== 'win32') return open(path)
+          const setup = process
+            .getBuiltinModule('child_process')
+            .spawn(path, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-'], {
+              detached: true,
+              stdio: 'ignore',
+            })
+          return new Promise((done, fail) => {
+            setup.once('error', fail)
+            setup.once('spawn', () => {
+              fs.writeFileSync(marker + '.pid', String(setup.pid))
+              setup.unref()
+              done('')
+            })
+          })
+        }
+        shell.showItemInFolder = (path) => {
+          record('reveal', path)
+          reveal(path)
+        }
+      },
+      { marker, file },
+    )
     const action = portable ? 'Show in Folder' : win ? 'Open Setup and Quit' : 'Open Installer'
     await button(page, action).click()
     for (let n = 0; n < 300 && !existsSync(marker); n++) await pause(100)
-    assert.deepEqual(JSON.parse(read(marker).split('\n')[0]), {
+    assert.deepEqual(JSON.parse(read(marker)), {
       action: portable ? 'reveal' : 'open',
       path: file,
     })
     console.log(action, file)
     if (kind === 'setup') {
-      for (let n = 0; n < 100 && !closed; n++) await pause(100)
-      if (!closed) {
-        console.log('Windows handoff', read(marker))
-        run(
-          'pwsh',
-          '-NoProfile',
-          '-Command',
-          'Get-Process | Where-Object { $_.MainWindowTitle -or $_.Name -match "Folio|Setup|SmartScreen" } | Select-Object Name, Id, MainWindowTitle | Format-Table -AutoSize',
-        )
-        console.log('Reader status', await status(page))
-        await app.waitForEvent('close', { timeout: 30000 })
-      }
+      if (!closed) await app.waitForEvent('close', { timeout: 60000 })
       for (let n = 0; n < 100 && app.process().exitCode === null; n++) await pause(100)
       assert.equal(app.process().exitCode, 0)
+      const pid = Number(read(marker + '.pid'))
+      assert(Number.isSafeInteger(pid) && pid > 1)
+      console.log('Folio exited normally. Waiting for Setup PID', pid)
+      run(
+        'pwsh',
+        '-NoProfile',
+        '-Command',
+        '$p = Get-Process -Id ' +
+          pid +
+          ' -ErrorAction SilentlyContinue; ' +
+          'if ($p -and (!$p.WaitForExit(120000) -or $p.ExitCode -ne 0)) {throw "Setup failed"}',
+      )
+      assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
     } else {
       for (let n = 0; n < 200 && (await status(page)).phase === 'installing'; n++) await pause(100)
       assert.equal((await status(page)).phase, 'ready')
       console.log('After handoff', (await status(page)).detail ?? 'ready')
+      if (kind === 'deb') {
+        for (let n = 0; n < 100 && !existsSync(env.FOLIO_TEST_OPEN); n++) await pause(100)
+        assert.equal(read(env.FOLIO_TEST_OPEN).trim(), file, 'Wrong file received by desktop')
+        console.log('Desktop received', file)
+      }
       assert(!closed)
     }
     return { before, version, file }
@@ -158,8 +181,7 @@ else apt(join(files, setup))
 checkInstall('1.2.99')
 const kind = win ? 'setup' : 'deb'
 const result = await update(installed, kind)
-if (win) run('pwsh', '-NoProfile', '-File', 'tests/fixtures/updates/finish-setup.ps1', result.file)
-else apt(result.file)
+if (!win) apt(result.file)
 checkInstall(result.version)
 await confirm(installed, kind, result)
 if (win) silent(join(installed, 'unins000.exe'))
