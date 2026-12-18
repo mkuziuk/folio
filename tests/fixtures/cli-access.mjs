@@ -1,6 +1,6 @@
 // Optional integration check with an installed Codex CLI. The model endpoint
 // is a local, scripted SSE server. Use a fresh home and no account or API key.
-// The only requested command writes a constant to the test's temporary file.
+// The requested commands write constants only inside the test's temporary home.
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { buildSync } from 'esbuild'
 import { createRequire } from 'node:module'
+import { setTimeout as pause } from 'node:timers/promises'
 
 const cli = process.argv[2]
 assert(cli && isAbsolute(cli), 'Supply an absolute path to the Codex executable')
@@ -29,6 +30,11 @@ buildSync({
 const { Codex, WritingSession } = createRequire(import.meta.url)(bundled)
 let mode, count, complete
 const output = () => join(root, mode + '.txt')
+const started = join(root, 'started.txt')
+const sampleWrite = (file) =>
+  process.platform === 'win32'
+    ? "Set-Content -NoNewline -Value sample -LiteralPath '" + file.replaceAll("'", "''") + "'"
+    : "printf sample > '" + file.replaceAll("'", "'\\''") + "'"
 const server = createServer(async (req, res) => {
   for await (const _ of req) {
     /* Synthetic input only. */
@@ -53,10 +59,11 @@ const server = createServer(async (req, res) => {
     call_id: 'call' + count,
     arguments: JSON.stringify(args),
   })
+  const delay = process.platform === 'win32' ? 'Start-Sleep -Seconds 3' : 'sleep 3'
   const cmd =
-    process.platform === 'win32'
-      ? "Set-Content -NoNewline -Value sample -LiteralPath '" + output().replaceAll("'", "''") + "'"
-      : "printf sample > '" + output().replaceAll("'", "'\\''") + "'"
+    mode === 'interrupt'
+      ? [sampleWrite(started), delay, sampleWrite(output())].join('; ')
+      : sampleWrite(output())
   // Deliberately request a command even when it is absent from the model's
   // tool catalog. Only a granted chat should be able to run it.
   const item =
@@ -130,10 +137,10 @@ try {
     'test',
     join(root, 'draft'),
   )
-  for (mode of ['attached', 'book', 'full', 'revoked']) {
+  for (mode of ['attached', 'book', 'full', 'interrupt', 'revoked']) {
     count = 0
     calls.length = 0
-    if (mode === 'revoked') agent.disableWriting(session.grant.id)
+    if (mode === 'full') agent.enableWriting(session)
     const result = new Promise((resolve) => {
       complete = resolve
     })
@@ -148,9 +155,21 @@ try {
       allowBookSearch: mode !== 'attached',
       preventSpoilers: true,
       options: { model: status.models[0].id, effort: 'low', speed: 'default' },
-      fullAccess: mode === 'full' ? agent.enableWriting(session) : undefined,
+      fullAccess: mode === 'full' || mode === 'interrupt' ? session.grant : undefined,
     }
     await agent.ask(request, { title: 'Sample', author: 'Test' })
+    if (mode === 'interrupt') {
+      // Revoke while a real shell is running. A "stopped" event by itself
+      // does not establish that the outstanding command was interrupted.
+      for (let n = 0; n < 200 && !existsSync(started); n++) await pause(50)
+      assert(existsSync(started), 'The delayed command did not start')
+      await agent.disableWriting(session.grant.id)
+      assert.equal((await result).type, 'stopped')
+      await pause(3500)
+      assert(!existsSync(output()), 'The command kept running after revocation')
+      console.log(mode, 'passed')
+      continue
+    }
     const event = await result
     assert.equal(event.type, 'result', event.text)
     assert.equal(count, 3)

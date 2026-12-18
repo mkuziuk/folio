@@ -139,7 +139,7 @@ npm run test:package
 - **Windows** — Inno Setup 6 for the installer
 - **Linux** — `dpkg-deb` and GNU tar
 
-Package tests run offscreen with a temporary library and a simulated Codex CLI. To check the command boundary with an installed Codex CLI, run `node tests/fixtures/cli-access.mjs "$(command -v codex)"` on macOS or Linux. This uses a temporary CLI home and a local test endpoint that requests one sample write before, during and after a grant.
+Package tests run offscreen with a temporary library and a simulated Codex CLI. To check permissions with the installed Codex CLI, run `node tests/fixtures/cli-access.mjs "$(command -v codex)"` on macOS or Linux. This uses a temporary CLI home and a local test endpoint. It checks writes before, during and after a grant, including revocation while a command is running.
 
 - On headless Linux, run `xvfb-run -a npm run test:package`.
 - `npm run test:e2e` requires macOS tools.
