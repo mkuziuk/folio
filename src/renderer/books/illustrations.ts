@@ -34,6 +34,7 @@ export function illustrations(book: Ebook) {
   const pending: Load[] = []
   const urls = new Set<string>()
   const blobs = new Map<string, Promise<Illustration | undefined>>()
+  const sizes = new Map<string, Promise<PageSize | undefined>>()
   let disposed = false
   const makeURL = (blob: Blob) => {
     if (disposed) return ''
@@ -45,6 +46,7 @@ export function illustrations(book: Ebook) {
   function dispose() {
     disposed = true
     pending.length = 0
+    sizes.clear()
     deferred.clear()
     blobs.clear()
     urls.forEach((s) => URL.revokeObjectURL(s))
@@ -130,24 +132,55 @@ export function illustrations(book: Ebook) {
         if (disposed) return
         if (file && safeMedia.test(file.url)) {
           if (!deferred.has(image) && file.size && !image.dataset.inline) reserve(file.size)
+          if (deferred.has(image)) {
+            image.loading = 'eager'
+            // Header dimensions are temporary. Let Chromium apply its
+            // original fit and rounding once the image itself is ready.
+            if (!size)
+              image.addEventListener(
+                'load',
+                () => {
+                  image.removeAttribute('width')
+                  image.removeAttribute('height')
+                  image.style.removeProperty('aspect-ratio')
+                },
+                { once: true },
+              )
+          }
           image.src = file.url
         } else if (deferred.has(image)) {
           // Keep the reserved space and display alt text if a linked file is missing.
           image.dataset.missing = ''
         } else if (image.alt) image.replaceWith(document.createTextNode(image.alt))
         else image.remove()
+        if (image.ariaLabel) {
+          image.alt = image.ariaLabel
+          image.ariaLabel = null
+        }
       }
       const defer = (dimensions: PageSize) => {
         reserve(dimensions)
+        // With alt text but no src, Chromium lays out a broken-image icon
+        // and a fallback paragraph. That can dwarf a small inline formula.
+        // Keep its accessible name and restore native alt when it loads.
+        if (image.alt) {
+          image.ariaLabel = image.alt
+          image.alt = ''
+        }
         let request: Promise<void> | undefined
         deferred.set(image, () => (request ??= load()))
       }
       if (!path || image.dataset.inline) pending.push(load)
       else if (size) defer(size)
-      else if (book.pictureSize && /\.(?:jpe?g|jfif|png)$/i.test(path)) {
+      else if (book.pictureSize && /\.(?:jpe?g|jfif|png|gif)$/i.test(path)) {
         const inspect = book.pictureSize
         pending.push(async () => {
-          const hint = await inspect(path).catch(() => undefined)
+          if (!sizes.has(path))
+            sizes.set(
+              path,
+              inspect(path).catch(() => undefined),
+            )
+          const hint = await sizes.get(path)
           if (hint && !disposed) defer(hint)
           else await load()
         })
@@ -162,6 +195,7 @@ export function illustrations(book: Ebook) {
       await Promise.all(pending.slice(i, i + 6).map((load) => load()))
     }
     pending.length = 0
+    sizes.clear()
   }
 
   return { add, prepare, deferred, dispose }

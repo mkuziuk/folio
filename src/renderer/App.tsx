@@ -12,6 +12,7 @@ import { SoftwareUpdate, UpdateNotices } from './components/Updates'
 import { Preferences, Guide } from './components/Preferences'
 import { Shelf, type ShelfActions } from './library/Shelf'
 import Reader from './reader/Reader'
+import { useRecentBook } from './reader/recentBook'
 
 type Notice = AlertInfo & { id: number }
 type ImportOptions = { folder?: string | null; open?: boolean; explicitFolder?: boolean }
@@ -107,6 +108,7 @@ function Application() {
   const noticeId = useRef(0)
   const libraryRef = useCurrent(library)
   const opened = library?.books.find((b) => b.id === openId)
+  const recent = useRecentBook(library)
   useAppearance(library?.settings, !!opened)
   const alert = useCallback(
     (value: string | AlertInfo) =>
@@ -436,7 +438,7 @@ function Application() {
           <ShelfHost value={value} actions={shelfActions} dropTarget={dropTarget} />
           {opened && (
             <ReaderBoundary key={opened.id} close={closeBook}>
-              <Reader book={opened} />
+              <Reader book={opened} recent={recent} />
             </ReaderBoundary>
           )}
           {dropTarget && (

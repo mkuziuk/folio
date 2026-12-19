@@ -74,9 +74,10 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const personal = opened?.id === book.id ? opened.reader : book.reader
   const settings = personal ? { ...defaultReader, ...personal } : global.reader
   const fixed = source.kind === 'fixed'
-  const { reading, report } = useReading(book)
-  const position = reading?.position
   const port = useRef<ViewPort | null>(null)
+  const { reading, report } = useReading(book, port)
+  const position = reading?.position
+  const paginating = !fixed && !reading
   const pane = useRef<HTMLDivElement>(null)
   const annotations = useMarks(book)
   const [panel, setPanel] = useState<Panel>()
@@ -424,7 +425,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         go({ page: 1 })
         break
       case 'End':
-        go({ page: position?.pages ?? 1 })
+        go({ page: position?.pages ?? Number.MAX_SAFE_INTEGER })
         break
       case 'Backspace':
         if (back.length) undo()
@@ -686,7 +687,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             <div className="edge-turns">
               <IconButton
                 label="Turn back"
-                disabled={!position || position.page <= 1}
+                disabled={!paginating && (!position || position.page <= 1)}
                 tip={false}
                 onClick={() => turn(-1)}
               >
@@ -694,7 +695,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               </IconButton>
               <IconButton
                 label="Turn forward"
-                disabled={!position || finalPage}
+                disabled={!paginating && (!position || finalPage)}
                 tip={false}
                 onClick={() => turn(1)}
               >
@@ -756,7 +757,14 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               </Tip>
             )}
           </div>
-          <PageNav reading={reading} open={pager} setOpen={setPager} turn={turn} jump={go} />
+          <PageNav
+            reading={reading}
+            paginating={paginating}
+            open={pager}
+            setOpen={setPager}
+            turn={turn}
+            jump={go}
+          />
           {fixed ? (
             <ZoomControls zoom={zoom} onZoom={setZoom} rotate={rotate} />
           ) : (

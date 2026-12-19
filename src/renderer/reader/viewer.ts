@@ -49,6 +49,7 @@ export type BookPages = Pick<
   'pageFor' | 'locationFor' | 'getPage' | 'search' | 'noteAnchor'
 >
 export interface ViewPort {
+  finishNavigation?(): void
   snapshot?(signal: AbortSignal, last: number): BookPages
   turn(direction: number): void
   go(location: Citation, hit?: TextSpan, query?: string): void

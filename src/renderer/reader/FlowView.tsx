@@ -16,10 +16,12 @@ import {
   selectedRange,
 } from './viewer'
 import { pageImage, type PageStyle } from './pageImage'
+import { SectionPages } from './sectionPages'
 import './flow.css'
 
 type Props = ViewProps & { source: FlowSource }
 type Frames = { host: HTMLDivElement; clip: HTMLDivElement; track: HTMLDivElement }
+const indexes = new WeakMap<FlowSource, TextIndex>()
 
 export const fontStack = (font: ReaderSettings['font']) =>
   font === 'System'
@@ -52,6 +54,10 @@ class FlowLayout implements ViewPort {
   private highlight?: TextSpan
   private lastGeometry = ''
   private beforeReflow?: () => void
+  private sections?: SectionPages
+  private finish?: () => void
+  private movedWhileOpening = false
+  private openingTop = 0
 
   constructor(
     private source: FlowSource,
@@ -59,7 +65,8 @@ class FlowLayout implements ViewPort {
     private props: () => Props,
   ) {
     const { host, clip } = frames
-    this.index = new TextIndex(source.content)
+    this.index = indexes.get(source) ?? new TextIndex(source.content)
+    indexes.set(source, this.index)
     this.wideContent = [
       ...source.content.querySelectorAll<HTMLElement>('[data-columns],[data-equation]'),
     ]
@@ -98,6 +105,7 @@ class FlowLayout implements ViewPort {
     this.layout(true)
   }
   dispose() {
+    this.sections?.dispose()
     cancelAnimationFrame(this.scrollFrame)
     cancelAnimationFrame(this.resizeFrame)
     this.handlers.abort()
@@ -146,6 +154,9 @@ class FlowLayout implements ViewPort {
     ].join(',')
     if (!force && this.lastGeometry === geometry) return
     this.beforeReflow?.()
+    this.sections?.dispose()
+    this.sections = undefined
+    this.finish = undefined
     this.beforeReflow = undefined
     this.lastGeometry = geometry
     this.spread = spread
@@ -205,14 +216,66 @@ class FlowLayout implements ViewPort {
           element.removeAttribute(attribute)
       }
     })
-    this.pages = this.scroll
-      ? Math.max(1, Math.ceil(body.scrollHeight / this.height))
-      : Math.max(1, Math.round((body.scrollWidth + gap) / this.stride))
+    if (
+      this.source.sectioned &&
+      !this.wideContent.length &&
+      (this.anchor !== undefined || this.page === 1)
+    ) {
+      const { book } = this.props()
+      const sections = new SectionPages(this.index, {
+        key: [book.contentHash ?? book.id, geometry, devicePixelRatio].join('/'),
+        stride: this.stride,
+        gap,
+        height: this.height,
+        scroll: this.scroll,
+        spread,
+        anchor: this.anchor ?? 0,
+        chapters: this.source.chapters.length,
+      })
+      this.sections = sections
+      const finish = () => {
+        this.finish = undefined
+        if (sections.finish()) {
+          this.complete(sections.pages, gap)
+          sections.save(this.chapters.map((c) => c.page))
+        }
+      }
+      if (sections.cachedChapters) {
+        this.complete(sections.pages, gap, sections.cachedChapters)
+      } else if (this.ready) {
+        finish()
+        return
+      } else {
+        this.finish = finish
+        const position = this.anchor !== undefined ? this.coordinate(this.anchor) : 0
+        if (this.scroll) {
+          clip.scrollTop = position
+          this.openingTop = clip.scrollTop
+        } else {
+          track.style.width = (sections.pages + spread - 1) * this.stride - gap + 'px'
+          clip.scrollLeft = Math.floor((position + gap / 2) / this.stride) * this.stride
+        }
+        host.dataset.paginating = 'true'
+      }
+      sections.start(finish)
+      return
+    }
+    this.complete(
+      this.scroll
+        ? Math.max(1, Math.ceil(body.scrollHeight / this.height))
+        : Math.max(1, Math.round((body.scrollWidth + gap) / this.stride)),
+      gap,
+    )
+  }
+  private complete(pages: number, gap: number, chapterPages?: number[]) {
+    const { host, track } = this.frames
+    delete host.dataset.paginating
+    this.pages = pages
     if (!this.scroll) track.style.width = (this.pages + this.spread - 1) * this.stride - gap + 'px'
     this.pageOffsets.clear()
-    this.chapters = this.source.chapters.map(({ target, label, depth }) => {
+    this.chapters = this.source.chapters.map(({ target, label, depth }, i) => {
       const offset = this.index.visibleChar(this.index.start(target))
-      return { offset, label, depth, page: this.pageFor({ page: 1, offset }) }
+      return { offset, label, depth, page: chapterPages?.[i] ?? this.pageFor({ page: 1, offset }) }
     })
     const destination =
       this.anchor !== undefined ? this.pageFor({ page: this.page, offset: this.anchor }) : this.page
@@ -222,11 +285,13 @@ class FlowLayout implements ViewPort {
   }
 
   private coordinate(offset: number) {
+    this.sections?.reveal(this.index.visibleChar(offset))
     const origin = this.source.content.getBoundingClientRect()
     const rect = this.index.rect(offset)
     return this.scroll ? rect.top - origin.top : rect.left - origin.left
   }
   pageFor(location: Location) {
+    this.finish?.()
     if (location.offset === undefined) return clamp(location.page, 1, this.pages)
     const value = this.coordinate(location.offset)
     const page = this.scroll
@@ -235,11 +300,12 @@ class FlowLayout implements ViewPort {
     return clamp(page, 1, this.pages)
   }
   private offsetAt(value: number) {
-    if (value <= 0) return this.index.visibleChar(0)
+    const bounds = this.sections?.bounds(value)
+    if (value <= 0) return this.index.visibleChar(bounds?.low ?? 0)
     // Browser line breaking handles ligatures, images, footnotes and widows.
     // Bisect over its actual geometry rather than estimating words per page.
-    let low = 0,
-      high = this.index.text.length
+    let low = bounds?.low ?? 0,
+      high = bounds?.high ?? this.index.text.length
     while (low < high) {
       const mid = Math.floor((low + high) / 2)
       if (this.coordinate(mid) < value - 0.6) low = mid + 1
@@ -248,6 +314,7 @@ class FlowLayout implements ViewPort {
     return this.index.visibleChar(low)
   }
   private offset(page: number) {
+    this.finish?.()
     if (page > this.pages) return this.index.text.length
     if (!this.pageOffsets.has(page)) {
       const value = this.scroll
@@ -295,6 +362,7 @@ class FlowLayout implements ViewPort {
     const next = clamp(Math.round(n), 1, this.pages)
     const previous = this.page
     this.page = next
+    this.sections?.bounds((next - 1) * (this.scroll ? this.height : this.stride))
     this.anchor = target ?? this.offset(next)
     if (this.scroll) {
       clip.scrollLeft = 0
@@ -331,7 +399,17 @@ class FlowLayout implements ViewPort {
     return clamp(Math.floor((clip.scrollTop + 1) / this.height) + 1, 1, this.pages)
   }
   private onScroll = () => {
-    if (!this.scroll || !this.ready) return
+    if (!this.scroll) return
+    if (this.finish) {
+      const { scrollTop } = this.frames.clip
+      if (scrollTop !== this.openingTop) {
+        this.openingTop = scrollTop
+        this.movedWhileOpening = true
+        this.anchor = this.offsetAt(scrollTop)
+      }
+      return
+    }
+    if (!this.ready) return
     cancelAnimationFrame(this.scrollFrame)
     this.scrollFrame = requestAnimationFrame(() => {
       if (!this.scroll) return
@@ -339,6 +417,10 @@ class FlowLayout implements ViewPort {
       this.anchor = this.offsetAt(this.frames.clip.scrollTop)
       this.report()
     })
+  }
+  finishNavigation() {
+    // Closing immediately after an early page turn still saves that turn.
+    if (this.movedWhileOpening) this.finish?.()
   }
   turn(direction: number) {
     if (this.scroll) {
@@ -348,6 +430,17 @@ class FlowLayout implements ViewPort {
         behavior: scrollMotion(this.props().settings),
       })
       return
+    }
+    if (this.finish && this.sections) {
+      const clip = this.frames.clip
+      const column = Math.round(clip.scrollLeft / this.stride) + direction * this.spread
+      if (column >= 0 && column + this.spread <= this.sections.pages) {
+        clip.scrollLeft = column * this.stride
+        this.movedWhileOpening = true
+        this.anchor = this.offsetAt(clip.scrollLeft - (this.stride - this.width) / 2)
+        return
+      }
+      this.finish()
     }
     if (
       (direction > 0 && this.page + this.spread > this.pages) ||
@@ -481,7 +574,7 @@ class FlowLayout implements ViewPort {
           .trim()
     const figures = this.index.images.filter((img) => img.offset >= start && img.offset < end)
     const captions = figures
-      .map((i) => i.image.alt)
+      .map((i) => i.image.alt || i.image.ariaLabel)
       .filter(Boolean)
       .join(' · ')
     const result: Clip = {
@@ -683,7 +776,7 @@ class FlowLayout implements ViewPort {
   }
   private onClick = (e: MouseEvent) => {
     if (!(e.target instanceof Element) || selectedRange(this.source.content)) return
-    if (!this.scroll) this.frames.clip.scrollLeft = (this.page - 1) * this.stride
+    if (!this.scroll && !this.finish) this.frames.clip.scrollLeft = (this.page - 1) * this.stride
     const { select, follow, focus, error } = this.props()
     const link = e.target.closest('a')
     if (link?.hasAttribute('href')) {

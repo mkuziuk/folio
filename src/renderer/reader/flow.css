@@ -9,6 +9,7 @@
   color: var(--ink);
   opacity: 0;
 }
+.flow-host[data-paginating='true'],
 .flow-host[data-ready='true'] {
   opacity: 1;
 }
@@ -510,4 +511,29 @@
 .flow-book [data-pan]:focus-visible {
   outline: 2px solid var(--ink-accent);
   outline-offset: -2px;
+}
+
+/* Each section retains the same page width, break rules and document
+   order. New measurements happen outside the visible columns. */
+.flow-host .flow-book[data-sections] {
+  position: relative;
+  column-count: auto;
+}
+.flow-host[data-mode='scroll'] .flow-book[data-sections] {
+  box-sizing: content-box;
+}
+.flow-host .flow-book[data-sections] > .flow-section {
+  position: absolute;
+  top: 0;
+  left: var(--stage, -300vw);
+  width: var(--page-w);
+}
+.flow-host:not([data-mode='scroll']) .flow-book[data-sections] > .flow-section {
+  height: var(--page-h);
+  column-count: 1;
+  column-fill: auto;
+  column-gap: var(--gutter);
+}
+.flow-host .flow-book[data-sections] > .flow-section[hidden] {
+  display: none;
 }

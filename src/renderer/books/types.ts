@@ -14,6 +14,7 @@ export interface FlowSource {
   content: HTMLElement
   chapters: FlowChapter[]
   initial?: HTMLElement
+  sectioned: boolean
   deferred: Map<HTMLImageElement, () => Promise<void>>
   dispose: () => void
 }

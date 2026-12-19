@@ -10,6 +10,11 @@ export function rasterSize(data: Uint8Array) {
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)
   if (data.length < 24) return
   if (
+    view.getUint32(0) === 0x47494638 &&
+    (view.getUint16(4) === 0x3761 || view.getUint16(4) === 0x3961)
+  )
+    return illustrationSize(view.getUint16(6, true), view.getUint16(8, true))
+  if (
     view.getUint32(0) === 0x89504e47 &&
     view.getUint32(4) === 0x0d0a1a0a &&
     view.getUint32(8) === 13 &&

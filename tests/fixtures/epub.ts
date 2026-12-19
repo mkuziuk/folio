@@ -1,4 +1,4 @@
-import { strToU8, zipSync, type Zippable } from 'fflate'
+import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
 
 // A deterministic, reflowable EPUB with real spine links. Keep the text varied
 // so loading many chapters exercises both layout and decompression.
@@ -123,4 +123,29 @@ export function longEpub(
     ...files,
     ...maps,
   })
+}
+
+// Hundreds of little compressed JPEGs with no width/height, like the
+// formulas in older textbooks. Include one repeated reference per section.
+export function illustratedEpub(title: string, jpeg: Uint8Array<ArrayBuffer>) {
+  const files = unzipSync(longEpub(title, 48, 2))
+  const manifest: string[] = []
+  for (let n = 1; n <= 48; n++) {
+    const pictures: string[] = []
+    for (let i = 1; i <= 12; i++) {
+      const name = `f-${n}-${i}`
+      files['Book/maps/' + name + '.jpg'] = jpeg
+      manifest.push(`<item id="${name}" href="maps/${name}.jpg" media-type="image/jpeg"/>`)
+      pictures.push(`<img src="../maps/${name}.jpg" alt="Expression ${n}.${i}"/>`)
+    }
+    const path = 'Book/pages/' + n + '.xhtml'
+    files[path] = strToU8(
+      strFromU8(files[path]).replace('</p>', '</p>' + pictures.join('') + pictures[0]),
+    )
+  }
+  const opf = 'Book/content.opf'
+  files[opf] = strToU8(
+    strFromU8(files[opf]).replace('</manifest>', manifest.join('') + '</manifest>'),
+  )
+  return zipSync(files)
 }

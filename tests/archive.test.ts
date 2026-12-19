@@ -4,6 +4,7 @@ import { strToU8, zipSync } from 'fflate'
 import { unzip, validateEntries } from '../src/renderer/books/archive'
 import { rasterSize } from '../src/renderer/books/illustrationSize'
 import { EpubRanges } from '../src/renderer/books/epubRanges'
+import { prefetchPictures } from '../src/renderer/books/epubPictures'
 
 describe('EPUB range reads', () => {
   const block = 64 * 1024
@@ -147,6 +148,71 @@ describe('EPUB entry decoding', () => {
     expect(rasterSize(bytes)).toBeUndefined()
     expect(rasterSize(bytes.subarray(0, 4))).toBeUndefined()
     expect(rasterSize(new Uint8Array(256))).toBeUndefined()
+  })
+
+  it('sizes tiny stored and deflated illustrations without reading the next entry', async () => {
+    const jpeg = new Uint8Array(80)
+    jpeg.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 24, 0, 76])
+    const gif = new Uint8Array(36)
+    gif.set(strToU8('GIF89a'))
+    gif.set([84, 1, 25, 0], 6)
+    const png = new Uint8Array(40)
+    const header = [0x89504e47, 0x0d0a1a0a, 13, 0x49484452, 50, 20]
+    header.forEach((value, i) => new DataView(png.buffer).setUint32(i * 4, value))
+    const data = zipSync({
+      'f.jpg': jpeg,
+      'a.gif': [gif, { level: 0 }],
+      'b.png': png,
+      'bad.jpg': [jpeg.slice(0, 9), { level: 0 }],
+    })
+    for (const file of [new Blob([data.slice()]), new EpubRanges(new Uint8ArrayReader(data))]) {
+      const zip = await unzip(file, true)
+      try {
+        expect(await zip.pictureSize('f.jpg')).toEqual({ width: 76, height: 24 })
+        expect(await zip.pictureSize('a.gif')).toEqual({ width: 340, height: 25 })
+        expect(await zip.pictureSize('b.png')).toEqual({ width: 50, height: 20 })
+        expect(await zip.pictureSize('bad.jpg')).toBeUndefined()
+        const actual = await zip.loader.loadBlob('f.jpg')
+        expect(new Uint8Array(await actual!.arrayBuffer())).toEqual(jpeg)
+      } finally {
+        zip.close()
+      }
+    }
+    gif.set(strToU8('GIF87a'))
+    expect(rasterSize(gif)).toEqual({ width: 340, height: 25 })
+    gif.set([0, 0], 6)
+    expect(rasterSize(gif)).toBeUndefined()
+  })
+
+  it('can still read pictures if the background reader is unavailable or cancelled', async () => {
+    const data = new Uint8Array(64)
+    data.set([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 0, 26, 0, 96])
+    const files = Object.fromEntries(Array.from({ length: 512 }, (_, i) => [i + '.jpg', data]))
+    const archive = zipSync({ ...files, 'META-INF/container.xml': strToU8('<container/>') })
+    const file = new File([archive.slice()], 'pictures.epub')
+    const stopped = vi.fn()
+    const controller = new AbortController()
+    vi.stubGlobal(
+      'Worker',
+      class {
+        terminate = stopped
+        postMessage() {}
+      },
+    )
+    try {
+      const reader = prefetchPictures(await unzip(file, true), file, controller.signal)
+      const pending = reader.pictureSize('12.jpg')
+      controller.abort()
+      expect(await pending).toEqual({ width: 96, height: 26 })
+      reader.close()
+      expect(stopped).toHaveBeenCalledOnce()
+      vi.stubGlobal('Worker', undefined)
+      const fallback = prefetchPictures(await unzip(file, true), file)
+      expect(await fallback.pictureSize('3.jpg')).toEqual({ width: 96, height: 26 })
+      fallback.close()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('keeps archive size and count limits in force before extraction', () => {

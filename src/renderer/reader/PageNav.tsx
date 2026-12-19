@@ -11,12 +11,14 @@ import { chapterAt } from './viewer'
 
 export function PageNav({
   reading,
+  paginating,
   open,
   setOpen,
   turn,
   jump,
 }: {
   reading?: ReadingState
+  paginating: boolean
   open: boolean
   setOpen: (v: boolean) => void
   turn: (delta: number) => void
@@ -57,14 +59,20 @@ export function PageNav({
       <IconButton
         label="Previous page"
         shortcut="←"
-        disabled={reading?.scrolling ? !reading.scrolling.canPrev : page <= 1}
+        disabled={!paginating && (reading?.scrolling ? !reading.scrolling.canPrev : page <= 1)}
         onClick={() => turn(-1)}
       >
         <ChevronLeft size={17} />
       </IconButton>
       <Pop
         trigger={
-          <button className="page-number" aria-label="Go to page">
+          <button
+            className="page-number"
+            aria-label="Go to page"
+            disabled={paginating}
+            aria-busy={paginating}
+          >
+            {paginating && '…'}
             {reading && label + ' of ' + pages}
             {printed && printed !== String(label) && (
               <span className="book-page-label ellipsis" title={'Page label ' + printed}>
@@ -153,7 +161,9 @@ export function PageNav({
       <IconButton
         label="Next page"
         shortcut="→"
-        disabled={reading?.scrolling ? !reading.scrolling.canNext : page + spread > pages}
+        disabled={
+          !paginating && (reading?.scrolling ? !reading.scrolling.canNext : page + spread > pages)
+        }
         onClick={() => turn(1)}
       >
         <ChevronRight size={17} />

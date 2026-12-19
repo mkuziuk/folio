@@ -4,6 +4,7 @@ import type { BookSource, FixedSource, PasswordRequest } from './types'
 import { fetchBook, fixedImage } from './media'
 import { unzip, type ZipContents } from './archive'
 import { epubRanges } from './epubRanges'
+import { prefetchPictures } from './epubPictures'
 import {
   ebookMetadata,
   flowSource,
@@ -95,6 +96,7 @@ async function parse(
         fixed: zip ? await cbzSource(zip, info) : await archiveSource(file, info),
       }
     }
+    if (zip && !metadata) zip = prefetchPictures(zip, file, signal)
     return parseEbook(zip ?? file, info, metadata, signal)
   } catch (e) {
     zip?.close()

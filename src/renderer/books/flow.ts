@@ -468,7 +468,24 @@ export async function flowSource(
           ) ?? main
         )?.el
       : (firstBody && (await resolve(firstBody.href))) || main?.el
-    return { kind: 'flow', content, chapters, initial, deferred: figures.deferred, dispose }
+    // Independent pagination pays for itself on long illustrated EPUBs.
+    // Require stable boxes for every picture. Books with an unsized fallback
+    // still use the continuous layout and reflow as their images arrive.
+    const sectioned =
+      !!book.pictureSize &&
+      records.length >= 12 &&
+      figures.deferred.size >= 384 &&
+      !records.some(({ el }) => el.dir === 'rtl') &&
+      content.getElementsByTagName('img').length === figures.deferred.size
+    return {
+      kind: 'flow',
+      content,
+      chapters,
+      initial,
+      sectioned,
+      deferred: figures.deferred,
+      dispose,
+    }
   } catch (e) {
     dispose()
     throw e

@@ -81,20 +81,21 @@ export async function unzip(file: Blob | EpubRanges, readingEbook = false) {
     if (result.length !== entry.uncompressedSize) throw new Error('Invalid ZIP file entry size.')
     return result
   }
-  // Many textbooks omit width and height in their markup. For large JPEG
-  // and PNG files, inspect a bounded prefix before fetching a whole chapter's
-  // artwork. Fall back to the usual decoder if it has no usable dimensions.
+  // Many textbooks omit width and height even on thousands of tiny
+  // equations. Read a bounded prefix to avoid creating a Blob and decoding
+  // each one. The browser handles any header we don't recognize.
   async function pictureSize(name: string) {
     const entry = lookup(name)
     if (
       !entry ||
       entry.encrypted ||
-      entry.compressedSize < 64 * 1024 ||
-      !['image/png', 'image/jpeg'].includes(imageType(name)) ||
+      entry.compressedSize < 5 ||
+      !['image/png', 'image/jpeg', 'image/gif'].includes(imageType(name)) ||
       (entry.compressionMethod !== 0 && entry.compressionMethod !== 8)
     )
       return
-    const prefix = await compressed(entry, 2048)
+    if (small(entry) && entry.compressedSize <= 4096) return rasterSize(await bytes(entry))
+    const prefix = await compressed(entry, Math.min(entry.compressedSize, 2048))
     if (entry.compressionMethod === 0) return rasterSize(prefix)
     // DEFLATE may start with a stored block for already-compressed photos.
     // The stream decoder waits for that entire block before emitting bytes.
