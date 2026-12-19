@@ -296,6 +296,27 @@ describe('anchored Folio notes', () => {
       noteRequest({ text: 'New', quote: 'Heading' }, { ...signed, allowBookSearch: false }, 2),
     ).toThrow()
   })
+  it('gates visual notes behind the same book, anchor, access and image reference checks as text', () => {
+    const canvas = [{ type: 'text', x: 40, y: 20, text: 'Field' }]
+    expect(noteRequest({ canvas }, signed, 2)).toMatchObject({
+      name: 'add_note',
+      page: 3,
+      reference: 1,
+      canvas,
+    })
+    expect(() => noteRequest({ canvas }, ask, 2)).toThrow()
+    expect(() => noteRequest({ canvas, page: 4 }, signed, 2)).toThrow()
+    expect(() => noteRequest({ canvas: [] }, signed, 2)).toThrow()
+    expect(() =>
+      noteRequest({ canvas: [{ type: 'image', reference: 1, x: 0, y: 0 }] }, signed, 2),
+    ).toThrow()
+    expect(noteRequest({ note: 1, canvas }, signed, 2, true)).toMatchObject({
+      moveId: 'one',
+      keepAnchor: true,
+      canvas,
+    })
+    expect(() => noteRequest({ note: 2, canvas }, signed, 2, true)).toThrow()
+  })
   it('checks note numbers, target kinds, colors and disambiguation before a write', () => {
     for (const args of [
       { note: 0, text: 'bad' },

@@ -1,6 +1,6 @@
 # Folio
 
-Read books, PDFs and Markdown offline. Take math notes or ask Codex about text and diagrams.
+Read books, PDFs and Markdown offline. Write math notes, sketch diagrams or ask Codex about a page.
 
 **For chat**, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` once to sign in.
 
@@ -67,6 +67,17 @@ From 1.3 onward, use **Settings → Check for Updates**. Turn on **Check automat
 - Use **Select area** for diagrams and **Recognize text** for scans.
 - Export notes and chats as Markdown, including pictures.
 
+### Sketch a canvas note
+
+Open **Notes → Add canvas note**, or switch to **Canvas** in any note. Draw with the pen, highlight a detail, paste an image or drag a text box into place. Double-click a label or plot to edit it.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/canvas-notes.png">
+  <img src="docs/canvas-notes.gif" width="900" alt="In Folio, a reader sketches a sailboat on a clipping from Harbor Almanac, plots a sine wave and highlights the high tide label.">
+</picture>
+
+Try it on the [Harbor Almanac cover](output/pdf/Harbor-Almanac.pdf). Use **Select area → Add note → Canvas → Draw on clipping**, then plot `sin(πx/6)`. The original page stays intact. [Canvas shortcuts and Codex examples](docs/guide.md#canvas-notes)
+
 ### Try a math note
 
 On the [sample calculus page](output/pdf/Area-between-curves.pdf), right-click the question in **Exercise 5.3** and choose **Add note**.
@@ -101,6 +112,7 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 - **+ → Connect folder…** gives this chat read-only access to PDF, text and Markdown references. Replies list the files and pages used.
 - Click **Full access** beside **+** to turn it on or off immediately. It starts off in each book. New chats inherit the current chat’s setting in that book. Existing conversations keep their own choice after a restart. Codex can run commands, use the network, and read, change or delete files. Only enable it for material you trust.
 - Select a heading, choose **Ask Codex**, then ask “Move the note you just saved to this heading.” Codex can also add notes to selected text, images and areas. Open **Note saved** to read or edit the result.
+- With **Full access** on, try “Make a canvas note with a plot of sin(x) and label the first peak.” You can edit the drawing yourself or ask Codex to change it.
 
 Ask “Update this document in place” to keep the same shelf entry and chat. **Undo edit** restores the previous version. To keep both editions, ask for a separate copy. [How editing works](docs/guide.md#what-gets-shared)
 

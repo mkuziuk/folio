@@ -44,9 +44,10 @@ export function useMarks(book: Book) {
       live = false
     }
   }, [book.id, error])
-  const put = async (mark: Mark) => {
+  const put = async (mark: Mark, expectedCanvas?: string | null) => {
     try {
-      await window.folio.putMark(mark)
+      await window.folio.putMark(mark, expectedCanvas)
+      if (mark.canvas?.items) mark = { ...mark, canvas: { ...mark.canvas, items: undefined } }
       setMarks((existing) => [mark, ...existing.filter((m) => m.id !== mark.id)])
       return true
     } catch (e) {
@@ -56,6 +57,10 @@ export function useMarks(book: Book) {
   }
   const remove = async (mark: Mark, undo = true) => {
     try {
+      if (undo && mark.canvas) {
+        const items = await window.folio.getCanvas(mark.bookId, mark.id, mark.canvas.key)
+        mark = { ...mark, canvas: { ...mark.canvas, items } }
+      }
       await window.folio.removeMark(mark.id)
       setMarks((existing) => existing.filter((m) => m.id !== mark.id))
       if (undo)
@@ -65,7 +70,7 @@ export function useMarks(book: Book) {
               ? 'Bookmark'
               : mark.image
                 ? 'Clip'
-                : mark.note
+                : mark.note || mark.canvas
                   ? 'Note'
                   : 'Highlight') + ' removed',
           action: 'Undo',
@@ -103,22 +108,27 @@ export type Annotations = ReturnType<typeof useMarks>
 export function markClip(mark: Mark, page: number): Clip {
   return {
     markId: mark.id,
-    kind: mark.image ? 'image' : 'text',
-    label: (mark.image ? 'Image' : mark.note ? 'Note' : 'Highlight') + ' · p. ' + page,
+    kind: mark.image || mark.canvas ? 'image' : 'text',
+    label:
+      (mark.canvas ? 'Canvas' : mark.image ? 'Image' : mark.note ? 'Note' : 'Highlight') +
+      ' · p. ' +
+      page,
     page,
     offset: mark.offset,
     span: mark.span,
     boxes: mark.boxes,
     chapter: mark.chapter,
-    text: mark.note
-      ? [
-          mark.question || mark.quote,
-          (mark.answerId ? 'Saved answer — ' : 'My note — ') + mark.note,
-        ]
-          .filter(Boolean)
-          .join('\n')
-      : mark.quote,
-    image: mark.image,
+    text:
+      mark.note || mark.canvas
+        ? [
+            mark.question || mark.quote,
+            mark.note && (mark.answerId ? 'Saved answer — ' : 'My note — ') + mark.note,
+            mark.canvas?.description,
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : mark.quote,
+    image: mark.canvas?.preview ?? mark.image,
   }
 }
 
@@ -250,7 +260,7 @@ export function SelectionMenu({
       onMouseDown={(e) => e.preventDefault()}
       style={{ left: placement.left, top: placement.top }}
     >
-      {mark?.note && (
+      {(mark?.note || mark?.canvas) && (
         <NotePreview
           className="note-preview"
           mark={mark}
@@ -299,10 +309,10 @@ export function SelectionMenu({
           <Copy size={16} />
         </IconButton>
         <IconButton
-          label={mark?.note ? 'Edit note' : 'Add note'}
+          label={mark?.note || mark?.canvas ? 'Edit note' : 'Add note'}
           onClick={() => note(mark ?? annotations.create(clip))}
         >
-          {mark?.note ? <Pencil size={16} /> : <NotebookPen size={17} />}
+          {mark?.note || mark?.canvas ? <Pencil size={16} /> : <NotebookPen size={17} />}
         </IconButton>
         {mark && (
           <IconButton

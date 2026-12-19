@@ -12,6 +12,7 @@ import {
   LibraryBig,
   NotebookPen,
   Pencil,
+  PenTool,
   ScanText,
   Search,
   Sparkles,
@@ -50,7 +51,7 @@ type Props = {
   go: (location: Location, hit?: Hit, query?: string) => void
   ask: (clip: Clip) => void
   edit: (mark: Mark, mode?: NoteMode) => void
-  addNote: () => void
+  addNote: (mode?: NoteMode) => void
   zoom: (clip: Clip) => void
   find: FindState
   pick: (index: number) => void
@@ -346,7 +347,15 @@ function Notes({
     ({ mark, page }) =>
       (!selectedColor || mark.color === selectedColor) &&
       (!needle ||
-        [mark.chapter, mark.quote, mark.note, mark.question, 'Page ' + page]
+        [
+          mark.chapter,
+          mark.quote,
+          mark.note,
+          mark.canvas?.label,
+          mark.canvas && 'Canvas',
+          mark.question,
+          'Page ' + page,
+        ]
           .join(' ')
           .toLocaleLowerCase()
           .includes(needle)),
@@ -374,9 +383,13 @@ function Notes({
           Select text to highlight it, save an image with Select area, or write a note for this
           page.
         </Blank>
-        <button className="text-btn add-page-note" onClick={addNote}>
+        <button className="text-btn add-page-note" onClick={() => addNote()}>
           <NotebookPen size={15} />
           Add page note
+        </button>
+        <button className="text-btn add-page-note" onClick={() => addNote('canvas')}>
+          <PenTool size={15} />
+          Add canvas note
         </button>
       </>
     )
@@ -404,9 +417,19 @@ function Notes({
         )}
         <span className="grow" />
         {!bookmarks && (
-          <IconButton className="small" label="Add page note" shortcut="⌘N" onClick={addNote}>
-            <NotebookPen size={15} />
-          </IconButton>
+          <>
+            <IconButton className="small" label="Add canvas note" onClick={() => addNote('canvas')}>
+              <PenTool size={15} />
+            </IconButton>
+            <IconButton
+              className="small"
+              label="Add page note"
+              shortcut="⌘N"
+              onClick={() => addNote()}
+            >
+              <NotebookPen size={15} />
+            </IconButton>
+          </>
         )}
         <button className="export-notes" disabled={!shown.length} onClick={() => void save()}>
           <Download size={14} />
@@ -427,17 +450,15 @@ function Notes({
               {mark.chapter && <span className="ellipsis"> · {mark.chapter}</span>}
             </span>
             {mark.question && <strong className="answer-question">{mark.question}</strong>}
-            {mark.image ? (
-              <img src={mark.image} alt="Saved clipping" />
-            ) : (
-              mark.quote && (
-                <blockquote style={{ borderColor: 'var(--mark-' + mark.color + ')' }}>
-                  {mark.quote}
-                </blockquote>
-              )
-            )}
+            {mark.image
+              ? !mark.canvas && <img src={mark.image} alt="Saved clipping" />
+              : mark.quote && (
+                  <blockquote style={{ borderColor: 'var(--mark-' + mark.color + ')' }}>
+                    {mark.quote}
+                  </blockquote>
+                )}
           </button>
-          {mark.note && (
+          {(mark.note || mark.canvas) && (
             <NotePreview
               className="saved-note"
               mark={mark}
@@ -457,7 +478,7 @@ function Notes({
                 <MenuItem icon={<Sparkles size={15} />} onClick={() => ask(markClip(mark, page))}>
                   Ask Codex
                 </MenuItem>
-                {mark.note && (
+                {(mark.note || mark.canvas) && (
                   <MenuItem
                     icon={<BookOpen size={15} />}
                     onClick={() => edit({ ...mark, page }, 'read')}
@@ -466,15 +487,15 @@ function Notes({
                   </MenuItem>
                 )}
                 <MenuItem
-                  icon={mark.note ? <Pencil size={15} /> : <NotebookPen size={15} />}
+                  icon={mark.note || mark.canvas ? <Pencil size={15} /> : <NotebookPen size={15} />}
                   onClick={() => edit({ ...mark, page })}
                 >
-                  {mark.note ? 'Edit note' : 'Add note'}
+                  {mark.note || mark.canvas ? 'Edit note' : 'Add note'}
                 </MenuItem>
                 {mark.image && (
                   <MenuItem
                     icon={<FileText size={15} />}
-                    onClick={() => zoom(markClip(mark, page))}
+                    onClick={() => zoom(markClip({ ...mark, canvas: undefined }, page))}
                   >
                     View clipping
                   </MenuItem>
@@ -488,7 +509,13 @@ function Notes({
               onClick={() => void annotations.remove(mark)}
             >
               Remove{' '}
-              {bookmarks ? 'bookmark' : mark.image ? 'clipping' : mark.note ? 'note' : 'highlight'}
+              {bookmarks
+                ? 'bookmark'
+                : mark.image
+                  ? 'clipping'
+                  : mark.note || mark.canvas
+                    ? 'note'
+                    : 'highlight'}
             </MenuItem>
           </Menu>
         </div>

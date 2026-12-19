@@ -11,7 +11,7 @@ export async function saveNote(
   app: AppState,
   port: BookPages,
   chapters: ReadingState['chapters'],
-  put: (mark: Mark) => Promise<boolean>,
+  put: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>,
   clips: Clip[],
   marks: Mark[],
   signal: AbortSignal,
@@ -23,8 +23,9 @@ export async function saveNote(
   if (!opened) throw new Error('The book has closed.')
   const previous = marks.find((m) => m.id === tool.moveId && m.bookId === opened.id)
   if (tool.moveId && !previous) throw new Error('This note is no longer available.')
-  const text = tool.text ?? previous?.note
-  if (!text?.trim()) throw new Error('Provide the note text.')
+  const text = tool.text ?? previous?.note ?? ''
+  if (tool.canvas && tool.canvasKey !== previous?.canvas?.key)
+    throw new Error('The canvas changed since this question was sent. Reattach the current note.')
   const color = tool.color ?? previous?.color ?? settings.highlightColor
   let mark: Mark
   if (tool.keepAnchor && previous) mark = { ...previous, note: text, color }
@@ -46,7 +47,12 @@ export async function saveNote(
         if (attached.markId) {
           const source = marks.find((m) => m.id === attached.markId && m.bookId === opened.id)
           if (!source) throw new Error('This selection has been removed.')
-          clip = { ...attached, text: source.quote, image: source.image }
+          clip = {
+            ...attached,
+            kind: source.image ? 'image' : 'text',
+            text: source.quote,
+            image: source.image,
+          }
         } else if (
           attached.query &&
           !attached.boxes &&
@@ -65,8 +71,21 @@ export async function saveNote(
       ? { ...previous, ...anchored, id: previous.id, created: previous.created }
       : anchored
   }
+  if (tool.canvas) {
+    const { applyCanvas, readCanvas } = await import('../canvas/document')
+    const initial = previous ? await readCanvas(previous) : []
+    signal.throwIfAborted()
+    mark.canvas = await applyCanvas(
+      tool.canvas,
+      initial,
+      clips.map((clip) => clip.image),
+    )
+  }
+  if (!text.trim() && !mark.canvas) throw new Error('Provide the note text or a drawing.')
+  if (mark.canvas && !mark.image) mark.type = 'note'
   signal.throwIfAborted()
-  if (!(await put(mark))) throw new Error('Folio could not save the note.')
+  if (!(await put(mark, previous?.canvas?.key ?? null)))
+    throw new Error('Folio could not save the note.')
   return mark
 }
 

@@ -5,6 +5,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSy
 import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
+import { checkCanvas, rasterImage, type CanvasItem } from '../shared/canvas'
 import {
   clean,
   defaultSettings,
@@ -123,6 +124,10 @@ export class Storage {
       CREATE TABLE IF NOT EXISTS library(id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS marks(id TEXT PRIMARY KEY, book TEXT NOT NULL, created INTEGER, data TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS marks_by_book ON marks(book,created);
+      CREATE TABLE IF NOT EXISTS canvases(
+        mark TEXT PRIMARY KEY REFERENCES marks(id) ON DELETE CASCADE,
+        revision TEXT NOT NULL, data TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS recognized(book TEXT NOT NULL, page INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(book,page));
       CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY, book TEXT NOT NULL, updated INTEGER, data TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS chats_by_book ON chats(book,updated);
@@ -682,14 +687,71 @@ export class Storage {
       .all(id)
       .map(rowValue<Mark>)
   }
-  putMark(mark: Mark) {
+  canvas(book: string, mark: string, key: string) {
+    this.book(book)
+    const row = this.db
+      .prepare(
+        'SELECT canvases.data FROM canvases JOIN marks ON marks.id=canvases.mark WHERE book=? AND mark=? AND revision=?',
+      )
+      .get(book, mark, key)
+    if (!row) throw new Error('This canvas changed or was removed. Reopen the note.')
+    return rowValue<CanvasItem[]>(row)
+  }
+  putMark(mark: Mark, expectedCanvas?: string | null) {
     this.book(mark.bookId)
     // A saved note must survive deletion of the chat its image came from.
     if (mark.image?.startsWith('folio:'))
       mark = { ...mark, image: this.readImage(mark.image, mark.bookId) }
-    this.db
-      .prepare('INSERT OR REPLACE INTO marks VALUES (?,?,?,?)')
-      .run(mark.id, mark.bookId, mark.created, JSON.stringify(mark))
+    // Keep original images and vectors out of the reader's initial marks query.
+    // A book or note deletion cascades to its artwork. Recoloring a highlight
+    // updates the metadata without replacing the row and losing that artwork.
+    const canvas = mark.canvas
+    const objects = canvas?.items
+    if (canvas) {
+      if (
+        !rasterImage(canvas.preview) ||
+        typeof canvas.key !== 'string' ||
+        !canvas.key ||
+        canvas.key.length > 128 ||
+        typeof canvas.label !== 'string' ||
+        !canvas.label ||
+        canvas.label.length > 2000 ||
+        typeof canvas.description !== 'string' ||
+        canvas.description.length > 12000
+      )
+        throw new Error('Invalid canvas preview.')
+      if (objects) {
+        checkCanvas(objects)
+        if (!objects.length) throw new Error('Cannot save a blank canvas.')
+        mark = { ...mark, canvas: { ...canvas, items: undefined } }
+      }
+    }
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const current =
+        this.db.prepare('SELECT revision FROM canvases WHERE mark=?').get(mark.id)?.revision ?? null
+      if (
+        (expectedCanvas !== undefined && current !== expectedCanvas) ||
+        (expectedCanvas === undefined && current && (objects || !canvas)) ||
+        (!objects && canvas && current !== canvas.key)
+      )
+        throw new Error('This canvas has changed. Reopen the note before saving.')
+      const result = this.db
+        .prepare(
+          'INSERT INTO marks VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data WHERE book=excluded.book',
+        )
+        .run(mark.id, mark.bookId, mark.created, JSON.stringify(mark))
+      if (!result.changes) throw new Error('This note belongs to a different book.')
+      if (canvas && objects)
+        this.db
+          .prepare('INSERT OR REPLACE INTO canvases VALUES (?,?,?)')
+          .run(mark.id, canvas.key, JSON.stringify(objects))
+      else if (!canvas && current) this.db.prepare('DELETE FROM canvases WHERE mark=?').run(mark.id)
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
   }
   removeMark(id: string) {
     this.db.prepare('DELETE FROM marks WHERE id=?').run(id)

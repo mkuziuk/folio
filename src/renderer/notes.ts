@@ -19,6 +19,7 @@ export function exportMarkdown(book: Book, marks: Mark[], pageFor: (m: Mark) => 
       mark.question ? '**Question**\n\n' + quote(mark.question) : '',
       mark.answerId ? '**Saved Codex answer**' : '',
       mark.note,
+      mark.canvas ? image('Canvas', mark.canvas.preview) : '',
     ]
       .filter(Boolean)
       .join('\n\n')

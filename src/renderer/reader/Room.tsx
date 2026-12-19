@@ -244,24 +244,27 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     closeSelection()
     setEditor({ mark, mode })
   }
-  const addNote = () => {
+  const addNote = (mode?: NoteMode) => {
     if (!position) return
     if (selection) {
-      edit(selection.mark ?? annotations.create(selection.clip))
+      edit(selection.mark ?? annotations.create(selection.clip), mode)
       return
     }
-    edit({
-      id: crypto.randomUUID(),
-      bookId: book.id,
-      type: 'note',
-      color: global.highlightColor,
-      quote: '',
-      note: '',
-      page: position.page,
-      offset: position.offset,
-      chapter: position.chapter,
-      created: Date.now(),
-    })
+    edit(
+      {
+        id: crypto.randomUUID(),
+        bookId: book.id,
+        type: 'note',
+        color: global.highlightColor,
+        quote: '',
+        note: '',
+        page: position.page,
+        offset: position.offset,
+        chapter: position.chapter,
+        created: Date.now(),
+      },
+      mode,
+    )
   }
   const saveAnswer = (answer: Message, question?: Message) => {
     const existing = annotations.marks.find((mark) => mark.answerId === answer.id)

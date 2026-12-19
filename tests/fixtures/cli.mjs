@@ -82,6 +82,11 @@ createInterface({ input: process.stdin })
         shell: process.argv.includes('features.shell_tool=true'),
         turnsOffShell: process.argv.includes('features.shell_tool=false'),
         methods: p.dynamicTools.map((t) => t.name),
+        drawingTools: p.dynamicTools
+          .filter((t) =>
+            t.inputSchema?.properties?.canvas?.items?.properties?.type?.enum?.includes('plot'),
+          )
+          .map((t) => t.name),
         environment: p.environments,
         policy: p.approvalPolicy,
         sandbox: p.sandbox,
@@ -158,6 +163,54 @@ createInterface({ input: process.stdin })
       if (question === 'Attach to second heading')
         return tool('update_note', { note: 1, page: openPage, quote: 'Переход', occurrence: 2 })
       if (question === 'Recolor my note') return tool('update_note', { note: 1, color: 'purple' })
+      if (question === 'Sketch the wave')
+        return tool('add_note', {
+          page: openPage,
+          canvas: [
+            { type: 'text', text: 'Wave height', x: 60, y: 40 },
+            { type: 'plot', expression: 'sin(x)', x: 60, y: 110, from: -6, to: 6 },
+            { type: 'highlighter', points: [56, 55, 212, 55] },
+            { type: 'pen', points: [540, 162, 502, 162, 510, 152], color: 'blue' },
+          ],
+        })
+      if (question === 'Label the same drawing')
+        return tool('update_note', {
+          note: savedNotes?.[0]?.number,
+          text: 'Period $2π$',
+          canvas: [
+            { type: 'text', item: 1, text: 'Amplitude', x: 60, y: 40 },
+            { type: 'move', item: 4, x: 520, y: 130 },
+            { type: 'text', text: 'Peak', x: 540, y: 80 },
+          ],
+        })
+      if (question === 'Turn my rough line into a plot')
+        return tool('update_note', {
+          note: savedNotes?.[0]?.number,
+          canvas: [
+            { type: 'remove', item: 1 },
+            { type: 'move', item: 2, x: 50, y: 30 },
+            { type: 'plot', expression: 'x^2', x: 50, y: 100 },
+          ],
+        })
+      if (question === 'Break the drawing')
+        return tool('update_note', {
+          note: 1,
+          text: 'Bad edit',
+          canvas: [{ type: 'plot', x: 5, y: 2, expression: 'bad()' }],
+        })
+      if (question === 'Use the supplied picture')
+        return tool('update_note', {
+          note: 1,
+          canvas: [
+            {
+              type: 'image',
+              reference: references.find((r) => r.image)?.reference,
+              x: 610,
+              y: 120,
+              width: 200,
+            },
+          ],
+        })
       if (question === 'Note on selection')
         return tool('add_note', { text: 'On the selected words', color: 'mint' })
       if (question === 'Note on first heading')

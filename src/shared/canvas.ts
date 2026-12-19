@@ -1,0 +1,169 @@
+import { samplePlot } from './plot'
+
+export const inks = [
+  'ink',
+  'black',
+  'white',
+  'orange',
+  'yellow',
+  'green',
+  'blue',
+  'violet',
+  'rose',
+] as const
+export type Ink = (typeof inks)[number]
+export type Point = { x: number; y: number }
+export type Rect = Point & { width: number; height: number }
+export type Stroke = { type: 'pen' | 'highlighter'; points: number[]; color: Ink; size: number }
+export type Label = Point & { type: 'text'; text: string; color: Ink; size: number }
+export type Plot = Rect & { type: 'plot'; expression: string; color: Ink; from: number; to: number }
+export type Picture = Rect & { type: 'image'; src: string }
+export type CanvasItem = Stroke | Label | Plot | Picture
+
+/** Marks carry a small rendered copy. Load editable objects only when editing.
+ * items is present on a write or undo, never on a shelf or reader listing. */
+export type CanvasNote = {
+  key: string
+  preview: string
+  label: string
+  description: string
+  items?: CanvasItem[]
+}
+
+export const maxItems = 1000
+export const maxImages = 16
+export const maxStroke = 8192
+export const maxImageLength = 3_000_000
+export const maxText = 2000
+export const maxCoordinate = 100_000
+
+const between = (value: unknown, min: number, max: number): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
+const coordinate = (value: unknown) => between(value, -maxCoordinate, maxCoordinate)
+export const rasterImage = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  value.length <= maxImageLength &&
+  /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)
+
+export function checkCanvas(items: CanvasItem[]) {
+  if (!Array.isArray(items) || items.length > maxItems)
+    throw new Error('This canvas is full. Start another note or remove a few items.')
+  let points = 0,
+    bytes = 0,
+    images = 0,
+    plots = 0
+  for (const item of items) {
+    if (!item || (item.type !== 'image' && !inks.includes(item.color)))
+      throw new Error('Choose a canvas color.')
+    if ('points' in item) {
+      if (
+        (item.type !== 'pen' && item.type !== 'highlighter') ||
+        !Array.isArray(item.points) ||
+        item.points.length < 2 ||
+        item.points.length > maxStroke ||
+        item.points.length % 2 ||
+        !item.points.every(coordinate) ||
+        !between(item.size, 1, 100)
+      )
+        throw new Error('Use pairs of x and y coordinates for a stroke.')
+      points += item.points.length / 2
+      if (points > 150_000)
+        throw new Error('This drawing is full. Start another note or erase a few strokes.')
+      continue
+    }
+    if (!coordinate(item.x) || !coordinate(item.y)) throw new Error('Place the item on the canvas.')
+    if (item.type === 'text') {
+      if (
+        !between(item.size, 10, 160) ||
+        typeof item.text !== 'string' ||
+        !item.text.trim() ||
+        item.text.length > maxText
+      )
+        throw new Error('Use 1 to 2,000 characters in a text box.')
+      continue
+    }
+    if (!between(item.width, 16, 8192) || !between(item.height, 16, 8192))
+      throw new Error('Choose a smaller image or plot.')
+    if (item.type === 'plot') {
+      if (++plots > 16) throw new Error('Use up to 16 plots on one canvas.')
+      samplePlot(item.expression, item.from, item.to)
+    } else if (item.type === 'image' && rasterImage(item.src)) {
+      if (++images > maxImages) throw new Error('Use up to 16 images on one canvas.')
+      bytes += item.src.length
+      if (bytes > 12_000_000) throw new Error('There are too many large images on this canvas.')
+    } else throw new Error('Use a PNG, JPEG or WebP image.')
+  }
+}
+
+// The agent can insert a shared image by its number, never by URL, path or bytes.
+export type CanvasEdit = { item?: number } & (
+  | Stroke
+  | Label
+  | Plot
+  | (Point & { type: 'image'; reference: number; width: number })
+  | (Point & { type: 'move' })
+  | { type: 'remove' }
+)
+
+export function canvasEdits(value: unknown, update: boolean, images: boolean[]): CanvasEdit[] {
+  if (!Array.isArray(value) || !value.length || value.length > 64)
+    throw new Error('Send 1 to 64 canvas items.')
+  const changed = new Set<number>()
+  const edits: CanvasEdit[] = []
+  const objects: CanvasItem[] = []
+  let pictures = 0
+  for (const raw of value) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+      throw new Error('Specify a canvas item.')
+    const { type, x, y, item, expression, text, reference, points } = raw
+    if (item !== undefined) {
+      if (!update || !Number.isInteger(item) || item < 1 || item > maxItems || changed.has(item))
+        throw new Error('Use each existing canvas item number at most once in update_note.')
+      changed.add(item)
+    }
+    if (type === 'remove' && item) {
+      edits.push({ type, item })
+      continue
+    }
+    if (type !== 'pen' && type !== 'highlighter' && (!coordinate(x) || !coordinate(y)))
+      throw new Error('Supply x and y for this canvas item.')
+    if (type === 'move' && item) {
+      edits.push({ type, x, y, item })
+      continue
+    }
+    const width = raw.width ?? 420
+    if (type === 'image') {
+      if (++pictures > maxImages) throw new Error('Use up to 16 images on one canvas.')
+      if (!Number.isInteger(reference) || !images[reference - 1] || !between(width, 32, 4096))
+        throw new Error('Choose the number of a supplied image and a width of 32 to 4,096.')
+      edits.push({ type, x, y, width, reference, item })
+      continue
+    }
+    let object: CanvasItem
+    const color =
+      raw.color ?? (type === 'highlighter' ? 'yellow' : type === 'plot' ? 'blue' : 'ink')
+    if (type === 'pen' || type === 'highlighter')
+      object = { type, color, size: raw.size ?? (type === 'pen' ? 3 : 24), points }
+    else if (type === 'text') object = { type, text, color, x, y, size: raw.size ?? 24 }
+    else if (type === 'plot')
+      object = {
+        type,
+        color,
+        x,
+        y,
+        expression,
+        width,
+        height: raw.height ?? 270,
+        from: raw.from ?? -5,
+        to: raw.to ?? 5,
+      }
+    else
+      throw new Error(
+        'Choose pen, highlighter, text, plot, image, or move/remove an existing item.',
+      )
+    objects.push(object)
+    edits.push({ ...object, item })
+  }
+  checkCanvas(objects)
+  return edits
+}

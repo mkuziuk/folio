@@ -17,6 +17,7 @@ execFileSync(
     'quotes.spec.ts',
     'reader-preferences.spec.ts',
     'note-pages.spec.ts',
+    'canvas.spec.ts',
     'equations.spec.ts',
     'epub.spec.ts',
     'illustrated.spec.ts',

@@ -236,6 +236,7 @@ export function Modal({
   hideClose,
   headingActions,
   onKeyDown,
+  onEscapeKeyDown,
 }: {
   title: string
   children: ReactNode
@@ -246,6 +247,7 @@ export function Modal({
   hideClose?: boolean
   headingActions?: ReactNode
   onKeyDown?: React.KeyboardEventHandler<HTMLDivElement>
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
 }) {
   return (
     <Dialog.Root
@@ -261,6 +263,7 @@ export function Modal({
           className={cx('panel modal', className)}
           aria-describedby={undefined}
           onKeyDown={onKeyDown}
+          onEscapeKeyDown={onEscapeKeyDown}
           onOpenAutoFocus={(e) => {
             if (initial?.current) {
               e.preventDefault()

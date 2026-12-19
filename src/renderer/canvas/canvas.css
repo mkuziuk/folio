@@ -1,0 +1,256 @@
+.canvas-loading {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  color: var(--muted);
+}
+.canvas-workspace {
+  --paper: #fdfcf9;
+  --dot: #40321821;
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  isolation: isolate;
+  overflow: clip;
+  border-radius: 14px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  container-type: inline-size;
+}
+:root:is([data-dark='true'], [data-paper='night'], [data-paper='dusk']) .canvas-workspace {
+  --paper: #222220;
+  --dot: #ffffff19;
+}
+.canvas-workspace.dragging {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.drawing-board {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--dot) 0.8px, transparent 1.15px);
+  outline: none;
+  touch-action: none;
+}
+.canvas-strip {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  gap: 1px;
+  border-radius: 11px;
+  background: var(--floating);
+  box-shadow:
+    0 2px 6px #30261409,
+    0 6px 18px #241e120b,
+    0 0 0 1px var(--line);
+  bottom: 14px;
+}
+.canvas-strip .icon-btn {
+  width: 30px;
+  height: 30px;
+}
+.canvas-tools {
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: auto;
+  padding: 5px;
+  gap: 3px;
+  border-radius: 13px;
+}
+.canvas-tools .icon-btn {
+  width: 36px;
+  height: 35px;
+  color: var(--text);
+}
+.canvas-tools .icon-btn:nth-child(5) {
+  margin-left: 10px;
+}
+.canvas-tools .icon-btn:nth-child(5)::before,
+.canvas-divider {
+  height: 18px;
+  width: 1px;
+  margin: 0 4px;
+  background-color: var(--line);
+}
+.canvas-tools .icon-btn:nth-child(5)::before {
+  content: '';
+  position: absolute;
+  left: -11px;
+}
+.canvas-tools .ink-disc {
+  border-radius: 50%;
+  width: 17px;
+  height: 17px;
+  box-shadow: inset 0 0 0 1px #0001;
+}
+.canvas-undo {
+  left: 14px;
+}
+.canvas-zoom {
+  right: 14px;
+}
+.canvas-zoom button:not(.icon-btn) {
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  color: var(--sub);
+  min-width: 40px;
+  height: 30px;
+  padding-inline: 3px;
+}
+.canvas-zoom button:not(.icon-btn):hover {
+  background: var(--hover);
+}
+.pop.canvas-colors {
+  padding: 10px 12px;
+  display: flex;
+  gap: 9px;
+}
+.canvas-colors button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: white;
+  box-shadow: inset 0 0 0 1px #0001;
+}
+.canvas-colors button svg {
+  filter: drop-shadow(0 1px 2px #0008);
+}
+.canvas-colors button[data-ink='white'] {
+  color: #272622;
+}
+.canvas-colors button[data-ink='white'] svg {
+  filter: none;
+}
+.canvas-colors button:hover {
+  transform: scale(1.09);
+}
+.canvas-colors button[aria-pressed='true'] {
+  outline: 1px solid var(--muted);
+  outline-offset: 3px;
+}
+.canvas-hint,
+.canvas-feedback,
+.canvas-clip {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  bottom: 25px;
+  color: var(--muted);
+  pointer-events: none;
+  font-size: 12px;
+  text-align: center;
+}
+.canvas-feedback {
+  padding: 7px 12px;
+  max-width: 85%;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: 9px;
+  box-shadow: var(--shadow);
+  bottom: 64px;
+}
+.canvas-clip {
+  pointer-events: auto;
+  top: 50%;
+  bottom: auto;
+  translate: -50% -50%;
+  color: var(--sub);
+}
+.canvas-text {
+  position: absolute;
+  transform-origin: 0 0;
+  font-kerning: normal;
+  overflow: hidden;
+  padding: 0;
+  resize: none;
+  outline: 1.5px solid var(--accent);
+  outline-offset: 5px;
+  border-radius: 2px;
+  caret-color: var(--accent);
+  white-space: pre;
+}
+.pop.plot-pop {
+  padding: 13px;
+  width: 290px;
+  max-height: var(--radix-popover-content-available-height);
+  overflow-y: auto;
+}
+.plot-form {
+  display: grid;
+  gap: 12px;
+}
+.plot-equation,
+.plot-range {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.plot-equation > span,
+.plot-range > span:first-child {
+  font:
+    italic 17px Georgia,
+    serif;
+  margin-left: 3px;
+}
+.plot-form input {
+  border-radius: 8px;
+  background: var(--hover);
+  color: var(--text);
+  height: 31px;
+  padding: 2px 8px;
+  border: 1px solid transparent;
+}
+.plot-form input:focus {
+  border-color: var(--accent);
+}
+.plot-equation input {
+  flex: 1;
+}
+.plot-range input {
+  width: 52px;
+  text-align: center;
+}
+.plot-range button {
+  height: 31px;
+  min-height: 0;
+  min-width: 62px;
+  font-size: 13px;
+  padding-inline: 11px;
+}
+.plot-preview {
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.plot-preview canvas {
+  display: block;
+  width: 264px;
+  height: 152px;
+}
+.plot-preview span {
+  position: absolute;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+  padding: 0 12px;
+}
+@container (width < 615px) {
+  .canvas-hint {
+    display: none;
+  }
+}
+@container (width < 450px) {
+  .canvas-tools .icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+  .canvas-tools {
+    gap: 1px;
+  }
+}

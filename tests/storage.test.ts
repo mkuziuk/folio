@@ -29,6 +29,53 @@ async function add() {
 }
 
 describe('library storage', () => {
+  it('stores canvas objects separately, protects newer saves and removes them with the note', async () => {
+    const { id: bookId } = await add()
+    const mark: Mark = {
+      id: 'canvas',
+      type: 'note',
+      bookId,
+      page: 3,
+      chapter: '',
+      note: '',
+      quote: '',
+      color: 'mint',
+      created: 32,
+      canvas: {
+        key: 'version1',
+        label: 'Wave',
+        description: 'A test label',
+        preview: 'data:image/webp;base64,QQ==',
+        items: [{ type: 'text', x: 10, y: 15, text: 'Wave', color: 'blue', size: 24 }],
+      },
+    }
+    db.putMark(mark, null)
+    db.close()
+    db = connect()
+    const [listed] = db.marks(bookId)
+    expect(listed.canvas?.preview).toBe(mark.canvas?.preview)
+    expect(listed.canvas?.items).toBeUndefined()
+    db.putMark({ ...listed, color: 'purple' })
+    expect(db.canvas(bookId, mark.id, 'version1')).toEqual(mark.canvas?.items)
+    expect(() => db.canvas(bookId, mark.id, 'other')).toThrow()
+    expect(() => db.putMark({ ...mark, canvas: undefined }, null)).toThrow('changed')
+    expect(() => db.putMark({ ...mark, canvas: undefined })).toThrow('changed')
+    expect(() => db.putMark(mark)).toThrow('changed')
+    db.putMark({ ...mark, canvas: { ...mark.canvas!, key: 'version2' } }, 'version1')
+    expect(() => db.putMark(mark, 'version1')).toThrow('changed')
+    expect(() => db.putMark(listed)).toThrow('changed')
+    expect(() => db.putMark({ ...mark, canvas: { ...mark.canvas!, items: [] } })).toThrow()
+    expect(db.canvas(bookId, mark.id, 'version2')).toEqual(mark.canvas?.items)
+    db.removeMark(mark.id)
+    expect(() => db.canvas(bookId, mark.id, 'version2')).toThrow()
+    db.putMark(mark, null)
+    db.putMark({ ...listed, canvas: undefined }, 'version1')
+    expect(() => db.canvas(bookId, mark.id, 'version1')).toThrow()
+    db.putMark(mark)
+    db.update({ type: 'remove', ids: [bookId] })
+    await add()
+    expect(() => db.canvas(bookId, mark.id, 'version1')).toThrow()
+  })
   it('persists book navigation separately and rejects ephemeral or invalid panel settings', async () => {
     const { id } = await add()
     const navigation = { tab: 'bookmarks' as const, open: true }

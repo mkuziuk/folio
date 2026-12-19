@@ -19,6 +19,7 @@ import type {
 } from './model'
 
 import type { UpdateAction, UpdateState } from './updates'
+import type { CanvasItem } from './canvas'
 
 export type MenuCommand =
   | 'updates'
@@ -67,7 +68,8 @@ export interface Folio {
   exportOriginal(id: string): Promise<void>
   exportNotes(id: string, markdown: string, kind?: 'notes' | 'chat'): Promise<boolean>
   getMarks(id: string): Promise<Mark[]>
-  putMark(mark: Mark): Promise<void>
+  getCanvas(book: string, mark: string, key: string): Promise<CanvasItem[]>
+  putMark(mark: Mark, expectedCanvas?: string | null): Promise<void>
   removeMark(id: string): Promise<void>
   chats(bookId: string): Promise<Chat[]>
   saveChat(chat: Chat): Promise<void>

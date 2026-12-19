@@ -25,6 +25,21 @@ To choose a different page, edit the number above a page note and press **Return
 - In **Notes**, click the note text to read it. Click its page or excerpt to return to the book. A saved Codex answer is an editable copy independent of the conversation.
 - Chat, notes and Markdown books also accept `\(…\)` and `\[…\]`. In chat or Read, click a display equation to enlarge it or copy its LaTeX. Scroll vertically over a formula to keep reading. If a formula is wider than its column, scroll sideways to see the rest.
 
+## Canvas notes
+
+Open **Notes → Add canvas note** or press **⌘N** and choose **Canvas**. You can keep a sketch and a Markdown explanation together. **Read** shows both. Click the drawing to edit it again.
+
+![A hand-drawn sailboat and a highlighted high tide on a graph in a Folio canvas note](canvas-notes.png)
+
+- **Pen** (P) and **Highlighter** (H) draw freehand. Hold **Shift** for a straight line. Choose a color from the dot at the end of the toolbar. **Eraser** (E) removes strokes while leaving labels, images and plots in place.
+- **Text box** (T) places a label where you click. Press **Shift-Return** for a new line and **Return** to finish. **Escape** cancels the text edit.
+- **Insert image** (I) opens the file picker. You can also paste a screenshot or drop an image onto the canvas. For a diagram in a book, use **Select area → Add note → Canvas → Draw on clipping**. The original clipping stays available under **Show clipping** in Read.
+- **Plot function** (G) previews a function of x. Try `sin(πx/6)`, `x²` or `exp(-x^2)`. Set the x range and choose **Plot**. Angles use radians. The curve is sampled, so zoom in on a narrow x range to check detail.
+- **Select and move** (V) lets you drag an object or resize it by the corner. Double-click a label or plot to edit it. Use the arrow keys to nudge the selection or **Delete** to remove it. **⌘Z** undoes a change and **⇧⌘Z** redoes it.
+- Hold **Space** and drag to pan. Use **+** and **−** to zoom or **0** to fit the drawing. **⌘Return** saves the note. Markdown exports include a picture of the whole canvas.
+
+To discuss a sketch, attach it with **+ → Notes & bookmarks** using an image-capable model. With [Full access](#what-gets-shared) enabled, ask “Make a canvas note on this page with a plot of x² from −3 to 3.” Then try “Add a label at the minimum of the same plot.” You can also ask Codex to use a screenshot attached to the question.
+
 ## Ask about the book
 
 ![A page of Moby Dick with the Codex panel open](reading.png)
@@ -64,6 +79,8 @@ The eastern marker is tallest. Click **p. 4** in the answer to [check the time i
 ### What gets shared
 
 Reading, search, highlights and scan recognition work locally. Opening the chat checks the CLI connection and reads the available models. Sending a question uses your signed-in Codex account. Folio supplies the question, book title and author, current location, recent conversation text and attached passages or images. Page text is limited to 16,000 characters per reference.
+
+Attaching a canvas shares a rendered image and a description of its objects, including labels and equations. In Full access, Codex can see layout descriptions for notes it saved in this conversation and notes you attach. After it draws, an image-capable model receives a preview of the saved result.
 
 Under **Book access**, **Search the open book** lets Codex see chapter information and request relevant pages, searches and page images. Turn it off to disable those lookups. **Avoid spoilers** limits lookups to the visible and earlier pages. It also asks the model to avoid later events, although the model may already know the book. These settings apply to the next question. Start a new chat for a fresh conversation.
 

@@ -52,7 +52,7 @@ export interface ChatProps {
   zoom: (clip: Clip) => void
   marks: Mark[]
   readNote: (mark: Mark) => void
-  saveNote: (mark: Mark) => Promise<boolean>
+  saveNote: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>
   saveAnswer: (answer: Message, question?: Message) => void
 }
 

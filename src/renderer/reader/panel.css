@@ -360,6 +360,7 @@
 .marks-header {
   padding: 5px 6px 6px 9px;
   gap: 6px;
+  flex-wrap: wrap;
 }
 .marks-header .row {
   gap: 7px;

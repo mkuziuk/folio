@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import {
   ArrowUpRight,
@@ -12,22 +12,51 @@ import {
   List,
   ListChecks,
   Pencil,
+  PenTool,
   Quote,
   Sigma,
   Trash2,
 } from 'lucide-react'
-import { clamp, highlightColors } from '../../shared/model'
+import { clamp, errorMessage, highlightColors } from '../../shared/model'
 import { labeledPage } from '../../shared/pageLabels'
 import { chapterAt, type ReadingState, type ViewPort } from './viewer'
 import type { Citation, HighlightColor, Mark } from '../../shared/model'
+import type { CanvasItem, CanvasNote } from '../../shared/canvas'
+import type { CanvasHandle } from '../canvas/CanvasEditor'
+import { useApp } from '../state'
 import { MarkdownView } from '../components/MarkdownView'
-import { Confirm, IconButton, Modal, Segment, Tip } from '../components/UI'
+import { Busy, Confirm, cx, IconButton, Modal, Segment, Tip } from '../components/UI'
 import type { EditorView } from '@codemirror/view'
 import { createNoteEditor, formatNote } from './liveNotes'
 import type { NoteFormat } from './noteFormat'
 import './notes.css'
 
-export type NoteMode = 'read' | 'edit'
+function DraftPreview({ load }: { load: () => Promise<CanvasNote | undefined> }) {
+  const [preview, setPreview] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let live = true
+    void load()
+      .then((note) => {
+        if (live) setPreview(note?.preview ?? '')
+      })
+      .catch((e) => {
+        if (live) setError(errorMessage(e))
+      })
+    return () => {
+      live = false
+    }
+  }, [load])
+  return preview ? (
+    <img src={preview} alt="Canvas preview" />
+  ) : error ? (
+    <span role="alert">{error}</span>
+  ) : (
+    <Busy />
+  )
+}
+
+export type NoteMode = 'read' | 'edit' | 'canvas'
 
 const formats = [
   { kind: 'heading', label: 'Heading', icon: Heading2 },
@@ -59,7 +88,10 @@ export function NotePreview({
       aria-label={'Read note on page ' + page}
       onClick={onRead}
     >
-      <MarkdownView preview text={mark.note} />
+      <span className="note-excerpt">
+        {mark.note && <MarkdownView preview text={mark.note} />}
+        {mark.canvas && <img alt={mark.canvas.label} src={mark.canvas.preview} loading="lazy" />}
+      </span>
       <BookOpen size={15} aria-hidden />
     </button>
   )
@@ -108,12 +140,45 @@ export function NoteEditor({
   port: ViewPort
   initialMode: NoteMode
   existing: boolean
-  onSave: (mark: Mark) => Promise<boolean>
+  onSave: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>
   onRemove: () => void
   onGo: (location: Citation) => void
   onClose: () => void
 }) {
-  const [mode, setMode] = useState(initialMode)
+  const { error } = useApp()
+  const [mode, setMode] = useState<NoteMode>(
+    initialMode === 'edit' && initial.canvas && !initial.note ? 'canvas' : initialMode,
+  )
+  const [CanvasEditor, setCanvasEditor] =
+    useState<typeof import('../canvas/CanvasEditor').default>()
+  useEffect(() => {
+    if (mode !== 'canvas' || CanvasEditor) return
+    let active = true
+    void import('../canvas/CanvasEditor')
+      .then((module) => {
+        if (active) setCanvasEditor(() => module.default)
+      })
+      .catch((e) => {
+        if (active) {
+          setMode('edit')
+          error(e)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [mode, CanvasEditor, error])
+  const [draft, setDraft] = useState<CanvasItem[]>()
+  // The read view and Save share one rasterization of the same immutable draft.
+  const renderDraft = useMemo(() => {
+    let pending: Promise<CanvasNote | undefined> | undefined
+    return () => (pending ??= import('../canvas/document').then((m) => m.canvasNote(draft ?? [])))
+  }, [draft])
+  const [busy, setBusy] = useState(false)
+  const [showClip, setShowClip] = useState(false)
+  const board = useRef<CanvasHandle>(null)
+  const drawing = mode === 'canvas'
+  const hasCanvas = draft !== undefined ? draft.length > 0 : !!initial.canvas
   const [note, setNote] = useState(initial.note)
   const [color, setColor] = useState(initial.color)
   const [confirm, setConfirm] = useState(false)
@@ -130,8 +195,8 @@ export function NoteEditor({
   const page = /^\d+$/.test(value) ? Number(value) : 0
   const valid = page >= 1 && page <= pages
   const moved = plainNote && page !== originalPage
-  const canSave = !saving && valid && (!plainNote || !!note.trim())
-  const changed = note !== initial.note || color !== initial.color || moved
+  const canSave = !saving && !busy && valid && (!plainNote || !!note.trim() || hasCanvas)
+  const changed = note !== initial.note || color !== initial.color || moved || draft !== undefined
   const saved = existing && !changed
   const location = useMemo(() => {
     // Keep an unchanged note at its exact text offset, even after reflow.
@@ -150,7 +215,7 @@ export function NoteEditor({
 
   function switchMode(next: NoteMode) {
     const current = editing ? view.current?.scrollDOM : preview.current
-    if (current) scroll.current[mode] = current.scrollTop
+    if (current && mode !== 'canvas') scroll.current[mode] = current.scrollTop
     setMode(next)
   }
   const input = useCallback(
@@ -172,14 +237,15 @@ export function NoteEditor({
       view.current.requestMeasure()
       view.current.focus()
       view.current.scrollDOM.scrollTop = scroll.current.edit
-    } else if (preview.current) {
+    } else if (mode === 'canvas') board.current?.focus()
+    else if (preview.current) {
       preview.current.focus({ preventScroll: true })
       preview.current.scrollTop = scroll.current.read
     }
   }, [mode])
 
   function close() {
-    if (saving) return
+    if (saving || busy) return
     if (changed) setConfirm(true)
     else onClose()
   }
@@ -192,15 +258,25 @@ export function NoteEditor({
     setSaving(true)
     // Keep Markdown indentation and hard line breaks exactly as written.
     const text = note.trim() ? note : ''
-    const success = await onSave({
-      ...initial,
-      ...location,
-      note: text,
-      color,
-      type: initial.image ? 'clip' : text ? 'note' : 'highlight',
-    })
-    if (success) onClose()
-    else setSaving(false)
+    try {
+      const canvas = draft === undefined ? initial.canvas : await renderDraft()
+      const success = await onSave(
+        {
+          ...initial,
+          ...location,
+          note: text,
+          canvas,
+          color,
+          type: initial.image ? 'clip' : text || canvas ? 'note' : 'highlight',
+        },
+        initial.canvas?.key ?? null,
+      )
+      if (success) onClose()
+      else setSaving(false)
+    } catch (e) {
+      error(e)
+      setSaving(false)
+    }
   }
 
   function format(kind: NoteFormat) {
@@ -211,7 +287,7 @@ export function NoteEditor({
       return
     const key = e.key.toLowerCase()
     const style = formats.find((option) => option.key === key)
-    if (key === 'e') switchMode(editing ? 'read' : 'edit')
+    if (key === 'e') switchMode(mode === 'read' ? (hasCanvas && !note ? 'canvas' : 'edit') : 'read')
     else if (key === 'enter' || key === 's') void save()
     else if (style && editing && !(e.target instanceof HTMLInputElement)) format(style.kind)
     else return
@@ -225,16 +301,23 @@ export function NoteEditor({
       ? existing
         ? 'Page note'
         : 'Add page note'
-      : existing && initial.note
+      : existing && (initial.note || initial.canvas)
         ? 'Note'
         : 'Add note'
   return (
     <Modal
       title={title}
       onClose={close}
-      initial={editing ? focus : preview}
-      className="note-editor"
+      initial={editing ? focus : drawing ? undefined : preview}
+      className={cx(
+        'note-editor',
+        (drawing || (mode === 'read' && hasCanvas)) && 'with-canvas',
+        drawing && 'drawing',
+      )}
       onKeyDown={shortcut}
+      onEscapeKeyDown={(e) => {
+        if (drawing && !confirm && board.current?.escape()) e.preventDefault()
+      }}
       headingActions={
         <Segment<NoteMode>
           label="Note mode"
@@ -242,13 +325,14 @@ export function NoteEditor({
           options={[
             { label: 'Read', value: 'read', icon: <BookOpen size={14} /> },
             { label: 'Edit', value: 'edit', icon: <Pencil size={13} /> },
+            { label: 'Canvas', value: 'canvas', icon: <PenTool size={14} /> },
           ]}
           onChange={switchMode}
         />
       }
     >
       <div className="note-meta">
-        {plainNote && (editing || !valid) ? (
+        {plainNote && (editing || drawing || !valid) ? (
           <label className="note-page">
             {reading.pageLabels ? 'PDF page' : 'Page'}
             <input
@@ -262,7 +346,8 @@ export function NoteEditor({
               onFocus={(e) => e.currentTarget.select()}
               onKeyDown={(e) => {
                 if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
-                if (e.key === 'Enter' && valid) view.current?.focus()
+                if (e.key === 'Enter' && valid)
+                  drawing ? board.current?.focus() : view.current?.focus()
                 else if (e.key === 'ArrowUp' || e.key === 'ArrowDown')
                   setPageInput(String(clamp(page + (e.key === 'ArrowUp' ? 1 : -1), 1, pages)))
                 else return
@@ -282,7 +367,7 @@ export function NoteEditor({
         ) : (
           <span>{labeledPage(page, reading.pageLabels)}</span>
         )}
-        {saved && editing && plainNote && (
+        {saved && (editing || drawing) && plainNote && (
           <Tip label="Go to note source">
             <button
               type="button"
@@ -301,16 +386,28 @@ export function NoteEditor({
         ) : (
           location.chapter && <span className="ellipsis">{location.chapter}</span>
         )}
+        {mode === 'read' && initial.image && hasCanvas && (
+          <button
+            type="button"
+            className="toggle-clipping"
+            aria-expanded={showClip}
+            onClick={() => setShowClip((open) => !open)}
+          >
+            {showClip ? 'Hide clipping' : 'Show clipping'}
+          </button>
+        )}
       </div>
-      {initial.image ? (
-        <img src={initial.image} alt="Selected area" />
-      ) : (
-        (initial.question || initial.quote) && (
-          <blockquote className="note-source" style={{ borderColor: 'var(--mark-' + color + ')' }}>
-            {initial.question ? <MarkdownView text={initial.question} /> : initial.quote}
-          </blockquote>
-        )
-      )}
+      {!drawing &&
+        (initial.image
+          ? (editing || !hasCanvas || showClip) && <img src={initial.image} alt="Selected area" />
+          : (initial.question || initial.quote) && (
+              <blockquote
+                className="note-source"
+                style={{ borderColor: 'var(--mark-' + color + ')' }}
+              >
+                {initial.question ? <MarkdownView text={initial.question} /> : initial.quote}
+              </blockquote>
+            ))}
       <div className="note-writing" hidden={!editing}>
         <div className="note-format" role="group" aria-label="Markdown formatting">
           {formats.map(({ kind, label, icon: Icon, key }) => (
@@ -329,15 +426,30 @@ export function NoteEditor({
         </div>
         <div ref={input} className="live-note rich-text" />
       </div>
+      {CanvasEditor ? (
+        <CanvasEditor
+          ref={board}
+          initial={initial}
+          visible={drawing}
+          onChange={setDraft}
+          onBusy={setBusy}
+        />
+      ) : (
+        drawing && (
+          <div className="canvas-loading">
+            <Busy />
+          </div>
+        )
+      )}
       <div
         ref={preview}
         className="note-reading"
-        hidden={editing}
+        hidden={mode !== 'read'}
         role="region"
         aria-label="Note preview"
         tabIndex={0}
       >
-        {!editing &&
+        {mode === 'read' &&
           (note.trim() ? (
             <MarkdownView
               text={note}
@@ -345,11 +457,27 @@ export function NoteEditor({
               go={saved && initial.answerId ? go : undefined}
             />
           ) : (
-            <button className="text-btn" onClick={() => switchMode('edit')}>
-              <Pencil size={15} />
-              Write a note
-            </button>
+            !hasCanvas && (
+              <button className="text-btn" onClick={() => switchMode('edit')}>
+                <Pencil size={15} />
+                Write a note
+              </button>
+            )
           ))}
+        {mode === 'read' && hasCanvas && (
+          <button
+            type="button"
+            className="read-canvas"
+            aria-label="Edit canvas"
+            onClick={() => switchMode('canvas')}
+          >
+            {draft ? (
+              <DraftPreview load={renderDraft} />
+            ) : (
+              <img src={initial.canvas!.preview} alt={initial.canvas!.label} />
+            )}
+          </button>
+        )}
       </div>
       <div className="actions">
         {editing && !initial.image && !initial.answerId && (
@@ -364,7 +492,7 @@ export function NoteEditor({
                   ? 'Delete note'
                   : 'Delete note and highlight'
             }
-            disabled={saving}
+            disabled={saving || busy}
             onClick={() => {
               onRemove()
               onClose()
@@ -374,13 +502,13 @@ export function NoteEditor({
           </IconButton>
         )}
         <span className="grow" />
-        {!editing && saved ? (
+        {mode === 'read' && saved ? (
           <button className="btn primary" onClick={onClose}>
             Done
           </button>
         ) : (
           <>
-            <button className="btn toned" disabled={saving} onClick={close}>
+            <button className="btn toned" disabled={saving || busy} onClick={close}>
               Cancel
             </button>
             <Tip label="Save note" shortcut="⌘↩">

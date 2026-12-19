@@ -95,7 +95,7 @@ export function useChat(
   reading: ReadingState,
   port: ViewPort,
   resetDraft: () => void,
-  putNote: (mark: Mark) => Promise<boolean>,
+  putNote: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>,
   marks: Mark[],
 ) {
   const app = useApp()
@@ -340,6 +340,7 @@ export function useChat(
             return
           const { app, putNote } = writing.current
           let text: string
+          let image: string | undefined
           if (tool.name === 'add_note') {
             const mark = await saveNote(
               tool,
@@ -361,6 +362,10 @@ export function useChat(
                 : mark.image
                   ? ' on the selected image.'
                   : '.')
+            if (tool.canvas && mark.canvas) {
+              text += ' Canvas saved. ' + mark.canvas.description.slice(0, 3200)
+              if (images) image = mark.canvas.preview
+            }
             app.alert('Note saved on page ' + mark.page)
           } else if (tool.name === 'save_book_in_place') {
             await saveInPlace(tool, request.callId, app, controller.signal)
@@ -381,7 +386,7 @@ export function useChat(
               onAction: () => app.openBook(revision),
             })
           }
-          if (active.current === turn) window.folio.answerTool(request.callId, { text })
+          if (active.current === turn) window.folio.answerTool(request.callId, { text, image })
           return
         }
         if (tool.name === 'reference' || tool.name === 'attachment') {
@@ -581,12 +586,19 @@ export function useChat(
             .flatMap((id) => {
               const m = marks.find((m) => m.id === id && m.bookId === bookId)
               if (
-                !m?.note ||
+                (!m?.note && !m?.canvas) ||
                 !withinLimit({ ...m, kind: 'text', label: '', text: m.quote }, pages, limit)
               )
                 return []
               return [
-                { id: m.id, page: pages.pageFor(m), quote: m.quote, note: m.note.slice(0, 900) },
+                {
+                  id: m.id,
+                  page: pages.pageFor(m),
+                  quote: m.quote,
+                  note: m.note.slice(0, 900),
+                  canvas: m.canvas?.description.slice(0, 3200),
+                  canvasKey: m.canvas?.key,
+                },
               ]
             })
             .slice(0, 12)

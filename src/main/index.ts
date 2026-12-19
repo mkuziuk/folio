@@ -499,7 +499,8 @@ function installHandlers() {
         return true
       },
       getMarks: async (id) => storage.marks(id),
-      putMark: async (mark) => storage.putMark(mark),
+      getCanvas: async (book, mark, key) => storage.canvas(book, mark, key),
+      putMark: async (mark, expected) => storage.putMark(mark, expected),
       removeMark: async (id) => storage.removeMark(id),
       chats: async (id) => storage.chats(id),
       history: async (id) => storage.history(id),

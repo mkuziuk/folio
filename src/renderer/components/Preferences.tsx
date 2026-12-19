@@ -145,6 +145,12 @@ export function Guide({ onClose }: { onClose: () => void }) {
         note on a different page, edit the page number above the note.
       </p>
       <p>
+        Choose Canvas in a note to draw, highlight, add text, paste an image or plot a function like
+        sin(x). Select an object to move or resize it. Double-click text or a plot to edit it. Hold
+        Space and drag to pan. Press 0 to fit the drawing. With Full access on, Codex can create or
+        edit a canvas note too.
+      </p>
+      <p>
         Paste a screenshot into chat, drop a document there, or choose + → Attach files. Select part
         of a reply and click Quote in chat to ask a follow-up. With Full access on, select a heading
         and ask Codex to move an existing note to it.

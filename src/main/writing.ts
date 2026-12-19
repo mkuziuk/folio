@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { copyFile, lstat, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { canvasEdits } from '../shared/canvas'
 import {
   highlightColors,
   isBookClip,
@@ -154,10 +155,18 @@ export function noteRequest(
   const { text, quote, occurrence, color } = args
   if (
     !ask.fullAccess ||
-    ((!update || text !== undefined) &&
+    (((!update && args.canvas === undefined) || text !== undefined) &&
       (typeof text !== 'string' || !text.trim() || text.length > 30000))
   )
-    throw new Error('Use an accessible page and a note of 1 to 30,000 characters.')
+    throw new Error('Use an accessible page and a canvas or note of 1 to 30,000 characters.')
+  const canvas =
+    args.canvas === undefined
+      ? undefined
+      : canvasEdits(
+          args.canvas,
+          update,
+          ask.clips.map((c) => !!c.image),
+        )
   if (color !== undefined && !highlightColors.some((c) => c === color))
     throw new Error('Choose a supported highlight color.')
   if (quote !== undefined && (typeof quote !== 'string' || !quote.trim() || quote.length > 512))
@@ -186,8 +195,8 @@ export function noteRequest(
     )
   const keepAnchor =
     update && reference === undefined && args.page === undefined && quote === undefined
-  if (keepAnchor && text === undefined && color === undefined)
-    throw new Error('Specify a new anchor, note text or color.')
+  if (keepAnchor && text === undefined && color === undefined && !canvas)
+    throw new Error('Specify a new anchor, note text, canvas or color.')
   const page = clip?.page ?? args.page ?? (keepAnchor ? existing?.page : ask.current.page)
   if (!valid(page) || (page > limit && !(clip && isSelectedText(clip))))
     throw new Error('Choose an accessible page.')
@@ -199,6 +208,7 @@ export function noteRequest(
     page,
     ...(typeof text === 'string' && { text }),
     ...(existing && { moveId: existing.id }),
+    ...(canvas && { canvas, canvasKey: existing ? existing.canvasKey : undefined }),
     ...(keepAnchor && { keepAnchor: true }),
     ...(valid(reference) && { reference }),
     ...(typeof quote === 'string' && { quote }),

@@ -17,6 +17,25 @@
   font-size: 13px;
   padding: 7px 10px 8px;
 }
+.note-excerpt {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+.note-excerpt > img {
+  display: block;
+  width: 100%;
+  max-height: 136px;
+  object-fit: contain;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+}
+.note-excerpt > .rich-text + img {
+  margin-top: 9px;
+}
+.note-preview .note-excerpt > img {
+  max-height: 92px;
+}
 :is(.saved-note, .note-preview) > svg {
   flex: none;
   color: var(--muted);
@@ -50,12 +69,56 @@
   margin-bottom: 0;
   flex: none;
 }
+.modal.note-editor.with-canvas {
+  width: min(1050px, 94vw);
+  height: min(800px, 90vh);
+}
+.note-editor.with-canvas .note-meta {
+  margin-bottom: 12px;
+}
+.note-editor.with-canvas .note-source {
+  max-height: min(72px, 9vh);
+}
+.note-editor .read-canvas {
+  display: flex;
+  width: 100%;
+  padding: 4px;
+  background: var(--hover);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+}
+.note-editor .read-canvas:hover {
+  border-color: var(--accent);
+}
+.note-editor .read-canvas img {
+  display: block;
+  max-width: 100%;
+  max-height: min(550px, 54vh);
+  object-fit: contain;
+  border-radius: 10px;
+}
+.note-reading > .rich-text + .read-canvas {
+  margin-top: 14px;
+}
+.note-reading:has(> .read-canvas:only-child) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: safe center;
+}
 .note-editor .segments {
   margin-left: auto;
 }
 .note-editor .segments button {
   gap: 6px;
   padding-inline: 12px;
+}
+@media (max-width: 670px) {
+  .note-editor .segments button {
+    padding-inline: 8px;
+  }
+  .note-editor .segments button svg {
+    display: none;
+  }
 }
 .note-editor .note-meta {
   display: flex;
@@ -76,6 +139,10 @@
 }
 .note-meta button:hover {
   color: var(--accent);
+}
+.note-meta .toggle-clipping {
+  color: var(--accent-bold);
+  margin-left: auto;
 }
 .note-source-link {
   width: 23px;

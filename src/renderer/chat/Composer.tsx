@@ -305,8 +305,8 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
               {!marks.length && <p>Save a note, highlight, or bookmark to use it here.</p>}
               {marks.map((mark) => (
                 <button key={mark.id} onClick={() => addMark(mark)} disabled={busy}>
-                  {mark.image ? (
-                    <img src={mark.image} alt="" />
+                  {mark.canvas || mark.image ? (
+                    <img src={mark.canvas?.preview ?? mark.image} alt="" />
                   ) : mark.type === 'bookmark' ? (
                     <BookMarked size={16} />
                   ) : (
@@ -318,6 +318,7 @@ function Attach({ props, onAdded }: { props: Props; onAdded: () => void }) {
                   <div className="grow">
                     <div className="ellipsis">
                       {mark.note ||
+                        mark.canvas?.label ||
                         mark.quote ||
                         mark.chapter ||
                         (mark.image ? 'Image' : 'Bookmark')}
