@@ -13,7 +13,7 @@ import type {
   ReferenceFolder,
   ReferenceSource,
 } from '../../shared/model'
-import { clean, errorMessage, isSelectedText } from '../../shared/model'
+import { clean, errorMessage, isBookClip, isSelectedText } from '../../shared/model'
 import { useApp } from '../state'
 import { useDraft } from './useDraft'
 import { useCurrent } from '../components/UI'
@@ -531,7 +531,7 @@ export function useChat(
       // Pins belong to the composer. History keeps the source with each
       // question without silently pinning it again when it is reused later.
       const clips = attachments.map(({ pinned, ...clip }) =>
-        clip.kind === 'file' ? clip : clipAt(clip, pages.pageFor(clip)),
+        isBookClip(clip) ? clipAt(clip, pages.pageFor(clip)) : clip,
       )
       if (usePage && !clips.length) {
         for (let n = page; n <= toPage; n++) {
@@ -552,7 +552,7 @@ export function useChat(
       if (!model.images && clips.some((c) => c.image))
         throw new Error('Choose a model with image support for this reference.')
       turn.clips = clips
-      for (const clip of clips.filter((c) => c.kind !== 'file'))
+      for (const clip of clips.filter(isBookClip))
         turn.anchors.set(clip.page, {
           page: clip.page,
           offset: clip.offset,

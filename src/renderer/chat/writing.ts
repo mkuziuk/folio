@@ -1,4 +1,5 @@
 import type { Book, Clip, Mark, WritingTool } from '../../shared/model'
+import { isBookClip } from '../../shared/model'
 import { markFromClip } from '../reader/marks'
 import { chapterAt, type BookPages, type ReadingState } from '../reader/viewer'
 import type { AppState } from '../state'
@@ -39,8 +40,7 @@ export async function saveNote(
     let clip = pageClip
     if (tool.reference) {
       const attached = clips[tool.reference - 1]
-      if (!attached || attached.kind === 'file')
-        throw new Error('This book reference is unavailable.')
+      if (!attached || !isBookClip(attached)) throw new Error('This book reference is unavailable.')
       if (attached.kind !== 'page') {
         clip = attached
         if (attached.markId) {

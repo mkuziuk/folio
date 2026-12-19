@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Ask, Clip, Model } from '../src/shared/model'
 import { isSelectedText } from '../src/shared/model'
 import { makeInput, normalizeModels, validateTool } from '../src/main/codex'
+import { noteRequest } from '../src/main/writing'
 import {
   citationsFor,
   clipAt,
@@ -147,6 +148,45 @@ describe('model and tool boundaries', () => {
 })
 
 describe('page references', () => {
+  it('keeps quotes out of book pagination, source anchors and note targets', () => {
+    const reply: Clip = {
+      kind: 'reply',
+      page: 0,
+      reply: { id: 'local-id', start: 5 },
+      label: 'Codex quote',
+      text: 'a claim to verify',
+    }
+    const request: Ask = {
+      ...ask,
+      fullAccess: { id: 'grant', chatId: 'c', full: true },
+      clips: [reply],
+    }
+    expect(clipAt(reply, 9)).toBe(reply)
+    expect(withinLimit(reply, port, 1)).toBe(true)
+    const input = makeInput(request, book)
+    const data = JSON.parse((input[0] as { text: string }).text.split('\n')[1])
+    expect(data.references).toEqual([
+      { reference: 1, name: reply.label, kind: 'reply', text: reply.text },
+    ])
+    const history = priorTurns(
+      [
+        {
+          role: 'user',
+          text: 'Really?',
+          clips: [reply],
+          id: 'm',
+          chatId: 'c',
+          bookId: 'b',
+          time: 1,
+        },
+      ],
+      port,
+      1,
+    )
+    expect(history[0].text).toBe('Really?\n[Quoted Codex reply] a claim to verify')
+    expect(noteRequest({ text: 'Note' }, request, 2)).toMatchObject({ page: 2 })
+    expect(() => noteRequest({ text: 'Note', reference: 1 }, request, 2)).toThrow('book reference')
+  })
   it('only exempts exact text selections from attachment limits, without disclosing later chapters', () => {
     const quote: Clip = {
       kind: 'text',

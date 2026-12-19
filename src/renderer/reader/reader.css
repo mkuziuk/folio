@@ -60,7 +60,7 @@
   font-size: 13px;
   font-weight: 510;
   letter-spacing: 0.03px;
-  max-width: calc(100% - 572px);
+  max-width: calc(100% - 650px);
   text-align: center;
   pointer-events: none;
 }
@@ -147,7 +147,7 @@
 }
 @container (max-width:850px) {
   .reader-title {
-    max-width: calc(100% - 550px);
+    max-width: calc(100% - 630px);
   }
 }
 @container (max-width:740px) {
@@ -155,7 +155,7 @@
     display: none;
   }
   .reader-title {
-    max-width: calc(100% - 500px);
+    max-width: calc(100% - 575px);
   }
   .reader-bar {
     padding-right: 8px;

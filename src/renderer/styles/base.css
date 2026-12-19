@@ -530,6 +530,34 @@ kbd {
 .setting-row + .setting-row {
   border-top: 1px solid var(--line);
 }
+.font-step {
+  display: flex;
+  align-items: center;
+  background: var(--hover);
+  border-radius: 9px;
+  height: 36px;
+}
+.font-step output {
+  font-size: 13px;
+  font-weight: 530;
+  min-width: 26px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.font-step button:has(output) {
+  height: 32px;
+  padding-inline: 3px;
+}
+.font-step button:has(output):hover {
+  background: var(--hover);
+  color: var(--accent);
+}
+.chat-size-sample {
+  min-width: 44px;
+  text-align: center;
+  color: var(--sub);
+  line-height: 1;
+}
 .segments {
   display: flex;
   border-radius: 10px;

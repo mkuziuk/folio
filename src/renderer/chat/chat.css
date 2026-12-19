@@ -97,6 +97,24 @@
 .chat-messages > * {
   flex: none;
 }
+.quote-reply {
+  position: absolute;
+  z-index: 8;
+  translate: -50% 0;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--accent-bold);
+}
+.quote-reply:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.chat-markdown ::highlight(folio-reply) {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
 .chat-spinner,
 .chat-welcome {
   margin: auto;
@@ -207,7 +225,7 @@
   width: calc(100% - 10px);
   margin: 2px 5px 9px;
   line-height: 1.5;
-  font-size: 14px;
+  font-size: var(--chat-font-size);
   display: block;
   resize: none;
   max-height: min(190px, 22vh);
@@ -539,6 +557,15 @@
   object-fit: contain;
   cursor: zoom-in;
 }
+.ref-body .quoted-reply {
+  white-space: pre-wrap;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  line-height: 1.56;
+}
+.quoted-reply .katex-display {
+  white-space: normal;
+  margin: 0;
+}
 .ref-body blockquote:not(:first-child) {
   margin-top: 9px;
 }
@@ -689,10 +716,28 @@
 .chat-question,
 .chat-answer {
   max-width: 100%;
-  font-size: 14px;
+  font-size: var(--chat-font-size);
   line-height: 1.56;
   overflow-wrap: anywhere;
   user-select: text;
+}
+.chat-messages .rich-text code {
+  font-size: 0.875em;
+}
+.chat-messages .rich-text table {
+  font-size: 0.94em;
+}
+/* A single inline expression can outgrow a narrow chat at larger sizes.
+   Leave room for italic overhangs so short formulas don't gain scrollbars. */
+.chat-messages .rich-text .katex:not(.katex-display > .katex),
+.quoted-reply .katex:not(.katex-display > .katex) {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.18em 0.22em;
+  margin: -0.18em -0.22em;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  vertical-align: middle;
 }
 .chat-question {
   align-self: flex-end;

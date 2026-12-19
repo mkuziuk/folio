@@ -100,8 +100,15 @@ describe('shelf', () => {
     ).toMatchObject({
       appearance: 'dark',
       reader: { mode: 'single', fontSize: 21 },
+      chatFontSize: 14,
       chat: { model: 'test', effort: 'max' },
     })
+  })
+  it('bounds chat type independently from book typography', () => {
+    expect(restoreSettings({ chatFontSize: NaN }).chatFontSize).toBe(14)
+    expect(restoreSettings({ chatFontSize: 3 }).chatFontSize).toBe(11)
+    expect(restoreSettings({ chatFontSize: 16.8 }).chatFontSize).toBe(17)
+    expect(restoreSettings({ chatFontSize: 100 }).chatFontSize).toBe(28)
   })
 })
 

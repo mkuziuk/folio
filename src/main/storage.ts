@@ -11,6 +11,7 @@ import {
   errorMessage,
   extensionOf,
   identify,
+  navigationTabs,
   titleFromName,
 } from '../shared/model'
 import type {
@@ -92,6 +93,7 @@ const allowedChanges = new Set([
   'reader',
   'chatOpen',
   'chatId',
+  'navigation',
 ])
 
 export class Storage {
@@ -193,6 +195,12 @@ export class Storage {
         throw new Error('Unknown book property.')
       if (action.changes.chatOpen !== undefined && typeof action.changes.chatOpen !== 'boolean')
         throw new Error('Invalid chat visibility.')
+      const nav = action.changes.navigation
+      if (
+        nav !== undefined &&
+        (!nav || !navigationTabs.includes(nav.tab) || typeof nav.open !== 'boolean')
+      )
+        throw new Error('Invalid book navigation.')
       if (action.changes.title !== undefined && !clean(action.changes.title))
         throw new Error('Please enter a title.')
       if (action.changes.chatId !== undefined) {

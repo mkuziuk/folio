@@ -1,5 +1,5 @@
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Dispatch, SetStateAction } from 'react'
+import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import {
   ArrowDown,
   Check,
@@ -32,6 +32,7 @@ import { useApp } from '../state'
 import { conversationMarkdown } from '../notes'
 import { Composer } from './Composer'
 import { Answer, UserMessage } from './MessageBody'
+import { ReplyQuote } from './ReplyQuote'
 import { maxClips } from './context'
 import { attachFiles, fileTypes } from './attachments'
 import { useChat, type ChatSession } from './useChat'
@@ -502,6 +503,9 @@ export default function ChatPane(props: ChatProps) {
       if (
         !currentClips.current.some(
           (c) =>
+            c.kind === clip.kind &&
+            c.reply?.id === clip.reply?.id &&
+            c.reply?.start === clip.reply?.start &&
             c.document?.hash === clip.document?.hash &&
             c.label === clip.label &&
             c.text === clip.text &&
@@ -565,7 +569,7 @@ export default function ChatPane(props: ChatProps) {
   useLayoutEffect(bottom, [chat?.id])
   useLayoutEffect(() => {
     if (open && pin.current) bottom()
-  }, [messages, deferred, working?.status, open, problem, width])
+  }, [messages, deferred, working?.status, open, problem, width, settings.chatFontSize])
   function choose(next?: Chat) {
     if (working || switching) return
     if (!next || chat?.id !== next.id) {
@@ -594,7 +598,7 @@ export default function ChatPane(props: ChatProps) {
       aria-label="Codex reading companion"
       className="chat-pane"
       hidden={!open}
-      style={{ width }}
+      style={{ width, '--chat-font-size': settings.chatFontSize + 'px' } as CSSProperties}
       onPaste={(e) => {
         if (!e.clipboardData.files.length) return
         e.preventDefault()
@@ -724,7 +728,7 @@ export default function ChatPane(props: ChatProps) {
           )}
           {working && (
             <div className="stream-answer" aria-busy="true">
-              {deferred && <Answer go={jump} message={{ text: deferred }} />}
+              {deferred && <Answer go={jump} message={{ id: session.liveReply, text: deferred }} />}
               <div className="codex-progress" role="status">
                 <Busy size={13} />
                 {working.status}
@@ -754,6 +758,7 @@ export default function ChatPane(props: ChatProps) {
           </IconButton>
         )}
       </div>
+      {open && !switching && <ReplyQuote key={chat?.id} log={log} attach={reuse} />}
       <Composer
         {...props}
         input={input}

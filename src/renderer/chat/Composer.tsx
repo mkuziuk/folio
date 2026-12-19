@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Clip, Mark } from '../../shared/model'
+import { isBookClip } from '../../shared/model'
 import { markClip } from '../reader/Annotations'
 import { PageNumbering } from '../reader/PageNumbering'
 import { formatLabelRange } from '../../shared/pageLabels'
@@ -437,6 +438,7 @@ export function Composer(props: Props) {
     submit,
   } = props
   const { working, service, connected, switching } = session
+  const { chatFontSize } = useApp().library.settings
   const busy = !!props.pendingReference
   const automatic = sharePage && !clips.length && !busy
   const { page } = reading.position
@@ -457,7 +459,7 @@ export function Composer(props: Props) {
     if (!open || !area) return
     area.style.height = 'auto'
     area.style.height = area.scrollHeight + 'px'
-  }, [value, open, input])
+  }, [value, open, input, chatFontSize])
   const send = () => {
     if (!busy && !working && connected && !switching && value.trim()) submit(value)
   }
@@ -534,7 +536,7 @@ export function Composer(props: Props) {
             {clips.map((clip, i) => (
               <Reference
                 key={i}
-                clip={clip.kind === 'file' ? clip : clipAt(clip, port.pageFor(clip))}
+                clip={isBookClip(clip) ? clipAt(clip, port.pageFor(clip)) : clip}
                 go={go}
                 zoom={zoom}
                 pin={() => {
@@ -559,9 +561,11 @@ export function Composer(props: Props) {
           placeholder={
             clips.some((c) => c.kind === 'file')
               ? 'Ask about your attachments…'
-              : clips.length
-                ? 'Ask about your selection…'
-                : 'Ask about this book…'
+              : clips.some((c) => c.kind === 'reply')
+                ? 'Ask about the quote…'
+                : clips.length
+                  ? 'Ask about your selection…'
+                  : 'Ask about this book…'
           }
           maxLength={30000}
           onKeyDown={(e) => {

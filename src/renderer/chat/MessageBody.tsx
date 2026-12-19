@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react'
 import type { BookLookup, Clip, Location, Message } from '../../shared/model'
+import { isBookClip } from '../../shared/model'
+import { QuotePreview, quoteCaption, showReply } from './ReplyQuote'
 import { Busy, cx, IconButton, Pop } from '../components/UI'
 import { useApp } from '../state'
 import type { ViewPort } from '../reader/viewer'
@@ -27,7 +29,7 @@ export type ReferenceActions = { go: (location: Location) => void; zoom: (clip: 
 export function ClipIcon({ clip }: { clip: Clip }) {
   return clip.image ? (
     <Image size={14} />
-  ) : clip.kind === 'text' ? (
+  ) : clip.kind === 'text' || clip.kind === 'reply' ? (
     <Quote size={13} />
   ) : (
     <FileText size={13} />
@@ -69,18 +71,22 @@ function ReferenceBody({ clip, show }: { clip: Clip; show: (clip: Clip) => void 
           · {clip.document.kind === 'pdf' ? 'First page preview' : 'Text preview'}
         </small>
       )}
-      {text && (
-        <blockquote>
-          {match ? (
-            <>
-              {text.slice(0, match.start)}
-              <mark ref={mark}>{text.slice(match.start, match.end)}</mark>
-              {text.slice(match.end)}
-            </>
-          ) : (
-            text
-          )}
-        </blockquote>
+      {clip.kind === 'reply' ? (
+        <QuotePreview clip={clip} />
+      ) : (
+        text && (
+          <blockquote>
+            {match ? (
+              <>
+                {text.slice(0, match.start)}
+                <mark ref={mark}>{text.slice(match.start, match.end)}</mark>
+                {text.slice(match.end)}
+              </>
+            ) : (
+              text
+            )}
+          </blockquote>
+        )
       )}
       {clip.text.length > 16000 && <small>Only the first 16,000 characters are shared.</small>}
       {!clip.image && !clip.text && <p>No text on this page.</p>}
@@ -229,7 +235,9 @@ export function Reference({
             {clip.pinned && (
               <Pin className="pin-symbol" size={12} aria-label="Pinned" fill="currentColor" />
             )}
-            <span className="ellipsis">{clip.label}</span>
+            <span className="ellipsis">
+              {clip.kind === 'reply' ? quoteCaption(clip) : clip.label}
+            </span>
           </button>
         }
       >
@@ -237,7 +245,19 @@ export function Reference({
           <ClipIcon clip={clip} />
           <strong className="ellipsis">{clip.label}</strong>
           <span className="grow" />
-          {clip.kind !== 'file' && (
+          {clip.kind === 'reply' && clip.reply && (
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => {
+                setOpen(false)
+                showReply(clip)
+              }}
+            >
+              Show reply <ArrowUpRight size={13} />
+            </button>
+          )}
+          {isBookClip(clip) && (
             <button
               className="text-btn"
               aria-label={'Go to reference page ' + clip.page}
@@ -432,14 +452,14 @@ export const Answer = memo(function Answer({
 }: {
   message: Pick<
     Message,
-    'text' | 'citations' | 'model' | 'interrupted' | 'lookups' | 'referenceSources'
+    'id' | 'text' | 'citations' | 'model' | 'interrupted' | 'lookups' | 'referenceSources'
   >
   go: ReferenceActions['go']
   changes?: ReactNode
   footer?: ReactNode
 }) {
   return (
-    <article className="chat-answer" aria-label="Codex reply">
+    <article className="chat-answer" aria-label="Codex reply" data-reply-id={message.id}>
       <MarkdownView
         className="chat-markdown"
         text={message.text}

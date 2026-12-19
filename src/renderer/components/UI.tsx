@@ -2,7 +2,7 @@ import { shortcutLabel } from '../platform'
 import { forwardRef, useEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, ReactElement, ReactNode, Ref } from 'react'
 import { Dialog, DropdownMenu, Popover, Tooltip, Switch } from 'radix-ui'
-import { Check, ChevronRight, X } from 'lucide-react'
+import { Check, ChevronRight, Minus, Plus, X } from 'lucide-react'
 import type { MenuCommand } from '../../shared/api'
 
 export const cx = (...values: (string | false | null | undefined)[]) =>
@@ -341,6 +341,55 @@ export function Toggle({
     <Switch.Root className="toggle" aria-label={label} checked={checked} onCheckedChange={onChange}>
       <Switch.Thumb />
     </Switch.Root>
+  )
+}
+export function FontSizeControl({
+  value,
+  min,
+  max,
+  label,
+  onChange,
+  shortcuts,
+  reset,
+}: {
+  value: number
+  min: number
+  max: number
+  label: string
+  onChange: (size: number) => void
+  shortcuts?: boolean
+  reset?: number
+}) {
+  const name = label.toLowerCase()
+  const number = <output aria-label={label}>{value}</output>
+  return (
+    <div className="font-step">
+      <IconButton
+        label={'Decrease ' + name}
+        disabled={value <= min}
+        shortcut={shortcuts ? '⌘−' : undefined}
+        onClick={() => onChange(value - 1)}
+      >
+        <Minus size={16} />
+      </IconButton>
+      {reset === undefined ? (
+        number
+      ) : (
+        <Tip label={'Reset to ' + reset}>
+          <button type="button" aria-label={'Reset ' + name} onClick={() => onChange(reset)}>
+            {number}
+          </button>
+        </Tip>
+      )}
+      <IconButton
+        label={'Increase ' + name}
+        disabled={value >= max}
+        shortcut={shortcuts ? '⌘+' : undefined}
+        onClick={() => onChange(value + 1)}
+      >
+        <Plus size={16} />
+      </IconButton>
+    </div>
   )
 }
 export function Row({

@@ -25,7 +25,7 @@ import { Cover } from '../library/Cover'
 import { fixedImage } from '../books/media'
 import type { BookSource, FixedSource } from '../books/types'
 import { clean } from '../../shared/model'
-import type { Book, Clip, Location, Mark } from '../../shared/model'
+import type { Book, Clip, Location, Mark, NavigationTab } from '../../shared/model'
 import type { Hit, ReadingState, ViewPort } from './viewer'
 import type { FindState } from './Find'
 import type { ScanJob } from './useRecognition'
@@ -35,7 +35,7 @@ import { NotePreview, type NoteMode } from './NoteEditor'
 import { exportMarkdown } from '../notes'
 import './panel.css'
 
-export type Panel = 'contents' | 'bookmarks' | 'notes' | 'search'
+export type Panel = NavigationTab | 'search'
 type Props = {
   book: Book
   source: BookSource
@@ -44,6 +44,7 @@ type Props = {
   scan: ScanJob
   annotations: Annotations
   tab: Panel
+  lastTab: NavigationTab
   change: (tab: Panel) => void
   close: () => void
   go: (location: Location, hit?: Hit, query?: string) => void
@@ -598,7 +599,7 @@ export function BookPanel(props: Props) {
                   }
                   field.current?.blur()
                   setQuery('')
-                  change('contents')
+                  change(props.lastTab)
                 }}
               >
                 <X size={14} />

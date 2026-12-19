@@ -1,8 +1,8 @@
 import { isMac, shortcutLabel } from '../platform'
 import { BookOpen, ChevronRight, Monitor, Moon, Sun } from 'lucide-react'
-import type { Appearance } from '../../shared/model'
+import { chatFontRange, defaultSettings, type Appearance } from '../../shared/model'
 import { useApp } from '../state'
-import { Modal, Row, Segment, Toggle } from './UI'
+import { FontSizeControl, Modal, Row, Segment, Toggle } from './UI'
 import { useState } from 'react'
 import { UpdateRow } from './Updates'
 
@@ -47,6 +47,25 @@ export function Preferences({
       <SampleAction onClose={onClose} />
       <h3>Reading companion</h3>
       <Row
+        label="Chat font size"
+        description="Applies to questions and Codex replies in every book."
+      >
+        <span
+          className="chat-size-sample"
+          style={{ fontSize: settings.chatFontSize }}
+          aria-hidden="true"
+        >
+          Aa
+        </span>
+        <FontSizeControl
+          label="Chat font size"
+          value={settings.chatFontSize}
+          {...chatFontRange}
+          reset={defaultSettings.chatFontSize}
+          onChange={(chatFontSize) => configure({ chatFontSize })}
+        />
+      </Row>
+      <Row
         label="Search the open book"
         description="Let Codex find passages and view pages. Turning this off disables book lookups. Folder and computer access are separate choices in chat."
       >
@@ -87,6 +106,7 @@ const shortcuts = [
   ['Back to library', '⌘ L'],
   ['Turn a page', '←   →'],
   ['Go to page', '⌘ G'],
+  ['App settings', '⌘ ,'],
   ['Reading settings', '⇧ ⌘ A'],
   ['Increase or decrease size', '⌘ +   ⌘ −'],
   ['Table of contents', '⇧ ⌘ T'],
@@ -97,6 +117,7 @@ const shortcuts = [
   ['Save a note', '⌘ ↩'],
   ['Select an area', '⇧ ⌘ X'],
   ['Ask Codex', '⌘ J'],
+  ['Quote selected reply text', '⌘ ↩'],
   ['Hide or show reader controls', 'F'],
   ['Close panel or selection', 'Esc'],
 ]
@@ -114,18 +135,23 @@ export function Guide({ onClose }: { onClose: () => void }) {
         in to ask about a detail.
       </p>
       <p>
-        Use the Aa menu to adjust the page. Turn on Customize for this book before making changes
-        you want to keep just for this title. Turn it off to return to your shared settings.
+        Use Aa to adjust the page. Turn on Customize for this book to keep changes just for this
+        title. Open Settings beside Aa to change the chat font size in every book.
       </p>
       <p>
         Notes use Markdown. Type $x^2$ for inline math or $$x^2$$ for a display equation. The
         formula updates below your cursor. Click it later to edit it again, or choose Read for a
-        full preview. In chat and Read mode, click a display equation to enlarge it.
+        full preview. In chat and Read mode, click a display equation to enlarge it. To put a page
+        note on a different page, edit the page number above the note.
       </p>
       <p>
-        Paste a screenshot into chat, drop a document there, or choose + → Attach files. With Full
-        access on, select a heading and ask Codex to move an existing note to it. Folio remembers
-        the last shelf and each book’s open chat.
+        Paste a screenshot into chat, drop a document there, or choose + → Attach files. Select part
+        of a reply and click Quote in chat to ask a follow-up. With Full access on, select a heading
+        and ask Codex to move an existing note to it.
+      </p>
+      <p>
+        Folio remembers your shelf, each book’s chat, and whether you left Contents, Bookmarks or
+        Notes open.
       </p>
       <h3>Keyboard shortcuts</h3>
       <div className="key-list">

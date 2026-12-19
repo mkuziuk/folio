@@ -6,7 +6,6 @@
 .setting-top,
 .type-controls,
 .brightness,
-.font-step,
 .detail-toggle,
 .zoom-controls {
   display: flex;
@@ -40,18 +39,6 @@
 .font-choice:hover,
 .font-choice[data-state='open'] {
   background: var(--pressed);
-}
-.font-step {
-  background: var(--hover);
-  border-radius: 9px;
-  height: 36px;
-}
-.font-step span {
-  font-size: 13px;
-  font-weight: 530;
-  min-width: 26px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 .brightness {
   gap: 10px;

@@ -10,6 +10,7 @@ import {
   Scan,
   ScanText,
   Search,
+  Settings,
   Sparkles,
   Undo2,
 } from 'lucide-react'
@@ -23,7 +24,7 @@ import type {
   Message,
   ReaderSettings,
 } from '../../shared/model'
-import { clamp, defaultReader } from '../../shared/model'
+import { clamp, defaultReader, isBookClip } from '../../shared/model'
 import { quarterTurn } from '../../shared/geometry'
 import type { BookSource } from '../books/types'
 import { useApp } from '../state'
@@ -69,6 +70,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     library: { settings: global },
     opened,
     configure,
+    showSettings,
     update,
   } = useApp()
   const personal = opened?.id === book.id ? opened.reader : book.reader
@@ -80,7 +82,19 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const paginating = !fixed && !reading
   const pane = useRef<HTMLDivElement>(null)
   const annotations = useMarks(book)
-  const [panel, setPanel] = useState<Panel>()
+  // Search temporarily covers the book's navigation. Keep the last reading
+  // tab and its visibility independently of a search query.
+  const [searching, setSearching] = useState(false)
+  const navigation = (opened?.id === book.id ? opened : book).navigation
+  const lastTab = navigation?.tab ?? 'contents'
+  const panel: Panel | undefined = searching ? 'search' : navigation?.open ? lastTab : undefined
+  const setPanel = (next?: Panel) => {
+    setSearching(next === 'search')
+    if (next === 'search') return
+    const tab = next ?? lastTab
+    if (tab === lastTab && !!next === !!navigation?.open) return
+    void update({ type: 'edit', ids: [book.id], changes: { navigation: { tab, open: !!next } } })
+  }
   const [selection, setSelection] = useState<SelectionInfo>()
   const [editor, setEditor] = useState<{ mark: Mark; mode: NoteMode }>()
   const [lightbox, setLightbox] = useState<Clip>()
@@ -188,7 +202,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     setHideUI(false)
     setAppearance(false)
     setPager(false)
-    setPanel((prev) => (prev === which ? undefined : which))
+    setPanel(panel === which ? undefined : which)
   }
   const togglePick = () => {
     closeSelection()
@@ -256,8 +270,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       return
     }
     if (!reading || !port.current) return
-    const location =
-      answer.citations?.[0] ?? question?.clips?.find((c) => c.kind !== 'file') ?? reading.position
+    const location = answer.citations?.[0] ?? question?.clips?.find(isBookClip) ?? reading.position
     const page = port.current.pageFor(location)
     edit({
       id: crypto.randomUUID(),
@@ -288,7 +301,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     if (overlayOpen() || editor || lightbox) return
     switch (cmd) {
       case 'contents':
-        showPanel('contents')
+        showPanel(lastTab)
         break
       case 'find':
         if (panel !== 'search') showPanel('search')
@@ -589,7 +602,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               shortcut="⇧⌘T"
               side="bottom"
               active={!!panel && panel !== 'search'}
-              onClick={() => showPanel('contents')}
+              onClick={() => showPanel(lastTab)}
             >
               <PanelLeft size={18} />
             </IconButton>
@@ -650,6 +663,9 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
                 </IconButton>
               }
             />
+            <IconButton label="Settings" shortcut="⌘," side="bottom" onClick={showSettings}>
+              <Settings size={18} />
+            </IconButton>
             <div className="reader-line" />
             <Tip side="bottom" label={chat ? 'Close Codex' : 'Ask Codex'} shortcut="⌘J">
               <button
@@ -787,6 +803,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             reading={reading}
             annotations={annotations}
             tab={panel}
+            lastTab={lastTab}
             change={setPanel}
             close={() => setPanel(undefined)}
             go={go}
@@ -808,8 +825,10 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             zoom={showImage}
           />
         )}
-        {editor && (
+        {editor && reading && port.current && (
           <NoteEditor
+            reading={reading}
+            port={port.current}
             initial={editor.mark}
             initialMode={editor.mode}
             existing={annotations.marks.some((m) => m.id === editor.mark.id)}

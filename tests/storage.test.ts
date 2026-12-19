@@ -29,6 +29,18 @@ async function add() {
 }
 
 describe('library storage', () => {
+  it('persists book navigation separately and rejects ephemeral or invalid panel settings', async () => {
+    const { id } = await add()
+    const navigation = { tab: 'bookmarks' as const, open: true }
+    db.update({ type: 'edit', ids: [id], changes: { navigation } })
+    for (const invalid of [null, { tab: 'search', open: false }, { tab: 'notes', open: 'no' }])
+      expect(() =>
+        db.update({ type: 'edit', ids: [id], changes: { navigation: invalid as never } }),
+      ).toThrow('navigation')
+    db.close()
+    db = connect()
+    expect(db.book(id).navigation).toEqual(navigation)
+  })
   it('revises Markdown while retaining the imported illustrations, even if the source moved', async () => {
     const path = join(temp, 'Notes.md')
     const original = '![Illustration](diagram.png)'

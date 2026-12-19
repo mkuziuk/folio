@@ -99,10 +99,9 @@ export function chapterAt(chapters: Chapter[], location: Location) {
 }
 export function selectedRange(root: Node) {
   const selection = window.getSelection()
-  if (!selection || !selection.rangeCount || selection.isCollapsed || !selection.toString().trim())
-    return
+  if (!selection || !selection.rangeCount || selection.isCollapsed) return
   const range = selection.getRangeAt(0)
-  if (root.contains(range.commonAncestorContainer)) return range
+  if (root.contains(range.commonAncestorContainer) && selection.toString().trim()) return range
 }
 export function emptySelection() {
   window.getSelection()?.removeAllRanges()

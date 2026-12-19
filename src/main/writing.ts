@@ -3,6 +3,7 @@ import { copyFile, lstat, mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   highlightColors,
+  isBookClip,
   isSelectedText,
   type Ask,
   type FullAccess,
@@ -166,7 +167,7 @@ export function noteRequest(
   let reference = args.reference
   if (reference === undefined && quote === undefined && args.page === undefined && !update) {
     const selections = ask.clips.flatMap((clip, i) =>
-      clip.kind !== 'file' && clip.kind !== 'page' ? [i + 1] : [],
+      isBookClip(clip) && clip.kind !== 'page' ? [i + 1] : [],
     )
     if (selections.length === 1) reference = selections[0]
     else if (selections.length > 1)
@@ -176,7 +177,7 @@ export function noteRequest(
   if (
     reference !== undefined &&
     (!clip ||
-      clip.kind === 'file' ||
+      !isBookClip(clip) ||
       quote !== undefined ||
       (args.page !== undefined && args.page !== clip.page))
   )

@@ -50,6 +50,7 @@ export const defaultReader: ReaderSettings = {
   autoHide: false,
   pdfTint: false,
 }
+export const chatFontRange = { min: 11, max: 28 }
 export interface Settings {
   reader: ReaderSettings
   appearance: Appearance
@@ -59,6 +60,7 @@ export interface Settings {
   bookSize: number
   chat: ChatOptions
   chatWidth: number
+  chatFontSize: number
   checkForUpdates: boolean
   showMetadata: boolean
   highlightColor: HighlightColor
@@ -73,6 +75,7 @@ export const defaultSettings: Settings = {
   bookSize: 1,
   chat: { model: '', effort: '', speed: 'default' },
   chatWidth: 370,
+  chatFontSize: 14,
   checkForUpdates: false,
   showMetadata: true,
   highlightColor: 'yellow',
@@ -165,13 +168,18 @@ export interface Clip extends Location {
   endOffset?: number
   query?: string
   match?: TextSpan
-  kind: 'text' | 'page' | 'image' | 'area' | 'file'
+  kind: 'text' | 'page' | 'image' | 'area' | 'file' | 'reply'
+  /** Local anchor in a Codex reply. Like a file, a reply has no book page. */
+  reply?: { id: string; start: number; math?: TextSpan[] }
   label: string
   text: string
   span?: TextSpan
   boxes?: Box[]
   image?: string
   chapter?: string
+}
+export function isBookClip(clip: Clip) {
+  return clip.kind !== 'file' && clip.kind !== 'reply'
 }
 export function isSelectedText(clip: Clip) {
   return (
@@ -216,6 +224,8 @@ export interface DocumentView {
   zoom: FixedZoom
   rotations: Record<number, number>
 }
+export const navigationTabs = ['contents', 'bookmarks', 'notes'] as const
+export type NavigationTab = (typeof navigationTabs)[number]
 export interface Book extends FileInfo {
   editId?: string
   previousFile?: Pick<FileInfo, 'format' | 'size' | 'contentSize' | 'packed' | 'contentHash'> & {
@@ -223,6 +233,7 @@ export interface Book extends FileInfo {
   }
   chatOpen?: boolean
   chatId?: string
+  navigation?: { tab: NavigationTab; open: boolean }
   document?: DocumentView
   reader?: ReaderSettings | null
   title: string
@@ -269,6 +280,7 @@ export type LibraryAction =
           | 'reader'
           | 'chatOpen'
           | 'chatId'
+          | 'navigation'
         >
       >
     }

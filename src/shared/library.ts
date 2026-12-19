@@ -3,14 +3,23 @@ import {
   type Library,
   type LibraryAction,
   type Settings,
+  chatFontRange,
+  clamp,
   defaultSettings,
   clean,
 } from './model'
+
+function chatFontSize(value?: number) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? clamp(Math.round(value), chatFontRange.min, chatFontRange.max)
+    : defaultSettings.chatFontSize
+}
 
 export function restoreSettings(settings?: Partial<Settings>): Settings {
   return {
     ...defaultSettings,
     ...settings,
+    chatFontSize: chatFontSize(settings?.chatFontSize),
     reader: { ...defaultSettings.reader, ...settings?.reader },
     chat: { ...defaultSettings.chat, ...settings?.chat },
   }
@@ -23,8 +32,11 @@ function order<T extends { id: string }>(values: T[], ids: string[]) {
 export function reduceLibrary(library: Library, action: LibraryAction): Library {
   const { books, folders, settings } = library
   switch (action.type) {
-    case 'settings':
-      return { ...library, settings: { ...settings, ...action.settings } }
+    case 'settings': {
+      const next = { ...settings, ...action.settings }
+      next.chatFontSize = chatFontSize(next.chatFontSize)
+      return { ...library, settings: next }
+    }
     case 'add':
       return books.some((b) => b.id === action.book.id)
         ? library

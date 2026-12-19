@@ -44,7 +44,7 @@ const block = new Set(
   ),
 )
 interface Run {
-  node: Text | HTMLImageElement | MathMLElement
+  node: Text | HTMLElement | MathMLElement
   start: number
   end: number
 }
@@ -58,7 +58,10 @@ export class TextIndex {
   private runs: Run[] = []
   private starts = new WeakMap<Node, number>()
   private ends = new WeakMap<Node, number>()
-  constructor(readonly root: HTMLElement) {
+  constructor(
+    readonly root: HTMLElement,
+    private readonly token?: { selector: string; text: (node: HTMLElement) => string },
+  ) {
     const parts: string[] = []
     let length = 0
     const append = (value: string) => {
@@ -71,6 +74,12 @@ export class TextIndex {
       if (node instanceof Text) {
         const start = length
         append(node.data)
+        if (start !== length) this.runs.push({ node, start, end: length })
+      } else if (token && node instanceof HTMLElement && node.matches(token.selector)) {
+        // A rendered expression may contain several representations of the
+        // same text. Index it once and let selections include it as a unit.
+        const start = length
+        append(token.text(node))
         if (start !== length) this.runs.push({ node, start, end: length })
       } else if (node instanceof HTMLImageElement) {
         const start = length
@@ -115,6 +124,8 @@ export class TextIndex {
     // A formula occupies one selectable run even if a drag starts at a single
     // rendered symbol inside it. Include the whole original expression.
     const element = node instanceof Element ? node : node.parentElement
+    const token = this.token && element?.closest(this.token.selector)
+    if (token) return end ? this.end(token) : this.start(token)
     if (element instanceof MathMLElement) {
       const math = element.closest('math')
       if (math) return end ? this.end(math) : this.start(math)

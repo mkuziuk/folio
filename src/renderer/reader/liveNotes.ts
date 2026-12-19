@@ -8,11 +8,10 @@ import {
   type DecorationSet,
 } from '@codemirror/view'
 import { standardKeymap, history, historyKeymap } from '@codemirror/commands'
-import katex from 'katex'
 import type { Root } from 'mdast'
 import { visit } from 'unist-util-visit'
 import { parseMarkdown } from '../../shared/markdown'
-import { mathOptions } from '../../shared/tex'
+import { renderFormula } from '../components/renderFormula'
 import { noteChange, type NoteFormat } from './noteFormat'
 
 // Math is a view decoration. It never becomes part of the Markdown text,
@@ -40,16 +39,7 @@ class Formula extends WidgetType {
     if (this.display) el.classList.add('rendered-display')
     el.dataset.tex = this.source
     el.title = this.active ? 'Live formula preview' : 'Edit formula'
-    try {
-      katex.render(this.source, el, {
-        ...mathOptions,
-        displayMode: this.display,
-        throwOnError: false,
-        errorColor: 'var(--danger)',
-      })
-    } catch {
-      el.textContent = this.source
-    }
+    renderFormula(el, this.source, this.display)
     el.addEventListener('mousedown', (event) => {
       if (event.button !== 0) return
       event.preventDefault()

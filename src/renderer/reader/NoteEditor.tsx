@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent } from 'react'
 import {
   ArrowUpRight,
@@ -16,7 +16,9 @@ import {
   Sigma,
   Trash2,
 } from 'lucide-react'
-import { highlightColors } from '../../shared/model'
+import { clamp, highlightColors } from '../../shared/model'
+import { labeledPage } from '../../shared/pageLabels'
+import { chapterAt, type ReadingState, type ViewPort } from './viewer'
 import type { Citation, HighlightColor, Mark } from '../../shared/model'
 import { MarkdownView } from '../components/MarkdownView'
 import { Confirm, IconButton, Modal, Segment, Tip } from '../components/UI'
@@ -92,6 +94,8 @@ export function Colors({
 
 export function NoteEditor({
   initial,
+  reading,
+  port,
   initialMode,
   existing,
   onSave,
@@ -100,6 +104,8 @@ export function NoteEditor({
   onClose,
 }: {
   initial: Mark
+  reading: ReadingState
+  port: ViewPort
   initialMode: NoteMode
   existing: boolean
   onSave: (mark: Mark) => Promise<boolean>
@@ -117,9 +123,29 @@ export function NoteEditor({
   const preview = useRef<HTMLDivElement>(null)
   const editing = mode === 'edit'
   const plainNote = !initial.image && !initial.quote && !initial.boxes?.length && !initial.span
-  const canSave = !saving && (!plainNote || !!note.trim())
-  const changed = note !== initial.note || color !== initial.color
+  const [pageInput, setPageInput] = useState<string>()
+  const { pages } = reading.position
+  const originalPage = useMemo(() => port.pageFor(initial), [initial, port, reading])
+  const value = pageInput ?? String(originalPage)
+  const page = /^\d+$/.test(value) ? Number(value) : 0
+  const valid = page >= 1 && page <= pages
+  const moved = plainNote && page !== originalPage
+  const canSave = !saving && valid && (!plainNote || !!note.trim())
+  const changed = note !== initial.note || color !== initial.color || moved
   const saved = existing && !changed
+  const location = useMemo(() => {
+    // Keep an unchanged note at its exact text offset, even after reflow.
+    // A move needs an offset in the new page, or none for a fixed document.
+    if (!moved || !valid)
+      return { page: originalPage, offset: initial.offset, chapter: initial.chapter }
+    const target = port.locationFor(page)
+    return {
+      page: target.page,
+      offset: target.offset,
+      chapter: chapterAt(reading.chapters, target),
+    }
+  }, [moved, valid, originalPage, initial, port, page, reading])
+  const printed = reading.pageLabels?.[page - 1]
   const scroll = useRef({ edit: 0, read: 0 })
 
   function switchMode(next: NoteMode) {
@@ -168,6 +194,7 @@ export function NoteEditor({
     const text = note.trim() ? note : ''
     const success = await onSave({
       ...initial,
+      ...location,
       note: text,
       color,
       type: initial.image ? 'clip' : text ? 'note' : 'highlight',
@@ -186,7 +213,7 @@ export function NoteEditor({
     const style = formats.find((option) => option.key === key)
     if (key === 'e') switchMode(editing ? 'read' : 'edit')
     else if (key === 'enter' || key === 's') void save()
-    else if (style && editing) format(style.kind)
+    else if (style && editing && !(e.target instanceof HTMLInputElement)) format(style.kind)
     else return
     e.preventDefault()
   }
@@ -221,15 +248,59 @@ export function NoteEditor({
       }
     >
       <div className="note-meta">
-        {saved ? (
+        {plainNote && (editing || !valid) ? (
+          <label className="note-page">
+            {reading.pageLabels ? 'PDF page' : 'Page'}
+            <input
+              aria-label="Note page number"
+              aria-invalid={!valid}
+              aria-describedby={valid ? undefined : 'note-page-error'}
+              inputMode="numeric"
+              value={value}
+              disabled={saving}
+              onChange={(e) => setPageInput(e.target.value)}
+              onFocus={(e) => e.currentTarget.select()}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
+                if (e.key === 'Enter' && valid) view.current?.focus()
+                else if (e.key === 'ArrowUp' || e.key === 'ArrowDown')
+                  setPageInput(String(clamp(page + (e.key === 'ArrowUp' ? 1 : -1), 1, pages)))
+                else return
+                e.preventDefault()
+              }}
+            />
+            of {pages}
+            {printed && printed !== String(page) && (
+              <span className="ellipsis">Label {printed}</span>
+            )}
+          </label>
+        ) : saved ? (
           <button type="button" onClick={() => go(initial)} aria-label="Go to note source">
-            Page {initial.page}
+            {labeledPage(page, reading.pageLabels)}
             <ArrowUpRight size={13} />
           </button>
         ) : (
-          <span>Page {initial.page}</span>
+          <span>{labeledPage(page, reading.pageLabels)}</span>
         )}
-        {initial.chapter && <span className="ellipsis">{initial.chapter}</span>}
+        {saved && editing && plainNote && (
+          <Tip label="Go to note source">
+            <button
+              type="button"
+              className="note-source-link"
+              onClick={() => go(initial)}
+              aria-label="Go to note source"
+            >
+              <ArrowUpRight size={14} />
+            </button>
+          </Tip>
+        )}
+        {!valid ? (
+          <span id="note-page-error" role="status">
+            Enter a page from 1 to {pages}.
+          </span>
+        ) : (
+          location.chapter && <span className="ellipsis">{location.chapter}</span>
+        )}
       </div>
       {initial.image ? (
         <img src={initial.image} alt="Selected area" />

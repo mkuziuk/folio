@@ -20,7 +20,17 @@ import {
 import type { CSSProperties, ReactElement } from 'react'
 import { defaultReader, clamp } from '../../shared/model'
 import type { FontName, PageMode, Paper, ReaderSettings } from '../../shared/model'
-import { cx, Divider, IconButton, Menu, MenuItem, Pop, Row, Toggle } from '../components/UI'
+import {
+  cx,
+  Divider,
+  FontSizeControl,
+  IconButton,
+  Menu,
+  MenuItem,
+  Pop,
+  Row,
+  Toggle,
+} from '../components/UI'
 import { fontStack } from './FlowView'
 import { papers } from './Paper'
 import './appearance.css'
@@ -98,7 +108,6 @@ export function Appearance({
 }: AppearanceProps) {
   const [detail, setDetail] = useState(false)
   const layout = (mode: PageMode) => set({ mode })
-  const step = (size: number) => set({ fontSize: clamp(size, 13, 44) })
   return (
     <Pop
       open={open}
@@ -139,25 +148,14 @@ export function Appearance({
                 </MenuItem>
               ))}
             </Menu>
-            <div className="font-step">
-              <IconButton
-                label="Decrease text size"
-                disabled={r.fontSize <= 13}
-                shortcut="⌘−"
-                onClick={() => step(r.fontSize - 1)}
-              >
-                <Minus size={16} />
-              </IconButton>
-              <span aria-label="Text size">{r.fontSize}</span>
-              <IconButton
-                label="Increase text size"
-                disabled={r.fontSize >= 44}
-                shortcut="⌘+"
-                onClick={() => step(r.fontSize + 1)}
-              >
-                <Plus size={16} />
-              </IconButton>
-            </div>
+            <FontSizeControl
+              label="Text size"
+              value={r.fontSize}
+              min={13}
+              max={44}
+              shortcuts
+              onChange={(fontSize) => set({ fontSize })}
+            />
           </div>
         </>
       )}

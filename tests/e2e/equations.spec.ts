@@ -103,6 +103,36 @@ test('expands tall proofs in scroll mode and keeps the last line reachable on a 
   await scrollOver(math, r.page.locator('.flow-clip'))
 })
 
+test('keeps large inline math within chat and scrolls sideways only when needed', async ({
+  reader: r,
+}) => {
+  await r.size(760, 540)
+  await r.pdf()
+  await r.button('Ask Codex').click()
+  await r.button('Settings').click()
+  const increase = r.button('Increase chat font size')
+  for (let i = 0; i < 14; i++) await increase.click()
+  await r.page.keyboard.press('Escape')
+  await r
+    .label('Question for Codex')
+    .fill('Explain $\\mathrm{Cov}(W_{t_1},W_{t_2},W_{t_3},W_{t_4},W_{t_5},W_{t_6})$ for $W_t$.')
+  await r.button('Send question').click()
+  await expect(r.page.locator('.chat-answer')).toHaveCount(1)
+  await r.ask('Refine the partitions')
+  const formulas = r.page.locator('.chat-question .katex')
+  const log = r.page.locator('.chat-log')
+  await expect(formulas).toHaveCount(2)
+  await r.page.evaluate(() => document.fonts.ready)
+  expect(await log.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+  const wide = formulas.first()
+  const short = formulas.last()
+  expect(await short.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThan(2)
+  await scrollOver(short, log)
+  await scrollOver(wide, log)
+  await wheel(wide, wide, true)
+  await scrollOver(wide, log)
+})
+
 test('scrolls Codex replies vertically over KaTeX and pans a long equation sideways', async ({
   reader: r,
 }) => {

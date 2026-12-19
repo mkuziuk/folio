@@ -77,6 +77,42 @@
 .note-meta button:hover {
   color: var(--accent);
 }
+.note-source-link {
+  width: 23px;
+  height: 23px;
+  background: var(--hover);
+}
+.note-page {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.note-page .ellipsis {
+  max-width: 120px;
+}
+.note-page input {
+  width: 7ch;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--hover);
+}
+.note-page input:focus {
+  border-color: var(--accent);
+  background: var(--surface);
+}
+.note-page input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+#note-page-error {
+  color: var(--danger);
+}
 .note-source {
   font: 16px/1.45 var(--serif);
   border-left: 3px solid;

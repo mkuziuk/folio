@@ -13,6 +13,7 @@ test('edits one of several formulas on a single line and retains the source pass
   })
   await p.mouse.click(point.x, point.y, { button: 'right' })
   await r.button('Add note').click()
+  await expect(r.label('Note page number')).toHaveCount(0)
   const note = r.label('Note')
   await expect(note).toBeFocused()
   await p.keyboard.type('Compare $a$ and $b$.')
