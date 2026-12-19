@@ -11,8 +11,8 @@ Read books, PDFs and Markdown offline. Write math notes, sketch diagrams or ask 
 Build locally to avoid the unnotarized DMG. If needed, run `xcode-select --install` first. Then paste both lines into Terminal.
 
 ```sh
-git clone --depth 1 --branch v1.7.0 https://github.com/mkuziuk/folio.git Folio-1.7.0 &&
-./Folio-1.7.0/scripts/install-mac.sh
+git clone --depth 1 --branch v1.8.0 https://github.com/mkuziuk/folio.git Folio-1.8.0 &&
+./Folio-1.8.0/scripts/install-mac.sh
 ```
 
 Open **Folio** in Applications. Upgrading from 1.2? Quit Folio and add `--replace` to the second line. [Mac help](docs/install.md#build-on-your-mac)

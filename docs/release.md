@@ -1,9 +1,9 @@
-**Folio 1.7.0 lets you quote part of a Codex reply in your next question.**
+**Folio 1.8.0 adds canvas notes.** Open **Notes → Add canvas note** or choose **Canvas** in any note. [Watch the 14-second demo](https://github.com/mkuziuk/folio/blob/main/docs/canvas-notes.gif)
 
-- Select words or an equation and click **Quote in chat**. Open the quote and choose **Show reply** to return to the original passage.
-- Each book remembers whether the sidebar was open and which tab you used last, including **Contents**, **Bookmarks** and **Notes**.
-- Click the gear beside **Aa** to open global settings. Adjust **Chat font size** across all books without changing the book text.
-- Change the page number when writing or editing a page note. You can also move a saved Codex answer and keep its original citations.
+- Sketch with the pen and highlighter. Hold **Shift** for straight lines. Paste a screenshot, drop an image or choose **Draw on clipping** to annotate a figure while keeping the original.
+- Drag labels into place or plot a function like `sin(πx/6)`. Double-click the text or graph to edit it again.
+- Keep your sketch beside a written explanation in the same note. Search for a label in Notes or export the whole note to Markdown with an image of the canvas.
+- With **Full access** enabled, Codex can make drawings and revise individual objects. Attach your sketch using **+ → Notes & bookmarks** and ask it to label a curve.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
 
