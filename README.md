@@ -11,8 +11,8 @@ Read books, PDFs and Markdown offline. Take math notes or ask Codex about text a
 Build locally to avoid the unnotarized DMG. If needed, run `xcode-select --install` first. Then paste both lines into Terminal.
 
 ```sh
-git clone --depth 1 --branch v1.6.1 https://github.com/mkuziuk/folio.git Folio-1.6.1 &&
-./Folio-1.6.1/scripts/install-mac.sh
+git clone --depth 1 --branch v1.7.0 https://github.com/mkuziuk/folio.git Folio-1.7.0 &&
+./Folio-1.7.0/scripts/install-mac.sh
 ```
 
 Open **Folio** in Applications. Upgrading from 1.2? Quit Folio and add `--replace` to the second line. [Mac help](docs/install.md#build-on-your-mac)
@@ -57,10 +57,13 @@ From 1.3 onward, use **Settings → Check for Updates**. Turn on **Check automat
 - Drag files onto the shelf. Rearrange covers or drop them into folders.
 - Click a cover to read. Turn pages with ← and →.
 - Open [**Aa**](docs/settings.png) for fonts, colors, margins and page layouts.
+- The gear beside **Aa** opens **Settings**. Change **Chat font size** there for every book.
+- Folio remembers which books you left with **Contents**, **Bookmarks** or **Notes** open.
 
 ## Highlights, notes and math
 
 - Select text to highlight it, add a note or **Ask Codex**.
+- To put a page note on a different page, change the page number above the note before saving.
 - Use **Select area** for diagrams and **Recognize text** for scans.
 - Export notes and chats as Markdown, including pictures.
 
@@ -89,6 +92,7 @@ Click a formula to edit it. Save the note, then click the highlight to reopen it
 - Attach pages, images or notes with **+**. Use **Search book** to attach a passage. Paste a screenshot, drop a document into the chat or use **+ → Attach files…**. You can compare a PDF or Word document without importing it into the library.
 - Folio remembers the last shelf and scroll position. Each book restores its open or closed chat panel and the conversation you selected. Each conversation keeps its draft, model, reasoning level, speed and current-page choice.
 - Replies appear in blocks as Codex writes. Click a citation to check the source or save a reply as a note.
+- Select words in a reply and choose **Quote in chat**. Click the quote and choose **Show reply** to find those words again.
 
 **[What gets shared?](docs/guide.md#what-gets-shared)** Codex receives your question, book title, author, reading position, recent chat and attachments.
 

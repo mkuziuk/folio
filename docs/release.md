@@ -1,8 +1,9 @@
-**Folio 1.6.1 opens illustrated textbooks faster.** In EPUBs with hundreds of small pictures or equations, Folio loads the ones around your reading position first.
+**Folio 1.7.0 lets you quote part of a Codex reply in your next question.**
 
-- Read and turn pages while Folio counts the remaining pages. The **…** at the bottom changes to the page number and total when they’re ready.
-- Return to the same book from the shelf without parsing it again. Folio can keep one recently closed textbook in memory for up to a minute.
-- Reopen a book after restarting Folio and reuse the page measurements for your window and text settings.
+- Select words or an equation and click **Quote in chat**. Open the quote and choose **Show reply** to return to the original passage.
+- Each book remembers whether the sidebar was open and which tab you used last, including **Contents**, **Bookmarks** and **Notes**.
+- Click the gear beside **Aa** to open global settings. Adjust **Chat font size** across all books without changing the book text.
+- Change the page number when writing or editing a page note. You can also move a saved Codex answer and keep its original citations.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
 

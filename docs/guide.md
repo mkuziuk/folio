@@ -4,7 +4,7 @@ Press **⌘/** on macOS or **Ctrl+/** on Windows and Linux for the in-app guide.
 
 1. **Add a book.** Click **Add books** or drag files or a folder onto the shelf. On Windows and Linux, **Ctrl+Shift+O** opens the folder picker. **Open With → Folio** imports a document and opens it in the reader. Folio works with a local copy. Moving the original later will not affect your place. During a folder import, **Stop** keeps books already added and discards unfinished copies.
 2. **Arrange your shelf.** Drag a cover between books to reorder it. Drop it on a folder, the new-folder icon, or **Favorites**. Drop on **All books** to move it out of its folder. Hold **⌘** or **Shift** to select several. Right-click a cover to change the title, author or artwork, save a copy, mark it finished or remove it.
-3. **Click a cover.** Use the arrow keys, the outer margins or the controls at the bottom. Click the page number to jump. Open the contents panel for chapters, bookmarks, notes or document thumbnails.
+3. **Click a cover.** Use the arrow keys, the outer margins or the controls at the bottom. Click the page number to jump. Folio remembers the last tab (**Contents**, **Bookmarks** or **Notes**) and whether the panel was open for each book. Searching temporarily takes its place.
 4. **Make the page yours.** In [**Aa**](settings.png), try Single page, Two pages or Scroll. Choose a paper color, brightness, typeface, spacing or width. Turn on **Customize for this book** first to keep its settings separate. A narrow window automatically fits one page.
 5. **Come back to a passage.** Select words or right-click a paragraph. Choose a highlight color, add a note or ask Codex. Click a highlight to edit it. A footnote opens in place. Following a link, search result or citation gives you a way back.
 
@@ -18,6 +18,8 @@ The ten starter books are complete editions. You can remove or restore them from
 
 Press **⌘N** to write a page note, or select a passage and choose **Add note**. Use the toolbar to format a selection. The **Σ** button wraps an expression in dollar signs.
 
+To choose a different page, edit the number above a page note and press **Return** to keep typing. Save to move the note. Your reading position stays put. For PDFs, enter the page’s position in the file, starting at 1. Folio also shows the printed label when available. Moving a saved Codex answer keeps its original citations. Notes on a passage or an image stay attached to that selection.
+
 - Type `$x^2$` for inline math or `$$x^2$$` for a display equation. You can also put the two `$$` fences on separate lines. The result appears under the expression as you edit it. Move away to see the typeset formula in the text, then click it to edit again.
 - **Read** shows the full note with tables, lists, links, code blocks and equations. **⌘E** switches between Read and Edit. Save from either view with **⌘Return**. Notes and exports keep the Markdown source.
 - In **Notes**, click the note text to read it. Click its page or excerpt to return to the book. A saved Codex answer is an editable copy independent of the conversation.
@@ -29,6 +31,9 @@ Press **⌘N** to write a page note, or select a passage and choose **Add note**
 
 Press **⌘J**. The three menus below the question box select the **model**, **reasoning effort** and **speed** available from your Codex CLI. Switching models returns speed to Standard. Faster tiers can use more of your allowance. Replies appear a block at a time, keeping equations, lists and code readable as they arrive.
 
+Open the **Settings** gear beside **Aa**, then use **Reading companion → Chat font size**. The size applies to the chat in every book. Click the number to restore the default of 14.
+
+- **Quote a reply.** Select words in a Codex reply and click **Quote in chat** or press **⌘Return**. This adds the excerpt to your draft without sending it. Click the quote to preview it, then choose **Show reply** to jump back to the original. You can quote several passages in one question.
 - **Ask about the page.** Click its chip to preview the context. Pin it to refer back while turning pages. The **×** removes a reference.
 - **Ask about a passage.** Select it and choose **Ask Codex**. With **Avoid spoilers** on, the exact selection still works across a page break or after the chat resizes the book. Later page lookups remain blocked. Explicit references replace automatic current-page context. Use **+** to add the current page alongside them.
 - **Compare passages without losing your place.** Choose **Search book** at the top or press **⌘F**. Use **Ask Codex** beside a match to attach its surrounding text. Click the reference to [preview the match](passage.png) before sending.
@@ -113,6 +118,7 @@ Without Full access, Folio starts the CLI with an ephemeral, read-only session, 
 | Notes and highlights                   | ⇧⌘H                   |
 | Select an area                         | ⇧⌘X                   |
 | Ask Codex                              | ⌘J                    |
+| Quote selected reply text              | ⌘Return               |
 | Send a question or insert a line break | Return / Shift Return |
 | Back to library                        | ⌘L                    |
 | Close a panel or selection             | Esc                   |
