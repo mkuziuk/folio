@@ -30,15 +30,15 @@ Use macOS 13.5 or later on an Apple silicon Mac. If you don’t have Apple’s C
 1. Quit Folio. Paste both lines into Terminal.
 
    ```sh
-   git clone --depth 1 --branch v1.8.0 https://github.com/mkuziuk/folio.git Folio-1.8.0 &&
-   ./Folio-1.8.0/scripts/install-mac.sh
+   git clone --depth 1 --branch v1.8.1 https://github.com/mkuziuk/folio.git Folio-1.8.1 &&
+   ./Folio-1.8.1/scripts/install-mac.sh
    ```
 
 2. Open **Folio** in **Applications**. If the shared folder isn’t writable, the installer uses `~/Applications`. Press **Shift-Command-G** in Finder to go there.
 
 The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes the build folder afterward. No Homebrew or global Node installation is needed.
 
-**Already installed?** Quit Folio and run `./Folio-1.8.0/scripts/install-mac.sh --replace` after cloning. It updates the existing copy in either Applications folder. You can remove the cloned source folder afterward.
+**Already installed?** Quit Folio and run `./Folio-1.8.1/scripts/install-mac.sh --replace` after cloning. It updates the existing copy in either Applications folder. You can remove the cloned source folder afterward.
 
 **More than one Folio icon?** In Spotlight, select a result and press **Command-Return** to see its location. Check both Applications folders and eject any mounted Folio disk image. Keep the copy you intend to use. Back up the [library](guide.md#keep-your-library) before changing versions.
 
@@ -66,7 +66,7 @@ Substitute your file name. A matching checksum detects a damaged download.
 For v1.2.1 and later, [GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. Match the tag to the release you chose.
 
 ```sh
-gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.8.0
+gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.8.1
 ```
 
 [Build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) verifies the source and build. Apple and Microsoft make separate decisions about whether to allow an app to run.

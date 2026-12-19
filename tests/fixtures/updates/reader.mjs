@@ -100,6 +100,27 @@ export async function seed(page) {
       const bookId = book.id
       const position = { page: 2, pages: 5, fraction: 0.2, chapter: 'Harbor' }
       await f.update({ type: 'edit', ids: [bookId], changes: { favorite: true, position } })
+      // Older updaters predate canvas notes. On 1.8 and later the editable
+      // strokes live separately from the note, so check both after restart.
+      let canvas
+      if (f.getCanvas) {
+        const preview = document.createElement('canvas')
+        preview.width = 120
+        preview.height = 64
+        const ctx = preview.getContext('2d')
+        ctx.strokeStyle = '#2063cf'
+        ctx.lineWidth = 3
+        ctx.moveTo(10, 52)
+        ctx.lineTo(110, 12)
+        ctx.stroke()
+        canvas = {
+          key: 'drawing-1',
+          label: 'Drawing',
+          description: 'Rising tide',
+          preview: preview.toDataURL(),
+          items: [{ type: 'pen', color: 'blue', size: 3, points: [10, 52, 110, 12] }],
+        }
+      }
       await f.putMark({
         id: 'm',
         bookId,
@@ -107,6 +128,7 @@ export async function seed(page) {
         color: 'mint',
         quote: 'tide',
         note: 'Area $x^2$\n\n$$y=2x$$',
+        canvas,
         page: 2,
         chapter: 'Harbor',
         created: 1,
@@ -152,6 +174,12 @@ export async function seed(page) {
   assert.equal(before.book.position.page, 2)
   assert.equal(before.marks[0].color, 'mint')
   assert.equal(before.marks[0].note, 'Area $x^2$\n\n$$y=2x$$')
+  if (before.marks[0].canvas) {
+    assert.match(before.marks[0].canvas.preview, /^data:image\/png;base64,/)
+    assert.deepEqual(before.drawing, [
+      { type: 'pen', color: 'blue', size: 3, points: [10, 52, 110, 12] },
+    ])
+  }
   assert.equal(before.messages.length, 2)
   if (before.book.chatOpen) {
     assert.equal(before.workspace.full, true)
@@ -169,6 +197,8 @@ async function snapshot(page) {
     const { books } = await f.library()
     const book = books.find((b) => b.title === 'Update log')
     const marks = await f.getMarks(book.id)
+    const [note] = marks
+    const drawing = note.canvas ? await f.getCanvas(book.id, note.id, note.canvas.key) : null
     const [chat] = await f.chats(book.id)
     const messages = await f.history(chat.id)
     let workspace = null
@@ -187,6 +217,7 @@ async function snapshot(page) {
     return {
       book,
       marks,
+      drawing,
       chat,
       messages,
       workspace,
@@ -202,6 +233,7 @@ export async function verify(page, before, version, kind) {
   assert.equal(state.current, version)
   assert.equal(state.kind, kind)
   assert.deepEqual(await snapshot(page), before)
+  if (before.drawing) console.log('Restored the original canvas preview and editable stroke.')
   await button(page, 'Open Update log').first().click()
   await page
     .locator('.fixed-sheet[data-page="2"]:not(:has(.sheet-loading))')

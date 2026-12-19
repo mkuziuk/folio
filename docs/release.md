@@ -1,9 +1,9 @@
-**Folio 1.8.0 adds canvas notes.** Open **Notes → Add canvas note** or choose **Canvas** in any note. [Watch the 14-second demo](https://github.com/mkuziuk/folio/blob/main/docs/canvas-notes.gif)
+**Folio 1.8.1 adds straight lines and arrows to canvas notes.** Open **Notes → Add canvas note** or choose **Canvas** in an existing note. [Watch the 15-second demo](https://github.com/mkuziuk/folio/blob/main/docs/canvas-notes.gif)
 
-- Sketch with the pen and highlighter. Hold **Shift** for straight lines. Paste a screenshot, drop an image or choose **Draw on clipping** to annotate a figure while keeping the original.
-- Drag labels into place or plot a function like `sin(πx/6)`. Double-click the text or graph to edit it again.
-- Keep your sketch beside a written explanation in the same note. Search for a label in Notes or export the whole note to Markdown with an image of the canvas.
-- With **Full access** enabled, Codex can make drawings and revise individual objects. Attach your sketch using **+ → Notes & bookmarks** and ask it to label a curve.
+- Choose **Line** (L) or **Arrow** (A) and drag. Hold **Shift** to snap to 45° steps. The arrowhead lands where you release.
+- Press **V** and select the line or arrow. Drag either end to change its direction or length. Drag the middle to move it. Erasing or undoing an arrow removes the whole shape.
+- Drawing shortcuts also work with a Cyrillic keyboard layout.
+- With **Full access** enabled, Codex can draw and revise the same lines and arrows. Try “Draw an arrow from the high tide label to the peak of the curve.”
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
 
