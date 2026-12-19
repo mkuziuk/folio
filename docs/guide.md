@@ -14,6 +14,14 @@ In an illustrated EPUB, **…** in place of the page count means Folio is measur
 
 The ten starter books are complete editions. You can remove or restore them from **Settings**. Removing a book also deletes its local progress, notes and conversations. Your original files stay in place.
 
+## Zoom in on an illustration
+
+Double-click an image in a chapter, or click it once and choose **Zoom**. You can also pinch out or use **Ctrl + scroll** over the image. Your text size and reading position stay the same. If the picture links somewhere, click once and choose **Open link** to follow it.
+
+In the viewer, scroll or press **+** and **−** to zoom. Drag to move around or use the arrow keys. Press **0** to fit the image and **Esc** to return to the book. **Ask about detail** attaches just the part in view to your next Codex message.
+
+For PDFs, scanned pages, comics and standalone images, use the page zoom controls at the bottom of the reader.
+
 ## Markdown notes and formulas
 
 Press **⌘N** to write a page note, or select a passage and choose **Add note**. Use the toolbar to format a selection. The **Σ** button wraps an expression in dollar signs.
@@ -59,7 +67,7 @@ Open the **Settings** gear beside **Aa**, then use **Reading companion → Chat 
 - **Attach a screenshot or document.** Paste an image with **⌘V** in the message box, drop files over the chat, or use **+ → Attach files…**. This works with Full access off. Click the attached name to preview it. Pin it for follow-ups or reuse it from an earlier question. To include a book page too, use **+ → Current page**.
 - **Compare a book with course notes.** Choose **+ → Connect folder… → Choose folder…** and select a course folder. Try “Compare the definition on this page with the lecture on Brownian motion in CU.” Below the reply, Folio lists the files and PDF pages or text sections that Codex consulted. Click **×** beside the folder to disconnect.
 - **Compare pages.** Choose **+ → Add pages…** and enter a number or range such as `12–14`. You can attach up to eight references, including saved notes and bookmarks.
-- **Inspect a figure.** Click an illustration or use **⇧⌘X** to draw a box over a diagram or scan. Enlarge it and move around to ask about a detail. For a whole page, choose **+ → Add pages…** and turn on **Include page images**. Choose a model with image support.
+- **Inspect a figure.** [Zoom in on an illustration](#zoom-in-on-an-illustration) or use **⇧⌘X** to draw a box over a diagram or scan. For a whole page, choose **+ → Add pages…** and turn on **Include page images**. Choose a model with image support.
 - **Check the answer.** Click a page reference to return to the supporting passage. The book lookup menu under an answer shows which searches or pages were used. The bookmark button saves the answer as an editable note.
 - **Follow up.** Pin references to keep them in view, or open a past reference and choose **Use in next question**. Conversations are grouped by book. Use the history button to switch, rename, export or delete them.
 

@@ -11,8 +11,8 @@ Read books, PDFs and Markdown offline. Write math notes, sketch diagrams or ask 
 Build locally to avoid the unnotarized DMG. If needed, run `xcode-select --install` first. Then paste both lines into Terminal.
 
 ```sh
-git clone --depth 1 --branch v1.8.1 https://github.com/mkuziuk/folio.git Folio-1.8.1 &&
-./Folio-1.8.1/scripts/install-mac.sh
+git clone --depth 1 --branch v1.8.2 https://github.com/mkuziuk/folio.git Folio-1.8.2 &&
+./Folio-1.8.2/scripts/install-mac.sh
 ```
 
 Open **Folio** in Applications. Upgrading from 1.2? Quit Folio and add `--replace` to the second line. [Mac help](docs/install.md#build-on-your-mac)
@@ -56,6 +56,7 @@ From 1.3 onward, use **Settings → Check for Updates**. Turn on **Check automat
 
 - Drag files onto the shelf. Rearrange covers or drop them into folders.
 - Click a cover to read. Turn pages with ← and →.
+- Double-click an illustration or click once and choose **Zoom**. Scroll to zoom, drag to move around and press **Esc** to return.
 - Open [**Aa**](docs/settings.png) for fonts, colors, margins and page layouts.
 - The gear beside **Aa** opens **Settings**. Change **Chat font size** there for every book.
 - Folio remembers which books you left with **Contents**, **Bookmarks** or **Notes** open.

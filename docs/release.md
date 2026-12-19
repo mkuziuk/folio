@@ -1,9 +1,9 @@
-**Folio 1.8.1 adds straight lines and arrows to canvas notes.** Open **Notes → Add canvas note** or choose **Canvas** in an existing note. [Watch the 15-second demo](https://github.com/mkuziuk/folio/blob/main/docs/canvas-notes.gif)
+**Folio 1.8.2 makes book illustrations easier to zoom.**
 
-- Choose **Line** (L) or **Arrow** (A) and drag. Hold **Shift** to snap to 45° steps. The arrowhead lands where you release.
-- Press **V** and select the line or arrow. Drag either end to change its direction or length. Drag the middle to move it. Erasing or undoing an arrow removes the whole shape.
-- Drawing shortcuts also work with a Cyrillic keyboard layout.
-- With **Full access** enabled, Codex can draw and revise the same lines and arrows. Try “Draw an arrow from the high tide label to the peak of the curve.”
+- Double-click a picture in an EPUB or another text document, or click once and choose **Zoom**. Pinching out or using **Ctrl + scroll** over a picture zooms the image and keeps the text size unchanged.
+- Scroll to zoom up to 8× and drag to explore. Press **0** to fit or **Esc** to return to your place.
+- The viewer uses the original image, so fine details stay sharp. **Ask about detail** clips the visible area for Codex.
+- To follow a linked illustration, click once and choose **Open link**. For PDFs, scans and comics, use the page zoom controls.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
 

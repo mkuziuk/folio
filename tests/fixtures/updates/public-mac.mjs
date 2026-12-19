@@ -34,7 +34,7 @@ const version = () =>
     'raw',
     join(installed, 'Contents/Info.plist'),
   )
-assert(['1.3.0', '1.8.0'].includes(env.FOLIO_BASE_VERSION))
+assert(['1.3.0', '1.8.1'].includes(env.FOLIO_BASE_VERSION))
 assert.equal(version(), env.FOLIO_BASE_VERSION)
 assert.equal(spawnSync('/usr/bin/pgrep', ['-x', 'Folio']).status, 1)
 run('swiftc', 'tests/fixtures/updates/observe-mac.swift', '-o', observer)

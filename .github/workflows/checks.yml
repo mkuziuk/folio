@@ -86,8 +86,8 @@ jobs:
       attestations: read
     env:
       FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '8f4bf22ef6964567af9b07afa9a1d286364db568' }}
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || inputs.baseline == 'first-updater' && '1.3.0' || '1.8.0' }}
+      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '552b7f95d8481559ab4f72f5ac0bba334d48e03f' }}
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || inputs.baseline == 'first-updater' && '1.3.0' || '1.8.1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -167,8 +167,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     env:
-      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '8f4bf22ef6964567af9b07afa9a1d286364db568' }}
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'first-updater' && '1.3.0' || '1.8.0' }}
+      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '552b7f95d8481559ab4f72f5ac0bba334d48e03f' }}
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'first-updater' && '1.3.0' || '1.8.1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
