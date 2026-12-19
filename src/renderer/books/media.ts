@@ -1,6 +1,6 @@
 import type { Box, FileInfo, OCRLine } from '../../shared/model'
 import { sourceURL } from '../../shared/model'
-import { quarterTurn, rotatedSize } from '../../shared/geometry'
+import { fullImage, quarterTurn, rotatedSize } from '../../shared/geometry'
 import type { FixedSource } from './types'
 
 export async function fetchBook(info: FileInfo, signal?: AbortSignal): Promise<File> {
@@ -33,9 +33,12 @@ export function resizeImage(
   edge = 1600,
   quality = 0.9,
   background = '#ffffff',
+  crop = fullImage,
 ) {
-  const w = image instanceof HTMLImageElement ? image.naturalWidth : image.width
-  const h = image instanceof HTMLImageElement ? image.naturalHeight : image.height
+  const width = image instanceof HTMLImageElement ? image.naturalWidth : image.width
+  const height = image instanceof HTMLImageElement ? image.naturalHeight : image.height
+  const w = width * crop.w,
+    h = height * crop.h
   // SVGs without intrinsic CSS dimensions report a tiny default bitmap.
   // Rasterize directly at the requested size for zooming and visual questions.
   const vector = image instanceof HTMLImageElement && image.dataset.vector === 'true'
@@ -47,7 +50,11 @@ export function resizeImage(
   ctx.fillStyle = background
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(image, 0, 0, canvas.width, canvas.height)
+  // Give SVGs with only a viewBox an explicit destination. Their reported
+  // natural size is a fallback and cannot be used as a source pixel grid.
+  const scaledWidth = canvas.width / crop.w
+  const scaledHeight = canvas.height / crop.h
+  ctx.drawImage(image, -crop.x * scaledWidth, -crop.y * scaledHeight, scaledWidth, scaledHeight)
   const data = canvas.toDataURL('image/jpeg', quality)
   canvas.width = 0
   return data

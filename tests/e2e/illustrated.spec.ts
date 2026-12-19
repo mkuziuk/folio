@@ -74,6 +74,14 @@ test('loads only nearby equations and preserves image references, links, bookmar
   await expect(sections.last().locator('h2')).toBeInViewport()
   const image = sections.last().locator('img').first()
   await expect.poll(() => image.evaluate(natural)).toEqual([96, 26])
+  // A locator click can scroll the overflow-hidden columns between presses.
+  // Click the equation where the reader sees it on the current page.
+  await expect(image).toBeInViewport()
+  const box = (await image.boundingBox())!
+  await r.page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(r.page.locator('.lightbox img')).toHaveJSProperty('naturalWidth', 96)
+  await r.page.keyboard.press('Escape')
+  await expect(r.page.locator('.lightbox')).toHaveCount(0)
   await image.click()
   await r.page.locator('.selection-menu .ask-selection').click()
   await r.ask('What is shown?')

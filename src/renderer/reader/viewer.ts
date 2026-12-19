@@ -1,6 +1,7 @@
 import type { RefObject } from 'react'
 import type {
   Book,
+  Box,
   Citation,
   Clip,
   Location,
@@ -11,6 +12,7 @@ import type {
 } from '../../shared/model'
 import type { Chapter } from '../books/types'
 import { clamp } from '../../shared/model'
+import { zoomImage } from '../../shared/geometry'
 
 // The restored chat and its loading placeholder must occupy the same space.
 // Otherwise the reader paginates once for each width as the panel opens.
@@ -22,9 +24,20 @@ export type Hit = Location & { before: string; match: string; after: string; spa
 export type SelectionInfo = {
   clip: Clip
   rect: DOMRect
+  // Keep the original in the reader only. Saved clips and chat use bounded images.
+  illustration?: HTMLImageElement
   mark?: Mark
   footnote?: { title: string; destination: Location }
 }
+
+export function wheelZoom(view: Box, event: WheelEvent, rect: DOMRect) {
+  const x = clamp((event.clientX - rect.x) / rect.width, 0, 1)
+  const y = clamp((event.clientY - rect.y) / rect.height, 0, 1)
+  const amount = event.deltaY * (event.deltaMode === 1 ? 18 : 1)
+  const factor = Math.exp(clamp(-amount * (event.ctrlKey ? 0.014 : 0.004), -0.55, 0.55))
+  return zoomImage(view, factor, x, y)
+}
+
 export type ReadingState = {
   position: Position
   pageLabels?: string[]

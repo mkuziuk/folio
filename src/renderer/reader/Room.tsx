@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import type {
   Book,
+  Box,
   Citation,
   Clip,
   DocumentView,
@@ -49,7 +50,7 @@ import type { Hit, SelectionInfo, ViewPort, ViewProps } from './viewer'
 import { chapterAt, chatPanelWidth, emptySelection, scrollEdges, scrollMotion } from './viewer'
 import { AreaPicker, SelectionMenu, useMarks } from './Annotations'
 import { NoteEditor, type NoteMode } from './NoteEditor'
-import { Lightbox } from './Lightbox'
+import { Lightbox, type ImageView } from './Lightbox'
 import { useReading } from './useReading'
 import { useRecognition } from './useRecognition'
 
@@ -97,7 +98,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const [selection, setSelection] = useState<SelectionInfo>()
   const [editor, setEditor] = useState<{ mark: Mark; mode: NoteMode }>()
-  const [lightbox, setLightbox] = useState<Clip>()
+  const [lightbox, setLightbox] = useState<ImageView>()
   const [picking, setPicking] = useState(false)
   const [view, setView] = useState<DocumentView>(book.document ?? { zoom: 1, rotations: {} })
   const { zoom, rotations } = view
@@ -291,8 +292,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       created: Date.now(),
     })
   }
-  const showImage = (clip: Clip) => {
-    setLightbox(clip)
+  const showImage = (clip: Clip, illustration?: HTMLImageElement, initial?: Box) => {
+    setLightbox({ clip, illustration, initial })
     closeSelection()
   }
   const size = (delta: number) => {
@@ -326,7 +327,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         bookmark()
         break
       case 'bigger':
-        size(1)
+        if (selection?.illustration) showImage(selection.clip, selection.illustration)
+        else size(1)
         break
       case 'smaller':
         size(-1)
@@ -700,7 +702,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               rotations={rotations}
             />
           ) : (
-            <FlowView key={book.editId} {...props} source={source} />
+            <FlowView key={book.editId} {...props} source={source} enlarge={showImage} />
           )}
           {settings.mode !== 'scroll' && !picking && !(fixed && zoom !== 1) && (
             <div className="edge-turns">
@@ -841,7 +843,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             onClose={() => setEditor(undefined)}
           />
         )}
-        {lightbox && <Lightbox clip={lightbox} onClose={() => setLightbox(undefined)} ask={ask} />}
+        {lightbox && <Lightbox {...lightbox} onClose={() => setLightbox(undefined)} ask={ask} />}
       </div>
       {chatAwake && reading && port.current ? (
         <Suspense fallback={loadingChat}>
@@ -856,7 +858,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             setClips={setAttachments}
             go={go}
             selectArea={togglePick}
-            zoom={setLightbox}
+            zoom={showImage}
             marks={annotations.marks}
             readNote={(mark) => edit(mark, 'read')}
             saveNote={annotations.put}

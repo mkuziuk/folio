@@ -2,54 +2,40 @@ import { useEffect, useRef, useState } from 'react'
 import { Minus, Plus, Sparkles } from 'lucide-react'
 import type { Box, Clip } from '../../shared/model'
 import { fullImage, moveImage, zoomImage } from '../../shared/geometry'
+import { resizeImage } from '../books/media'
 import { IconButton, Modal, Tip, cx, useMenu } from '../components/UI'
 import { useApp } from '../state'
+import { wheelZoom } from './viewer'
 import './lightbox.css'
 
 type Drag = { x: number; y: number; start: Box; moved: boolean }
+export type ImageView = { clip: Clip; illustration?: HTMLImageElement; initial?: Box }
 
 function detail(image: HTMLImageElement, view: Box, clip: Clip): Clip {
-  const { naturalWidth: w, naturalHeight: h } = image
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.max(1, Math.round(view.w * w))
-  canvas.height = Math.max(1, Math.round(view.h * h))
-  const ctx = canvas.getContext('2d', { alpha: false })!
-  ctx.fillStyle = 'white'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
-  ctx.drawImage(
-    image,
-    Math.round(view.x * w),
-    Math.round(view.y * h),
-    canvas.width,
-    canvas.height,
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  )
-  const data = canvas.toDataURL('image/jpeg', 0.97)
-  canvas.width = 0
   return {
     ...clip,
     pinned: false,
     kind: clip.kind === 'file' ? 'file' : 'area',
     text: '',
-    image: data,
+    image: resizeImage(image, 1900, 0.97, '#ffffff', view),
     label: clip.kind === 'file' ? 'Detail · ' + clip.label : 'Detail · p. ' + clip.page,
   }
 }
 
 export function Lightbox({
   clip,
+  illustration,
+  initial,
   onClose,
   ask,
-}: {
-  clip: Clip
+}: ImageView & {
   onClose: () => void
   ask: (clip: Clip) => void
 }) {
-  const [aspect, setAspect] = useState(1)
-  const [view, setView] = useState(fullImage)
+  const [aspect, setAspect] = useState(
+    illustration ? illustration.naturalWidth / illustration.naturalHeight : 1,
+  )
+  const [view, setView] = useState(initial ?? fullImage)
   const [dragging, setDragging] = useState(false)
   const frame = useRef<HTMLDivElement>(null)
   const image = useRef<HTMLImageElement>(null)
@@ -62,7 +48,11 @@ export function Lightbox({
   const useImage = () => {
     if (!image.current?.naturalWidth) return
     try {
-      const attachment = zoomed ? detail(image.current, view, clip) : clip
+      const attachment = zoomed
+        ? detail(illustration ?? image.current, view, clip)
+        : illustration && !clip.image
+          ? { ...clip, image: resizeImage(illustration, 1900) }
+          : clip
       onClose()
       ask(attachment)
     } catch (e) {
@@ -79,15 +69,18 @@ export function Lightbox({
   useEffect(() => {
     const panel = frame.current!
     const wheel = (e: WheelEvent) => {
-      e.preventDefault()
-      const rect = panel.getBoundingClientRect()
-      const x = (e.clientX - rect.x) / rect.width,
-        y = (e.clientY - rect.y) / rect.height
-      const amount = e.deltaY * (e.deltaMode === 1 ? 18 : 1)
-      const factor = Math.exp(
-        Math.max(-0.55, Math.min(0.55, -amount * (e.ctrlKey ? 0.014 : 0.004))),
+      // Chromium can keep sending the rest of a pinch to the original page.
+      if (
+        e.target !== illustration &&
+        !(e.target instanceof Node && panel.contains(e.target)) &&
+        !e.ctrlKey &&
+        !e.metaKey
       )
-      setView((old) => zoomImage(old, factor, x, y))
+        return
+      e.preventDefault()
+      e.stopPropagation()
+      const rect = panel.getBoundingClientRect()
+      setView((old) => wheelZoom(old, e, rect))
     }
     const key = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
@@ -119,13 +112,13 @@ export function Lightbox({
       }
       e.preventDefault()
     }
-    panel.addEventListener('wheel', wheel, { passive: false })
+    window.addEventListener('wheel', wheel, { passive: false, capture: true })
     window.addEventListener('keydown', key)
     return () => {
-      panel.removeEventListener('wheel', wheel)
+      window.removeEventListener('wheel', wheel, true)
       window.removeEventListener('keydown', key)
     }
-  }, [])
+  }, [illustration])
   const release = () => {
     drag.current = undefined
     setDragging(false)
@@ -174,7 +167,7 @@ export function Lightbox({
         <img
           ref={image}
           alt="Enlarged book illustration"
-          src={clip.image}
+          src={illustration?.currentSrc || clip.image}
           draggable={false}
           onLoad={(e) => setAspect(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight)}
           style={{

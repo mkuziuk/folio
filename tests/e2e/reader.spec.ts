@@ -148,22 +148,26 @@ test('opens embedded illustrations, enlarges images and attaches an image to cha
         box.top > 0 &&
         box.bottom < innerHeight
       )
-        return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+        return {
+          x: box.x + box.width / 2,
+          y: box.y + box.height / 2,
+          src: (img as HTMLImageElement).currentSrc,
+        }
     }
   })
   expect(point).toBeTruthy()
   await p.mouse.click(point!.x, point!.y)
-  await r.button('Enlarge image').click()
-  await expect(p.locator('.lightbox img')).toBeVisible()
-  await expect
-    .poll(() =>
-      p
-        .locator('.lightbox img')
-        .evaluate((img) =>
-          Math.max((img as HTMLImageElement).naturalHeight, (img as HTMLImageElement).naturalWidth),
-        ),
-    )
-    .toBeGreaterThan(1500)
+  await r.button('Zoom image').click()
+  // The original vector stays sharp at any scale, even when its only
+  // intrinsic dimensions come from an SVG viewBox.
+  const picture = p.locator('.lightbox img')
+  await expect(picture).toBeVisible()
+  await expect(picture).toHaveAttribute('src', point!.src)
+  expect(
+    await picture.evaluate(async (el: HTMLImageElement) =>
+      (await fetch(el.src)).headers.get('content-type'),
+    ),
+  ).toContain('image/svg+xml')
   await p.keyboard.press('Escape')
   await p.mouse.click(point!.x, point!.y)
   await p.locator('.ask-selection').click()
@@ -405,10 +409,9 @@ test('pans a zoomed illustration and attaches just the visible detail to Codex',
     }
   })
   await p.mouse.click(point!.x, point!.y)
-  await r.button('Enlarge image').click()
+  await r.button('Zoom image').click()
   const image = p.locator('.lightbox img')
   await expect(image).toBeVisible()
-  const width = await image.evaluate((el) => (el as HTMLImageElement).naturalWidth)
   await r.button('Zoom into image').click()
   await expect(r.button('Fit image')).toHaveText('150%')
   const box = (await p.locator('.image-frame').boundingBox())!
@@ -425,9 +428,19 @@ test('pans a zoomed illustration and attaches just the visible detail to Codex',
   await r.button('Ask about detail').click()
   const ref = p.locator('.composer .ref-button')
   await expect(ref).toContainText('Detail · p.')
-  await expect
-    .poll(() => ref.locator('img').evaluate((i) => (i as HTMLImageElement).naturalWidth))
-    .toBe(Math.round(width / 2.5))
+  const detail = await ref.locator('img').evaluate(async (img: HTMLImageElement) => {
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 32
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(img, 0, 0, 32, 32)
+    const pixels = ctx.getImageData(0, 0, 32, 32).data
+    const ink = pixels.filter((value, i) => i % 4 === 0 && value < 128).length
+    return { ink, edge: Math.max(img.naturalWidth, img.naturalHeight) }
+  })
+  expect(detail.edge).toBe(1900)
+  expect(detail.ink).toBeGreaterThan(20)
+  expect(detail.ink).toBeLessThan(1000)
   await r.ask('Can you identify this detail?')
   await expect(p.locator('.chat-answer')).toContainText('picture is attached')
   expect((await r.audit()).find((e) => e.type === 'question').images).toBe(1)

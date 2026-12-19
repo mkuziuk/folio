@@ -7,13 +7,13 @@ import {
   BookA,
   BookmarkPlus,
   Copy,
-  Maximize2,
   NotebookPen,
   Pencil,
   Scan,
   Sparkles,
   Trash2,
   X,
+  ZoomIn,
 } from 'lucide-react'
 import { clamp } from '../../shared/model'
 import type { Book, Clip, HighlightColor, Location, Mark, Position } from '../../shared/model'
@@ -164,11 +164,12 @@ export function SelectionMenu({
   close: () => void
   ask: (clip: Clip) => void
   note: (mark: Mark, mode?: NoteMode) => void
-  zoom: (clip: Clip) => void
+  zoom: (clip: Clip, illustration?: HTMLImageElement) => void
   go: (location: Location) => void
 }) {
   const { alert, error, configure } = useApp()
   const { rect, clip, mark, footnote } = selection
+  const link = selection.illustration?.closest<HTMLAnchorElement>('a[href]')
   const ref = useRef<HTMLDivElement>(null)
   const dismiss = useCurrent(close)
   const [placement, setPlacement] = useState({ top: 0, left: 0, below: false })
@@ -271,9 +272,25 @@ export function SelectionMenu({
       <div className="selection-tools">
         {clip.image ? (
           <>
-            <IconButton label="Enlarge image" onClick={() => zoom(clip)}>
-              <Maximize2 size={16} />
+            <IconButton
+              className="image-zoom"
+              label="Zoom image"
+              onClick={() => zoom(clip, selection.illustration)}
+            >
+              <ZoomIn size={16} />
+              Zoom
             </IconButton>
+            {link && (
+              <IconButton
+                label="Open link"
+                onClick={() => {
+                  close()
+                  link.click()
+                }}
+              >
+                <ArrowUpRight size={16} />
+              </IconButton>
+            )}
             <IconButton
               label="Save clip"
               onClick={() => {

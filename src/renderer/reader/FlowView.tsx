@@ -1,6 +1,15 @@
 import { useLayoutEffect, useRef } from 'react'
 import { clamp, clean, highlightColors } from '../../shared/model'
-import type { Clip, Location, Mark, Position, ReaderSettings, TextSpan } from '../../shared/model'
+import type {
+  Box,
+  Clip,
+  Location,
+  Mark,
+  Position,
+  ReaderSettings,
+  TextSpan,
+} from '../../shared/model'
+import { fullImage } from '../../shared/geometry'
 import { resizeImage } from '../books/media'
 import type { Chapter, FlowSource } from '../books/types'
 import { useCurrent } from '../components/UI'
@@ -14,12 +23,16 @@ import {
   emptySelection,
   pageLabel,
   selectedRange,
+  wheelZoom,
 } from './viewer'
 import { pageImage, type PageStyle } from './pageImage'
 import { SectionPages } from './sectionPages'
 import './flow.css'
 
-type Props = ViewProps & { source: FlowSource }
+type Props = ViewProps & {
+  source: FlowSource
+  enlarge: (clip: Clip, illustration: HTMLImageElement, view: Box) => void
+}
 type Frames = { host: HTMLDivElement; clip: HTMLDivElement; track: HTMLDivElement }
 const indexes = new WeakMap<FlowSource, TextIndex>()
 
@@ -99,6 +112,7 @@ class FlowLayout implements ViewPort {
     clip.addEventListener('scroll', this.onScroll, options)
     host.addEventListener('focusin', this.onFocus, options)
     host.addEventListener('click', this.onClick, options)
+    host.addEventListener('wheel', this.onWheel, { ...options, passive: false })
     host.addEventListener('mouseup', this.onSelect, options)
     host.addEventListener('contextmenu', this.onContext, options)
     document.addEventListener('keyup', this.onKeyUp, options)
@@ -715,20 +729,30 @@ class FlowLayout implements ViewPort {
     selection?.addRange(range)
     this.onSelect()
   }
-  private imageSelection(image: HTMLImageElement) {
+  private onWheel = (e: WheelEvent) => {
+    if (!(e.ctrlKey || e.metaKey) || !(e.target instanceof HTMLImageElement)) return
+    // A pinch over a figure should never resize the text behind it.
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.deltaY < 0)
+      this.imageSelection(e.target, wheelZoom(fullImage, e, e.target.getBoundingClientRect()))
+  }
+  private imageSelection(image: HTMLImageElement, view?: Box) {
     if (!image.naturalWidth) return
     const offset = this.index.start(image),
       page = this.pageFor({ page: this.page, offset })
+    const clip: Clip = {
+      kind: 'image',
+      label: 'Image · p. ' + page,
+      page,
+      offset,
+      text: image.alt,
+      chapter: chapterAt(this.chapters, { page, offset }),
+    }
+    if (view) return this.props().enlarge(clip, image, view)
     this.props().select({
-      clip: {
-        kind: 'image',
-        label: 'Image · p. ' + page,
-        page,
-        offset,
-        text: image.alt,
-        chapter: chapterAt(this.chapters, { page, offset }),
-        image: resizeImage(image, 1900),
-      },
+      clip: { ...clip, image: resizeImage(image, 1900) },
+      illustration: image,
       rect: image.getBoundingClientRect(),
     })
   }
@@ -778,8 +802,17 @@ class FlowLayout implements ViewPort {
     if (!(e.target instanceof Element) || selectedRange(this.source.content)) return
     if (!this.scroll && !this.finish) this.frames.clip.scrollLeft = (this.page - 1) * this.stride
     const { select, follow, focus, error } = this.props()
-    const link = e.target.closest('a')
-    if (link?.hasAttribute('href')) {
+    const link = e.target.closest<HTMLAnchorElement>('a[href]')
+    if (
+      e.target instanceof HTMLImageElement &&
+      e.target.naturalWidth &&
+      !(link && (e.metaKey || e.ctrlKey))
+    ) {
+      e.preventDefault()
+      this.imageSelection(e.target, e.detail === 2 ? fullImage : undefined)
+      return
+    }
+    if (link) {
       e.preventDefault()
       const href = link.getAttribute('href')!
       if (href.startsWith('#')) {
@@ -790,10 +823,6 @@ class FlowLayout implements ViewPort {
         if (link.dataset.noteref && this.footnote(link, target, destination)) return
         follow(destination)
       } else window.folio.openLink(href).catch(error)
-      return
-    }
-    if (e.target instanceof HTMLImageElement) {
-      this.imageSelection(e.target)
       return
     }
     const caret = document.caretPositionFromPoint(e.clientX, e.clientY)
