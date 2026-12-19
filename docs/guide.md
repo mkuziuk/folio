@@ -10,6 +10,8 @@ Press **⌘/** on macOS or **Ctrl+/** on Windows and Linux for the in-app guide.
 
 Folio reopens the last shelf folder or filter at your previous scroll position. If you delete the folder, Folio returns to **All books**. Search queries, selections and open menus are temporary.
 
+In an illustrated EPUB, **…** in place of the page count means Folio is measuring the remaining chapters. You can already read and turn pages. Folio remembers page measurements for recent layouts on this device. Changing the text size or window width can change the page count.
+
 The ten starter books are complete editions. You can remove or restore them from **Settings**. Removing a book also deletes its local progress, notes and conversations. Your original files stay in place.
 
 ## Markdown notes and formulas

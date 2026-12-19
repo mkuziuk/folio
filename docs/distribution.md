@@ -18,7 +18,7 @@ The release tests exercise a successful restart and a signed test process that e
 
 ### Testing a public upgrade
 
-Run `gh workflow run checks.yml --ref main -f updates=true -f baseline=published` after publication. This starts from the original 1.5.0 source on a hosted Apple silicon Mac and attested Setup, ZIP, DEB and tar.gz packages on Windows and Ubuntu x64 and Arm64. It imports the same small test library everywhere and opens the upgraded copy to check the data. The Mac job uses Launch Services and a normal, disposable desktop profile. Use `baseline=first-updater` to test 1.3.0, the first build with an updater.
+Run `gh workflow run checks.yml --ref main -f updates=true -f baseline=published` after publication. This starts from the original 1.6.0 source on a hosted Apple silicon Mac and attested Setup, ZIP, DEB and tar.gz packages on Windows and Ubuntu x64 and Arm64. It imports the same small test library everywhere and opens the upgraded copy to check the data. The Mac job uses Launch Services and a normal, disposable desktop profile. Use `baseline=first-updater` to test 1.3.0, the first build with an updater.
 
 To check how the **new** version handles a real older library before publishing, run `gh workflow run checks.yml --ref main -f updates=true -f baseline=previous-to-checkout`. Hosted Windows and Linux machines install the attested previous version, create a test library, and close it. They then install the checkout’s Setup or DEB, or extract its ZIP or tar.gz into a fresh folder. They check the installed version, application archive, documents, reading position, notes and chat. This path does not exercise release discovery, download signatures for the new build or desktop handoff. Run the public upgrade checks after publishing.
 
