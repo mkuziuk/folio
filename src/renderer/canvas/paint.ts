@@ -1,6 +1,6 @@
-import type { CanvasItem, Ink, Plot, Stroke } from '../../shared/canvas'
+import { isSegment, type CanvasItem, type Ink, type Plot, type Stroke } from '../../shared/canvas'
 import { samplePlot } from '../../shared/plot'
-import { boxFor, font, lineHeight, overlaps, type View } from './geometry'
+import { boxFor, endpoint, font, lineHeight, overlaps, strokePath, type View } from './geometry'
 
 type Context = CanvasRenderingContext2D
 export type Pictures = Map<string, HTMLImageElement>
@@ -40,7 +40,8 @@ export function paperInk(color: Ink, dark: boolean, overPhoto = false) {
   return inkColor(hidden && !overPhoto ? 'ink' : color, dark)
 }
 function drawStroke(ctx: Context, item: Stroke, dark: boolean, overPhoto: boolean) {
-  const { points, size, color, type } = item
+  const { size, color, type } = item
+  const points = strokePath(item)
   ctx.save()
   const marker = type === 'highlighter'
   // Blend over existing ink without obscuring fine lines or type.
@@ -190,7 +191,7 @@ export function paint(ctx: Context, items: CanvasItem[], pictures: Pictures, dar
 
 export const inset = 6
 // Reuse a single backing surface per board. Store only an immutable scene
-// while a pen or highlighter is down, so a long sketch costs one compositing
+// while drawing, so a long sketch costs one compositing
 // pass per pointer move instead of retracing every earlier stroke.
 type Layer = { bitmap: HTMLCanvasElement; scene?: CanvasItem[]; view?: View; dark?: boolean }
 const layers = new WeakMap<HTMLCanvasElement, Layer>()
@@ -256,17 +257,27 @@ export function paintBoard(
     paint(ctx, items, pictures, dark)
   }
   if (!active) return
-  const b = boxFor(active)
   const k = 1 / view.zoom
-  const corner = inset * k
   ctx.strokeStyle = inkColor('orange', dark)
   ctx.lineWidth = 1.3 * k
+  ctx.fillStyle = dark ? '#302e2c' : '#fff'
+  function handle(x: number, y: number) {
+    ctx.beginPath()
+    ctx.arc(x, y, 5 * k, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  if (isSegment(active)) {
+    for (const end of [0, 1] as const) {
+      const { x, y } = endpoint(active, end)
+      handle(x, y)
+    }
+    return
+  }
+  const b = boxFor(active)
+  const corner = inset * k
   ctx.beginPath()
   ctx.roundRect(b.x - corner, b.y - corner, b.width + 2 * corner, b.height + 2 * corner, 5 * k)
   ctx.stroke()
-  ctx.fillStyle = dark ? '#302e2c' : '#fff'
-  ctx.beginPath()
-  ctx.arc(b.x + b.width + corner, b.y + b.height + corner, 5 * k, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.stroke()
+  handle(b.x + b.width + corner, b.y + b.height + corner)
 }

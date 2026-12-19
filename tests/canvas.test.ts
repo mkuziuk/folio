@@ -11,6 +11,8 @@ import {
   moveBy,
   scaled,
   screenToPage,
+  segmentEnd,
+  strokePath,
   zoomAt,
 } from '../src/renderer/canvas/geometry'
 
@@ -80,6 +82,84 @@ describe('canvas function plots', () => {
     const half = samplePlot('sqrt(x)', -5, 5)
     expect(half.values[0]).toBeNaN()
     expect(half.values.at(-1)).toBeCloseTo(Math.sqrt(5))
+  })
+})
+
+describe('lines and arrows', () => {
+  const arrow: Stroke = { type: 'arrow', points: [0, 0, 80, 0], size: 4, color: 'blue' }
+  it('snaps about the fixed endpoint in all eight directions or draws at the exact angle', () => {
+    const start = { x: 2, y: -3 }
+    expect(segmentEnd(start, { x: 7, y: -7 }, false)).toEqual({ x: 7, y: -7 })
+    expect(segmentEnd({ x: 0, y: 0 }, { x: 12, y: -10.5 }, true)).toEqual({ x: 11.3, y: -11.3 })
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        expect(segmentEnd(start, { x: 2 + sx * 40, y: -3 + sy * 5 }, true)).toEqual({
+          x: 2 + sx * 40,
+          y: -3,
+        })
+        expect(segmentEnd(start, { x: 2 + sx * 6, y: -3 + sy * 30 }, true)).toEqual({
+          x: 2,
+          y: -3 + sy * 30,
+        })
+        expect(segmentEnd(start, { x: 2 + sx * 22, y: -3 + sy * 16 }, true)).toEqual({
+          x: 2 + sx * 19,
+          y: -3 + sy * 19,
+        })
+      }
+    }
+  })
+  it('includes both arrowhead wings in hit tests and bounds without changing the saved endpoints', () => {
+    const line: Stroke = { ...arrow, type: 'line' }
+    expect(boxFor(line)).toEqual({ x: -2, y: -2, width: 84, height: 4 })
+    expect(boxFor(arrow)).toEqual({ x: -2, y: -12.5, width: 84, height: 25 })
+    for (const y of [-10.5, 10.5]) {
+      expect(hit(arrow, { x: 59, y }, 0)).toBe(true)
+      expect(hit(line, { x: 59, y }, 0)).toBe(false)
+      expect(hit(arrow, { x: 20, y }, 0)).toBe(false)
+    }
+    expect(hit(arrow, { x: 40, y: 1.9 }, 0)).toBe(true)
+    expect(moveBy(arrow, 5, -12)).toMatchObject({ points: [5, -12, 85, -12] })
+    expect(arrow.points).toEqual([0, 0, 80, 0])
+  })
+  it('keeps the head at the second endpoint, including very short or reversed arrows', () => {
+    for (const [x, y] of [
+      [-80, 0],
+      [0, -80],
+      [12, 5],
+      [-2, 1],
+      [1, -3],
+      [-9, -15],
+    ]) {
+      const shape = { ...arrow, points: [0, 0, x, y] }
+      const path = strokePath(shape)
+      const length = Math.hypot(x, y)
+      for (const i of [4, 8]) {
+        const along = (path[i] * x + path[i + 1] * y) / length
+        expect(along).toBeGreaterThan(length / 2)
+        expect(along).toBeLessThan(length)
+        expect(hit(shape, { x: path[i], y: path[i + 1] }, 0)).toBe(true)
+      }
+    }
+  })
+  it('validates exactly two distinct endpoints on both agent and reader writes', () => {
+    for (const type of ['line', 'arrow'] as const) {
+      const points = [80, 0, -4.5, 90]
+      expect(canvasEdits([{ type, points }], false, [])).toEqual([
+        { type, points, size: 3, color: 'ink' },
+      ])
+      for (const invalid of [
+        [],
+        [1, 2],
+        [5, 5, 5, 5],
+        [0, 0, 1, 1, 2, 2],
+        [0, 0, NaN, 1],
+        [1, 0, 0, 100001],
+      ]) {
+        const object = { ...arrow, type, points: invalid }
+        expect(() => checkCanvas([object])).toThrow()
+        expect(() => canvasEdits([object], false, [])).toThrow()
+      }
+    }
   })
 })
 

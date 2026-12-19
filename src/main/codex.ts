@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { mkdirSync } from 'node:fs'
 import { noteRequest, type WritingSession } from './writing'
-import { inks } from '../shared/canvas'
+import { inks, strokeTypes } from '../shared/canvas'
 import { codexCommand } from './platform'
 import type { FolderGrant } from './referenceFolder'
 import { version } from '../../package.json'
@@ -130,7 +130,7 @@ const noteFields = {
       properties: {
         type: {
           type: 'string',
-          enum: ['text', 'plot', 'image', 'pen', 'highlighter', 'move', 'remove'],
+          enum: ['text', 'plot', 'image', ...strokeTypes, 'move', 'remove'],
         },
         item: {
           type: 'integer',
@@ -146,11 +146,11 @@ const noteFields = {
           type: 'array',
           items: { type: 'number' },
           description:
-            'Pen or highlighter only. Flat list [x1,y1,x2,y2,...] in canvas coordinates.',
+            'Line or arrow: exactly [x1,y1,x2,y2] from start to end. The arrow points to x2,y2 and includes its own head. Pen or highlighter: [x1,y1,x2,y2,...] along a freehand path.',
         },
         size: {
           type: 'number',
-          description: 'Text size (24), pen width (3) or highlighter width (24).',
+          description: 'Text size (24), pen, line or arrow width (3), or highlighter width (24).',
         },
         color: {
           type: 'string',

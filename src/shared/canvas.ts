@@ -14,11 +14,23 @@ export const inks = [
 export type Ink = (typeof inks)[number]
 export type Point = { x: number; y: number }
 export type Rect = Point & { width: number; height: number }
-export type Stroke = { type: 'pen' | 'highlighter'; points: number[]; color: Ink; size: number }
+export const strokeTypes = ['pen', 'highlighter', 'line', 'arrow'] as const
+export type Stroke = {
+  type: (typeof strokeTypes)[number]
+  points: number[]
+  color: Ink
+  size: number
+}
 export type Label = Point & { type: 'text'; text: string; color: Ink; size: number }
 export type Plot = Rect & { type: 'plot'; expression: string; color: Ink; from: number; to: number }
 export type Picture = Rect & { type: 'image'; src: string }
 export type CanvasItem = Stroke | Label | Plot | Picture
+
+// Keep the two endpoints in drawing order. The arrowhead is derived from the
+// second endpoint, so reversing or resizing the shaft never leaves it behind.
+export type Segment = Stroke & { type: 'line' | 'arrow' }
+export const isSegment = (item: CanvasItem | undefined): item is Segment =>
+  item?.type === 'line' || item?.type === 'arrow'
 
 /** Marks carry a small rendered copy. Load editable objects only when editing.
  * items is present on a write or undo, never on a shelf or reader listing. */
@@ -57,7 +69,7 @@ export function checkCanvas(items: CanvasItem[]) {
       throw new Error('Choose a canvas color.')
     if ('points' in item) {
       if (
-        (item.type !== 'pen' && item.type !== 'highlighter') ||
+        !strokeTypes.includes(item.type) ||
         !Array.isArray(item.points) ||
         item.points.length < 2 ||
         item.points.length > maxStroke ||
@@ -66,6 +78,11 @@ export function checkCanvas(items: CanvasItem[]) {
         !between(item.size, 1, 100)
       )
         throw new Error('Use pairs of x and y coordinates for a stroke.')
+      if (isSegment(item)) {
+        const [x1, y1, x2, y2] = item.points
+        if (item.points.length !== 4 || (x1 === x2 && y1 === y2))
+          throw new Error('Use two distinct endpoints [x1,y1,x2,y2] for a line or arrow.')
+      }
       points += item.points.length / 2
       if (points > 150_000)
         throw new Error('This drawing is full. Start another note or erase a few strokes.')
@@ -125,7 +142,7 @@ export function canvasEdits(value: unknown, update: boolean, images: boolean[]):
       edits.push({ type, item })
       continue
     }
-    if (type !== 'pen' && type !== 'highlighter' && (!coordinate(x) || !coordinate(y)))
+    if (!strokeTypes.includes(type) && (!coordinate(x) || !coordinate(y)))
       throw new Error('Supply x and y for this canvas item.')
     if (type === 'move' && item) {
       edits.push({ type, x, y, item })
@@ -142,8 +159,8 @@ export function canvasEdits(value: unknown, update: boolean, images: boolean[]):
     let object: CanvasItem
     const color =
       raw.color ?? (type === 'highlighter' ? 'yellow' : type === 'plot' ? 'blue' : 'ink')
-    if (type === 'pen' || type === 'highlighter')
-      object = { type, color, size: raw.size ?? (type === 'pen' ? 3 : 24), points }
+    if (strokeTypes.includes(type))
+      object = { type, color, size: raw.size ?? (type === 'highlighter' ? 24 : 3), points }
     else if (type === 'text') object = { type, text, color, x, y, size: raw.size ?? 24 }
     else if (type === 'plot')
       object = {
@@ -159,7 +176,7 @@ export function canvasEdits(value: unknown, update: boolean, images: boolean[]):
       }
     else
       throw new Error(
-        'Choose pen, highlighter, text, plot, image, or move/remove an existing item.',
+        'Choose pen, highlighter, line, arrow, text, plot, image, or move/remove an existing item.',
       )
     objects.push(object)
     edits.push({ ...object, item })

@@ -16,16 +16,19 @@ import {
   Maximize,
   Minus,
   MousePointer2,
+  MoveUpRight,
   Pencil,
   Plus,
   Redo2,
   Scan,
+  Slash,
   Type,
   Undo2,
 } from 'lucide-react'
 import {
   checkCanvas,
   inks,
+  isSegment,
   maxText,
   type CanvasItem,
   type Ink,
@@ -101,8 +104,24 @@ const tools = [
   { id: 'pen', icon: Pencil, label: 'Pen', key: 'P' },
   { id: 'highlighter', icon: Highlighter, label: 'Highlighter', key: 'H' },
   { id: 'eraser', icon: Eraser, label: 'Eraser', key: 'E' },
+  { id: 'line', icon: Slash, label: 'Line', key: 'L' },
+  { id: 'arrow', icon: MoveUpRight, label: 'Arrow', key: 'A' },
   { id: 'text', icon: Type, label: 'Text box', key: 'T' },
 ] as const
+
+function hint(tool: Instrument, active: CanvasItem | undefined, empty: boolean) {
+  if (isSegment(active)) return 'Drag either end · Shift to snap'
+  if (active?.type === 'plot' || active?.type === 'text')
+    return 'Double-click to edit · Drag the corner to resize'
+  if (active) return 'Drag the corner to resize · Delete to remove'
+  if (tool === 'line' || tool === 'arrow') return 'Shift for 45° steps · V to edit ends'
+  if (tool === 'eraser') return 'Erase ink · Select other objects and press Delete'
+  if (tool === 'text') return 'Click to place text'
+  if (!empty) return ''
+  return tool === 'pen' || tool === 'highlighter'
+    ? 'Shift for a straight line · Space to pan'
+    : 'Space to pan · Drop or paste an image'
+}
 
 function Board({
   initial,
@@ -136,6 +155,7 @@ function Board({
   const [importing, setImporting] = useState(false)
   const [dark, setDark] = useState(darkPaper)
   const active = items[selected]
+  const guidance = hint(tool, active, !items.length)
   const highlighting = tool === 'highlighter' || active?.type === 'highlighter'
   const ink = active && 'color' in active ? active.color : highlighting ? marker : pen
   // Keep the black/white contrast of ink on a photo when switching themes.
@@ -315,7 +335,6 @@ function Board({
     if (!visible || !canvas.current) return
     const scene = pointer.preview ?? items
     const current = typing && typing.index >= 0 ? scene.toSpliced(typing.index, 1) : scene
-    const gesture = pointer.gesture.current
     paintBoard(
       canvas.current,
       view,
@@ -323,7 +342,7 @@ function Board({
       pictures.current,
       dark,
       scene[selected],
-      gesture?.kind === 'draw' && pointer.preview ? gesture.original : undefined,
+      scene.length > items.length ? items : undefined,
     )
   }, [visible, items, view, selected, pointer.preview, typing, dark])
 
@@ -380,6 +399,7 @@ function Board({
     }
   }
   function keys(e: KeyboardEvent) {
+    if (e.key === 'Shift' && !e.repeat) pointer.previewSegment(true)
     // Saving during a pointer gesture or from the graph popover can only
     // capture the *previous* state. Finish that interaction first.
     if (
@@ -399,7 +419,12 @@ function Board({
       pointer.gesture.current
     )
       return
-    const key = e.key.toLowerCase()
+    // Let readers keep a non-Latin layout active between labels and strokes.
+    const key = (
+      e.key.length === 1 && e.key.charCodeAt(0) > 127 && e.code.startsWith('Key')
+        ? e.code.slice(3)
+        : e.key
+    ).toLowerCase()
     const choice = tools.find((t) => t.key.toLowerCase() === key)
     if (e.ctrlKey || e.metaKey) {
       if (key === 'z' || key === 'y') history(e.shiftKey || key === 'y')
@@ -454,6 +479,7 @@ function Board({
       onKeyDown={keys}
       onKeyUp={(e) => {
         if (e.key === ' ') setSpace(false)
+        if (e.key === 'Shift') pointer.previewSegment(false)
       }}
       onPaste={(e) => {
         if (!e.clipboardData.files.length) return
@@ -485,7 +511,7 @@ function Board({
         tabIndex={0}
         role="application"
         aria-label="Drawing canvas"
-        aria-description="V to select, P for pen, H for highlighter, E to erase, T for text, I for an image and G for a plot. Hold Space and drag to pan. Press 0 to fit."
+        aria-description="V to select, P for pen, H for highlighter, E to erase, L for line, A for arrow, T for text, I for an image and G for a plot. Hold Shift to snap angles and Space to pan. Press 0 to fit."
         style={{
           cursor: pointer.cursor,
           backgroundSize: spacing + 'px ' + spacing + 'px',
@@ -502,7 +528,9 @@ function Board({
         onDoubleClick={(e) => {
           if (tool !== 'select') return
           const at = screenToPage(localPoint(e.currentTarget, e), view)
-          const index = items.findLastIndex((i) => !('points' in i) && hit(i, at, 5 / view.zoom))
+          const index = items.findLastIndex(
+            (i) => (!('points' in i) || isSegment(i)) && hit(i, at, 5 / view.zoom),
+          )
           if (items[index]?.type === 'plot') setPlot(index)
           else if (index < 0 || items[index].type === 'text') write(at, index)
         }}
@@ -562,13 +590,14 @@ function Board({
           <IconButton
             key={id}
             label={label}
+            className={cx((id === 'line' || id === 'text') && 'canvas-break')}
             shortcut={key}
             active={tool === id}
             aria-pressed={tool === id}
             side="bottom"
             onClick={() => choose(id)}
           >
-            <Icon size={18} />
+            <Icon size={id === 'line' ? 16 : id === 'arrow' ? 21 : 18} />
           </IconButton>
         ))}
         <IconButton
@@ -695,22 +724,7 @@ function Board({
           {error || (dragging ? 'Drop an image here' : 'Adding image…')}
         </div>
       ) : (
-        !typing &&
-        (active || !items.length || tool === 'eraser' || tool === 'text') && (
-          <span className="canvas-hint">
-            {active
-              ? active.type === 'plot' || active.type === 'text'
-                ? 'Double-click to edit · Drag the corner to resize'
-                : 'Drag the corner to resize · Delete to remove'
-              : tool === 'eraser'
-                ? 'Erase ink · Select other objects and press Delete'
-                : tool === 'text'
-                  ? 'Click to place text'
-                  : tool === 'pen' || tool === 'highlighter'
-                    ? 'Shift for a straight line · Space to pan'
-                    : 'Space to pan · Drop or paste an image'}
-          </span>
-        )
+        !typing && guidance && <span className="canvas-hint">{guidance}</span>
       )}
     </div>
   )

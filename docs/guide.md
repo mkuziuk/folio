@@ -32,13 +32,14 @@ Open **Notes → Add canvas note** or press **⌘N** and choose **Canvas**. You 
 ![A hand-drawn sailboat and a highlighted high tide on a graph in a Folio canvas note](canvas-notes.png)
 
 - **Pen** (P) and **Highlighter** (H) draw freehand. Hold **Shift** for a straight line. Choose a color from the dot at the end of the toolbar. **Eraser** (E) removes strokes while leaving labels, images and plots in place.
+- **Line** (L) and **Arrow** (A) draw straight segments. The arrowhead lands where you release. Hold **Shift** to snap to horizontal, vertical or 45° diagonals. Press **V** and select the line or arrow. Drag an end to redirect it, or drag the middle to move it.
 - **Text box** (T) places a label where you click. Press **Shift-Return** for a new line and **Return** to finish. **Escape** cancels the text edit.
 - **Insert image** (I) opens the file picker. You can also paste a screenshot or drop an image onto the canvas. For a diagram in a book, use **Select area → Add note → Canvas → Draw on clipping**. The original clipping stays available under **Show clipping** in Read.
 - **Plot function** (G) previews a function of x. Try `sin(πx/6)`, `x²` or `exp(-x^2)`. Set the x range and choose **Plot**. Angles use radians. The curve is sampled, so zoom in on a narrow x range to check detail.
 - **Select and move** (V) lets you drag an object or resize it by the corner. Double-click a label or plot to edit it. Use the arrow keys to nudge the selection or **Delete** to remove it. **⌘Z** undoes a change and **⇧⌘Z** redoes it.
 - Hold **Space** and drag to pan. Use **+** and **−** to zoom or **0** to fit the drawing. **⌘Return** saves the note. Markdown exports include a picture of the whole canvas.
 
-To discuss a sketch, attach it with **+ → Notes & bookmarks** using an image-capable model. With [Full access](#what-gets-shared) enabled, ask “Make a canvas note on this page with a plot of x² from −3 to 3.” Then try “Add a label at the minimum of the same plot.” You can also ask Codex to use a screenshot attached to the question.
+To discuss a sketch, attach it with **+ → Notes & bookmarks** using an image-capable model. With [Full access](#what-gets-shared) enabled, ask “Make a canvas note on this page with a plot of x² from −3 to 3.” Then try “Add a label and draw an arrow from it to the minimum of the same plot.” You can drag either end of the arrow yourself. Codex can also use a screenshot attached to your question.
 
 ## Ask about the book
 

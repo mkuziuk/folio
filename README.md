@@ -65,18 +65,8 @@ From 1.3 onward, use **Settings → Check for Updates**. Turn on **Check automat
 - Select text to highlight it, add a note or **Ask Codex**.
 - To put a page note on a different page, change the page number above the note before saving.
 - Use **Select area** for diagrams and **Recognize text** for scans.
+- [Sketch a canvas note](#sketch-a-canvas-note) to draw on a clipping or plot a function.
 - Export notes and chats as Markdown, including pictures.
-
-### Sketch a canvas note
-
-Open **Notes → Add canvas note**, or switch to **Canvas** in any note. Draw with the pen, highlight a detail, paste an image or drag a text box into place. Double-click a label or plot to edit it.
-
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/canvas-notes.png">
-  <img src="docs/canvas-notes.gif" width="900" alt="In Folio, a reader sketches a sailboat on a clipping from Harbor Almanac, plots a sine wave and highlights the high tide label.">
-</picture>
-
-Try it on the [Harbor Almanac cover](output/pdf/Harbor-Almanac.pdf). Use **Select area → Add note → Canvas → Draw on clipping**, then plot `sin(πx/6)`. The original page stays intact. [Canvas shortcuts and Codex examples](docs/guide.md#canvas-notes)
 
 ### Try a math note
 
@@ -126,6 +116,19 @@ On page 3 of the [Harbor Almanac](output/pdf/Harbor-Almanac.pdf), click **Select
 </picture>
 
 Check the crop, then ask [“Which marker is tallest?”](docs/example.png)
+
+### Sketch a canvas note
+
+On the [Harbor Almanac cover](output/pdf/Harbor-Almanac.pdf), use **Select area → Add note → Canvas → Draw on clipping**. Sketch a sailboat, plot `sin(πx/6)` and mark high tide. The original page stays intact.
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/canvas-notes.png">
+  <img src="docs/canvas-notes.gif" width="900" alt="A reader draws a straight mast and freehand sails on a harbor clipping, then points an arrow from the highlighted High tide label to the peak of a sine wave.">
+</picture>
+
+Choose **Line** (L) or **Arrow** (A) and drag. Hold **Shift** to snap to 45° steps. Press **V**, select the line or arrow, then drag either end to adjust it.
+
+For a blank canvas, open **Notes → Add canvas note**. [Canvas shortcuts and Codex examples](docs/guide.md#canvas-notes)
 
 ## Supported files
 

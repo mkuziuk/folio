@@ -1,8 +1,46 @@
-import type { CanvasItem, Point, Rect, Label } from '../../shared/canvas'
+import type { CanvasItem, Point, Rect, Label, Stroke, Segment } from '../../shared/canvas'
 import { clamp } from '../../shared/model'
 
 export const center = { x: 480, y: 270 }
 export const rounded = (n: number) => Math.round(n * 10) / 10
+
+// Project onto the nearest multiple of 45° about the fixed endpoint.
+export function segmentEnd(start: Point, end: Point, snap: boolean): Point {
+  const x = rounded(end.x),
+    y = rounded(end.y)
+  if (!snap) return { x, y }
+  const dx = end.x - start.x,
+    dy = end.y - start.y
+  const slope = Math.SQRT2 - 1 // tan(22.5°)
+  if (Math.abs(dy) <= Math.abs(dx) * slope) return { x, y: start.y }
+  if (Math.abs(dx) <= Math.abs(dy) * slope) return { x: start.x, y }
+  // Round the shared distance once so opposite signs agree at half steps.
+  const distance = rounded((Math.abs(dx) + Math.abs(dy)) / 2)
+  return {
+    x: rounded(start.x + Math.sign(dx) * distance),
+    y: rounded(start.y + Math.sign(dy) * distance),
+  }
+}
+
+export function endpoint(item: Segment, end: 0 | 1): Point {
+  return { x: item.points[end * 2], y: item.points[end * 2 + 1] }
+}
+
+// Painting, hit testing and exported bounds all use the same arrowhead.
+// Trace back through the tip to keep the entire shape a single open path.
+export function strokePath(item: Stroke): number[] {
+  if (item.type !== 'arrow') return item.points
+  const [x1, y1, x2, y2] = item.points
+  const dx = x2 - x1,
+    dy = y2 - y1
+  const length = Math.hypot(dx, dy)
+  if (!length) return item.points
+  const scale = Math.min(0.48, Math.max(10, item.size * 5.25) / length)
+  const x = dx * scale,
+    y = dy * scale
+  return [x1, y1, x2, y2, x2 - x - y / 2, y2 - y + x / 2, x2, y2, x2 - x + y / 2, y2 - y - x / 2]
+}
+
 export const lineHeight = 1.32
 export const font = (size: number) => '500 ' + size + 'px system-ui, sans-serif'
 const bounds = new WeakMap<CanvasItem, Rect>()
@@ -27,15 +65,16 @@ export function boxFor(item: CanvasItem): Rect {
   let box: Rect
   if (item.type === 'text') box = textBox(item)
   else {
+    const points = strokePath(item)
     let x = Infinity,
       y = Infinity,
       right = -Infinity,
       bottom = -Infinity
-    for (let i = 0; i < item.points.length; i += 2) {
-      x = Math.min(x, item.points[i])
-      y = Math.min(y, item.points[i + 1])
-      right = Math.max(right, item.points[i])
-      bottom = Math.max(bottom, item.points[i + 1])
+    for (let i = 0; i < points.length; i += 2) {
+      x = Math.min(x, points[i])
+      y = Math.min(y, points[i + 1])
+      right = Math.max(right, points[i])
+      bottom = Math.max(bottom, points[i + 1])
     }
     const pad = item.size / 2
     box = { x: x - pad, y: y - pad, width: right - x + item.size, height: bottom - y + item.size }
@@ -92,14 +131,14 @@ export function hit(item: CanvasItem, at: Point, tolerance: number) {
   )
     return false
   if (!('points' in item)) return true
-  const { points, size } = item
+  const points = strokePath(item)
   for (let i = 0; i < points.length; i += 2) {
     const x = points[i],
       y = points[i + 1]
     const dx = (points[i + 2] ?? x) - x,
       dy = (points[i + 3] ?? y) - y
     const t = clamp(((at.x - x) * dx + (at.y - y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
-    if (Math.hypot(at.x - x - t * dx, at.y - y - t * dy) <= size / 2 + tolerance) return true
+    if (Math.hypot(at.x - x - t * dx, at.y - y - t * dy) <= item.size / 2 + tolerance) return true
   }
   return false
 }

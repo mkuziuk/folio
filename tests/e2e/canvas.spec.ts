@@ -124,6 +124,136 @@ test('draws, drags and edits a mixed note, exports it and reopens its objects af
   expect(await art(r, mark)).toEqual(items)
 })
 
+test('draws straight lines and arrows, snaps live with Shift and leaves no accidental dots', async ({
+  reader: r,
+}) => {
+  const book = await startNote(r)
+  const p = r.page,
+    mouse = p.mouse
+  const b = (await board(r).boundingBox())!
+  const move = (x: number, y: number) => mouse.move(b.x + x, b.y + y)
+  const inkAt = (x: number, y: number) =>
+    board(r).evaluate(
+      (el, [x, y]) => {
+        const c = el as HTMLCanvasElement
+        const ratio = c.width / c.clientWidth
+        return c.getContext('2d')!.getImageData(Math.round(x * ratio), Math.round(y * ratio), 1, 1)
+          .data[3]
+      },
+      [x, y],
+    )
+  await r.button('Line').click()
+  await board(r).dispatchEvent('keydown', { key: 'ф', code: 'KeyA' })
+  await expect(r.button('Arrow')).toHaveAttribute('aria-pressed', 'true')
+  await board(r).dispatchEvent('keydown', { key: 'д', code: 'KeyL' })
+  await expect(r.button('Line')).toHaveAttribute('aria-pressed', 'true')
+  await board(r).click({ position: { x: 120, y: 210 } })
+  await drag(r, 120, 210, 121, 210)
+  await expect(r.button('Save')).toBeDisabled()
+  await expect(r.button('Undo drawing')).toBeDisabled()
+
+  await move(120, 210)
+  await mouse.down()
+  await move(200, 125)
+  await move(440, 250)
+  await expect.poll(() => inkAt(280, 230)).toBeGreaterThan(0)
+  expect(await inkAt(200, 125)).toBe(0)
+  await p.keyboard.down('Shift')
+  await expect.poll(() => inkAt(280, 210)).toBeGreaterThan(0)
+  expect(await inkAt(280, 230)).toBe(0)
+  await p.keyboard.up('Shift')
+  await expect.poll(() => inkAt(280, 230)).toBeGreaterThan(0)
+  await p.keyboard.down('Shift')
+  await mouse.up()
+  await p.keyboard.up('Shift')
+
+  await board(r).press('a')
+  await expect(r.button('Arrow')).toHaveAttribute('aria-pressed', 'true')
+  await move(460, 315)
+  await mouse.down()
+  await move(180, 315)
+  await expect.poll(() => inkAt(195, 322)).toBeGreaterThan(0)
+  await p.keyboard.press('Escape')
+  await mouse.up()
+  await expect.poll(() => inkAt(195, 322)).toBe(0)
+  await drag(r, 460, 315, 180, 315)
+  await expect.poll(() => inkAt(195, 308)).toBeGreaterThan(0)
+  // The head and shaft erase and undo together, including when only the wing is hit.
+  await board(r).press('e')
+  await board(r).click({ position: { x: 195, y: 323 } })
+  await expect.poll(() => inkAt(300, 315)).toBe(0)
+  await r.button('Undo drawing').click()
+  await expect.poll(() => inkAt(300, 315)).toBeGreaterThan(0)
+  await r.button('Save').click()
+  await expect(board(r)).toHaveCount(0)
+  const [mark] = await r.marks(book.id)
+  const items = await art(r, mark)
+  expect(items).toMatchObject([{ type: 'line' }, { type: 'arrow' }])
+  for (const [i, item] of items.entries()) {
+    if (!('points' in item)) throw Error('Expected a stroke')
+    const [x, y, u, v] = item.points
+    expect(item.points).toHaveLength(4)
+    expect(v).toBe(y)
+    expect(u - x).toBe(i === 0 ? 320 : -280)
+  }
+  const dest = r.path('diagram.md')
+  await r.saveTo(dest)
+  await r.button('Export').click()
+  await expect
+    .poll(async () =>
+      (await readFile(dest, 'utf8').catch(() => '')).includes(
+        '![Canvas](' + mark.canvas!.preview + ')',
+      ),
+    )
+    .toBe(true)
+})
+
+test('reshapes either end, moves the entire arrow and keeps its direction across restart', async ({
+  reader: r,
+}) => {
+  const book = await startNote(r)
+  await r.button('Arrow').click()
+  await drag(r, 180, 215, 480, 215)
+  await board(r).press('v')
+  await board(r).dblclick({ position: { x: 320, y: 215 } })
+  await expect(r.label('Canvas text')).toHaveCount(0)
+  await r.page.keyboard.down('Shift')
+  await drag(r, 480, 215, 390, 385)
+  await r.page.keyboard.up('Shift')
+  // The snapped tip is now at (370,405). Move the tail while keeping the tip in place.
+  await drag(r, 180, 215, 80, 175)
+  await drag(r, 225, 290, 265, 300)
+  await r.button('Ink color').click()
+  await r.button('Use blue').click()
+  await board(r).press('ArrowRight')
+  await board(r).press('l')
+  await expect(r.button('Line')).toHaveAttribute('aria-pressed', 'true')
+  await drag(r, 540, 230, 640, 130)
+  await board(r).press('v')
+  await board(r).click({ position: { x: 590, y: 180 } })
+  await r.page.keyboard.down('Shift')
+  await drag(r, 640, 130, 563, 90)
+  await r.page.keyboard.up('Shift')
+  await r.button('Undo drawing').click()
+  await r.button('Redo drawing').click()
+  await r.button('Save').click()
+  await expect(board(r)).toHaveCount(0)
+  const [mark] = await r.marks(book.id)
+  const [arrow, line] = await art(r, mark)
+  expect(arrow).toMatchObject({ type: 'arrow', color: 'blue', size: 3 })
+  expect(line.type).toBe('line')
+  if (!('points' in arrow && 'points' in line)) throw Error('Expected two strokes')
+  const [x, y, u, v] = arrow.points
+  const [a, b, c, d] = line.points
+  expect([u - x, v - y, a - x, b - y, c - a, d - b]).toEqual([290, 230, 419, 45, 0, -140])
+  await r.restart()
+  await r.open(book.title)
+  await r.button('Read note on page 1').click()
+  await r.button('Edit canvas').click()
+  await expect(board(r)).toBeVisible()
+  expect(await art(r, mark)).toEqual([arrow, line])
+})
+
 test('keeps canvas labels searchable and the passage linked when saving from a text box', async ({
   reader: r,
 }) => {
@@ -433,6 +563,35 @@ test('Codex can revise a reader drawing after it is attached and preserves the w
   await expect(board(r)).toHaveCount(0)
   const [final] = await r.marks(book.id)
   expect(await art(r, final)).toMatchObject([{ type: 'text' }, { type: 'plot' }, { type: 'pen' }])
+})
+
+test('Codex receives ordered endpoints, reverses an arrow and rejects a collapsed one', async ({
+  reader: r,
+}) => {
+  await r.pdf()
+  const book = (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!
+  await r.button('Ask Codex').click()
+  await r.button('Full access').click()
+  await r.ask('Draw an axis and a vector')
+  const [original] = await r.marks(book.id)
+  const first = await art(r, original)
+  expect(first).toMatchObject([
+    { type: 'line', points: [80, 300, 540, 300] },
+    { type: 'arrow', points: [80, 300, 460, 110] },
+  ])
+  await r.ask('Reverse the vector')
+  const audit = await r.audit()
+  expect(audit.filter((e) => e.type === 'question').at(-1).savedNotes[0].canvas).toContain(
+    'points [80,300,460,110]',
+  )
+  expect(audit.at(-1)).toMatchObject({ success: true, hasImage: true })
+  const [edited] = await r.marks(book.id)
+  expect(edited.id).toBe(original.id)
+  expect(edited.canvas!.preview).not.toEqual(original.canvas!.preview)
+  expect(await art(r, edited)).toEqual([first[0], { ...first[1], points: [460, 110, 80, 300] }])
+  await r.ask('Collapse the vector')
+  expect((await r.audit()).at(-1).success).toBe(false)
+  expect(await r.marks(book.id)).toEqual([edited])
 })
 
 test('Codex creates an editable canvas, updates the same note, uses shared images and leaves failed edits untouched', async ({

@@ -66,17 +66,17 @@
   height: 35px;
   color: var(--text);
 }
-.canvas-tools .icon-btn:nth-child(5) {
+.canvas-tools .canvas-break {
   margin-left: 10px;
 }
-.canvas-tools .icon-btn:nth-child(5)::before,
+.canvas-tools .canvas-break::before,
 .canvas-divider {
   height: 18px;
   width: 1px;
   margin: 0 4px;
   background-color: var(--line);
 }
-.canvas-tools .icon-btn:nth-child(5)::before {
+.canvas-tools .canvas-break::before {
   content: '';
   position: absolute;
   left: -11px;

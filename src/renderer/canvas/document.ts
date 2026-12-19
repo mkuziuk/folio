@@ -1,5 +1,6 @@
 import {
   checkCanvas,
+  isSegment,
   maxImageLength,
   maxImages,
   rasterImage,
@@ -147,6 +148,7 @@ export async function canvasNote(items: CanvasItem[]): Promise<CanvasNote | unde
         ']' +
         ('color' in item ? ' ' + item.color : '') +
         ('size' in item ? ' size ' + item.size : '') +
+        (isSegment(item) ? ' points [' + item.points.join(',') + ']' : '') +
         (title ? ' ' + title : '') +
         (item.type === 'plot' ? ' for x in [' + item.from + ',' + item.to + ']' : ''),
     )

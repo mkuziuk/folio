@@ -84,7 +84,9 @@ createInterface({ input: process.stdin })
         methods: p.dynamicTools.map((t) => t.name),
         drawingTools: p.dynamicTools
           .filter((t) =>
-            t.inputSchema?.properties?.canvas?.items?.properties?.type?.enum?.includes('plot'),
+            ['plot', 'line', 'arrow'].every((name) =>
+              t.inputSchema?.properties?.canvas?.items?.properties?.type?.enum?.includes(name),
+            ),
           )
           .map((t) => t.name),
         environment: p.environments,
@@ -163,6 +165,24 @@ createInterface({ input: process.stdin })
       if (question === 'Attach to second heading')
         return tool('update_note', { note: 1, page: openPage, quote: 'Переход', occurrence: 2 })
       if (question === 'Recolor my note') return tool('update_note', { note: 1, color: 'purple' })
+      if (question === 'Draw an axis and a vector')
+        return tool('add_note', {
+          page: openPage,
+          canvas: [
+            { type: 'line', points: [80, 300, 540, 300] },
+            { type: 'arrow', points: [80, 300, 460, 110], color: 'blue' },
+          ],
+        })
+      if (question === 'Reverse the vector')
+        return tool('update_note', {
+          note: savedNotes?.[0]?.number,
+          canvas: [{ type: 'arrow', item: 2, points: [460, 110, 80, 300], color: 'blue' }],
+        })
+      if (question === 'Collapse the vector')
+        return tool('update_note', {
+          note: 1,
+          canvas: [{ type: 'arrow', item: 2, points: [12, 12, 12, 12] }],
+        })
       if (question === 'Sketch the wave')
         return tool('add_note', {
           page: openPage,

@@ -1,10 +1,28 @@
 import { useRef, useState, type PointerEvent } from 'react'
-import { maxStroke, type CanvasItem, type Ink, type Point, type Stroke } from '../../shared/canvas'
+import {
+  isSegment,
+  maxStroke,
+  type CanvasItem,
+  type Ink,
+  type Point,
+  type Segment,
+  type Stroke,
+} from '../../shared/canvas'
 import { clamp } from '../../shared/model'
-import { boxFor, hit, moveBy, rounded, scaled, screenToPage, type View } from './geometry'
+import {
+  boxFor,
+  endpoint,
+  hit,
+  moveBy,
+  rounded,
+  scaled,
+  screenToPage,
+  segmentEnd,
+  type View,
+} from './geometry'
 import { inset } from './paint'
 
-export type Instrument = 'select' | 'pen' | 'highlighter' | 'text' | 'eraser'
+export type Instrument = 'select' | Stroke['type'] | 'text' | 'eraser'
 type Gesture = {
   id: number
   start: Point
@@ -12,6 +30,7 @@ type Gesture = {
   result: CanvasItem[]
 } & (
   | { kind: 'draw'; stroke: Stroke }
+  | { kind: 'segment'; index: number; end: 0 | 1; shape: Segment; last: Point }
   | { kind: 'erase'; last: Point }
   | { kind: 'pan'; view: View }
   | { kind: 'move' | 'resize'; index: number }
@@ -49,14 +68,26 @@ export function useGestures({
   const gesture = useRef<Gesture | null>(null)
   const [preview, setPreview] = useState<CanvasItem[]>()
   const [cursor, setCursor] = useState('')
-  const handle = (point: Point) => {
-    if (!items[selected]) return false
-    const box = boxFor(items[selected])
+  const handle = (point: Point): 'corner' | 0 | 1 | undefined => {
+    const active = items[selected]
+    if (!active) return
+    if (isSegment(active)) {
+      const a = endpoint(active, 0),
+        b = endpoint(active, 1)
+      const d1 = Math.hypot(point.x - a.x, point.y - a.y)
+      const d2 = Math.hypot(point.x - b.x, point.y - b.y)
+      // Leave the middle of even a short line available for moving it.
+      const radius = Math.min(11 / view.zoom, Math.hypot(b.x - a.x, b.y - a.y) / 3)
+      if (Math.min(d1, d2) <= radius) return d1 < d2 ? 0 : 1
+      return
+    }
+    const box = boxFor(active)
     const offset = inset / view.zoom
-    return (
+    if (
       Math.hypot(point.x - box.x - box.width - offset, point.y - box.y - box.height - offset) <
       11 / view.zoom
     )
+      return 'corner'
   }
   function pointerDown(e: Input) {
     if (gesture.current || !e.isPrimary || (e.button !== 0 && e.button !== 1)) return
@@ -72,6 +103,18 @@ export function useGestures({
     } else if (tool === 'text') {
       write(start)
       return
+    } else if (tool === 'line' || tool === 'arrow') {
+      const x = rounded(start.x),
+        y = rounded(start.y)
+      const shape: Segment = { type: tool, size: 3, color, points: [x, y, x, y] }
+      gesture.current = {
+        ...base,
+        kind: 'segment',
+        index: items.length,
+        end: 1,
+        shape,
+        last: start,
+      }
     } else if (tool === 'pen' || tool === 'highlighter') {
       const stroke: Stroke = {
         type: tool,
@@ -85,14 +128,47 @@ export function useGestures({
       gesture.current = { ...base, kind: 'erase', last: start }
       pointerMove(e)
     } else {
-      const resizing = handle(start)
-      const index = resizing ? selected : items.findLastIndex((i) => hit(i, start, 5 / view.zoom))
+      const grip = handle(start)
+      const index =
+        grip === undefined ? items.findLastIndex((i) => hit(i, start, 5 / view.zoom)) : selected
       select(index)
       if (index < 0) return
-      gesture.current = { ...base, kind: resizing ? 'resize' : 'move', index }
-      setCursor(resizing ? 'nwse-resize' : 'grabbing')
+      const shape = items[index]
+      if (typeof grip === 'number' && isSegment(shape)) {
+        gesture.current = { ...base, kind: 'segment', index, end: grip, shape, last: start }
+        setCursor('crosshair')
+      } else {
+        gesture.current = { ...base, kind: grip === 'corner' ? 'resize' : 'move', index }
+        setCursor(grip === 'corner' ? 'nwse-resize' : 'grabbing')
+      }
     }
     canvas.setPointerCapture(e.pointerId)
+  }
+
+  function previewSegment(snap: boolean) {
+    const g = gesture.current
+    if (g?.kind !== 'segment') return
+    const { shape, index, end, last, start, original } = g
+    const adding = index === original.length
+    const fixed = endpoint(shape, end === 0 ? 1 : 0)
+    const moving = endpoint(shape, end)
+    // Keep the grab offset when dragging a handle from its edge.
+    const dx = last.x - start.x,
+      dy = last.y - start.y
+    const next = segmentEnd(fixed, adding ? last : { x: moving.x + dx, y: moving.y + dy }, snap)
+    if (
+      Math.hypot(dx, dy) * view.zoom < 2 ||
+      Math.hypot(next.x - fixed.x, next.y - fixed.y) * view.zoom < 3 ||
+      (next.x === moving.x && next.y === moving.y)
+    ) {
+      g.result = original
+      setPreview(undefined)
+      return
+    }
+    const points = shape.points.with(end * 2, next.x).with(end * 2 + 1, next.y)
+    const item = { ...shape, points }
+    g.result = adding ? [...original, item] : original.with(index, item)
+    setPreview(g.result)
   }
 
   function pointerMove(e: Input) {
@@ -101,18 +177,27 @@ export function useGestures({
     const screen = localPoint(e.currentTarget, e)
     const at = screenToPage(screen, view)
     if (!g) {
-      if (tool === 'select')
+      if (tool === 'select') {
+        const grip = handle(at)
         setCursor(
-          handle(at)
-            ? 'nwse-resize'
-            : items.some((item) => hit(item, at, 4 / view.zoom))
-              ? 'grab'
-              : '',
+          typeof grip === 'number'
+            ? 'crosshair'
+            : grip === 'corner'
+              ? 'nwse-resize'
+              : items.some((item) => hit(item, at, 4 / view.zoom))
+                ? 'grab'
+                : '',
         )
+      }
       return
     }
     if (g.kind === 'pan') {
       setView({ ...g.view, x: g.view.x + screen.x - g.start.x, y: g.view.y + screen.y - g.start.y })
+      return
+    }
+    if (g.kind === 'segment') {
+      g.last = at
+      previewSegment(e.shiftKey)
       return
     }
     const dx = at.x - g.start.x,
@@ -196,6 +281,7 @@ export function useGestures({
   return {
     gesture,
     preview,
+    previewSegment,
     cancel,
     cursor:
       gesture.current?.kind === 'pan'
