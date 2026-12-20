@@ -107,3 +107,49 @@ test('keeps global settings reachable with a wide chat and large type in a small
   await r.page.keyboard.press('Escape')
   await expect(r.page.locator('.chat-answer')).toHaveCSS('font-size', '14px')
 })
+
+test('keeps page numbers on one line beside long, nested chapter titles', async ({ reader: r }) => {
+  await r.size(800, 565)
+  const long =
+    'Long section on conditional probability and the expected value of a continuous random variable'
+  const text = [
+    '# Probability notes',
+    'An example paragraph about experiments, samples and conditional probability.\n\n'.repeat(650),
+    '### ' + long,
+    'Nested chapter.',
+    '##### ' + 'Appendix'.repeat(25),
+    'End of chapter.',
+  ].join('\n\n')
+  await r.finder(await r.newDocument(text, 'chapter-labels.md'))
+  await r.page.locator('.flow-host[data-ready=true]').first().waitFor()
+  await r.button('Ask Codex').click()
+  await r.button('Table of contents').click()
+  const rows = r.page.locator('.chapter-row')
+  await expect(rows).toHaveCount(3)
+  await expect(rows.nth(1).locator('span')).toHaveText(/^\d{2,}$/)
+  const labels = await rows.evaluateAll((items) =>
+    items.map((row) => {
+      const span = row.querySelector('span')!
+      const range = document.createRange()
+      range.selectNodeContents(span)
+      const number = range.getBoundingClientRect()
+      const lines = range.getClientRects().length
+      range.selectNodeContents(row.firstChild!)
+      const title = range.getClientRects()
+      return {
+        lines,
+        right: Math.round(number.right),
+        startsTogether: Math.abs(number.top - title[0].top) < 5,
+        wrapped: title.length > 1,
+        fits: row.scrollWidth <= row.clientWidth,
+      }
+    }),
+  )
+  for (const entry of labels.slice(1)) {
+    expect(entry.wrapped).toBe(true)
+    expect(entry.fits).toBe(true)
+    expect(entry.lines).toBe(1)
+    expect(entry.right).toBe(labels[0].right)
+    expect(entry.startsTogether).toBe(true)
+  }
+})

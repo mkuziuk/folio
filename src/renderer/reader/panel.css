@@ -100,6 +100,13 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.chapter-row {
+  align-items: baseline;
+}
+.chapter-row > span {
+  flex: none;
+  white-space: nowrap;
+}
 .chapter-row span,
 .hit-label,
 .mark-page {
