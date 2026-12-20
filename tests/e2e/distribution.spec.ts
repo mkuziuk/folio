@@ -1,6 +1,55 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './app'
 
+test('keeps library views in the toolbar and folders on their own row', async ({ reader: r }) => {
+  const page = r.page
+  const views = page.getByRole('navigation', { name: 'Library views' })
+  const folders = page.getByRole('navigation', { name: 'Folders' })
+  for (const [width, height] of [
+    [1280, 875],
+    [760, 540],
+  ]) {
+    await r.size(width, height)
+    await expect(views.getByRole('button', { name: 'Favorites' })).toBeInViewport()
+    await expect(folders.getByRole('button', { name: 'Novels' })).toBeInViewport()
+    const layout = await page.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+      const filters = box('.shelf-filters')
+      const add = box('.add-books')
+      const row = box('.shelf-nav')
+      return {
+        aligned: Math.abs(filters.y + filters.height / 2 - (add.y + add.height / 2)) < 2,
+        separate: filters.bottom <= row.top && row.bottom < box('.book-card').top,
+        controlsFit:
+          box('.app-settings').right <= innerWidth &&
+          box('.new-folder').right <= box('.book-count').left,
+        firstCover: box('.book-card').top,
+      }
+    })
+    expect(layout).toMatchObject({ aligned: true, separate: true, controlsFit: true })
+    expect(layout.firstCover).toBeLessThan(150)
+  }
+  const field = r.label('Search library')
+  const search = page.locator('.shelf-search')
+  const compact = await search.evaluate((el) => el.clientWidth)
+  await search.click()
+  await expect(field).toBeFocused()
+  expect(await search.evaluate((el) => el.clientWidth)).toBeGreaterThan(compact)
+  await field.fill('moby')
+  await expect(page.locator('.book-card')).toHaveCount(1)
+  await field.press('ArrowDown')
+  await expect(r.button('Open Moby Dick')).toBeFocused()
+  await r.button('Clear search').click()
+  await expect(field).toHaveValue('')
+  await page.keyboard.press('/')
+  await expect(field).toBeFocused()
+  await field.press('Escape')
+  expect(await search.evaluate((el) => el.clientWidth)).toBe(compact)
+  await search.click()
+  await r.button('Favorites').click()
+  await expect(r.button('Favorites')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('opens the bundled EPUB, an imported Markdown book and a persisted page note', async ({
   reader: r,
 }) => {

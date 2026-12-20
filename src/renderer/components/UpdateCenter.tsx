@@ -199,7 +199,7 @@ export function UpdateButton({ compact = false }: { compact?: boolean }) {
         onClick={show}
       >
         {working ? <Busy /> : <CircleArrowUp size={compact ? 18 : 15} />}
-        {!compact && label}
+        {!compact && <span className="update-label">{label}</span>}
       </button>
     </Tip>
   )

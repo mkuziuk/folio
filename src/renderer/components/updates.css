@@ -1,12 +1,9 @@
 .shelf-update {
-  position: absolute;
-  right: 62px;
-  top: 13px;
-  height: 30px;
-  padding: 0 10px;
+  height: 34px;
+  padding: 0 9px;
   gap: 5px;
   background: var(--accent-tint);
-  color: var(--accent);
+  color: var(--accent-bold);
   border-radius: 9px;
   font-size: 13px;
   font-weight: 560;

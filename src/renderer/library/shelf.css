@@ -8,38 +8,11 @@
   flex-direction: column;
   background: var(--bg);
 }
-.titlebar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 56px;
-  flex: none;
-}
-.brand {
-  font-family: var(--serif);
-  font-size: 23px;
-  font-weight: 650;
-  letter-spacing: -0.92px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  line-height: 1;
-  pointer-events: none;
-}
-.brand .brand-icon {
-  margin-top: 3px;
-}
-.app-settings {
-  position: absolute;
-  right: 19px;
-  top: 11px;
-  color: var(--muted);
-}
 .shelf-header {
   position: relative;
   flex: none;
   z-index: 4;
+  padding: 18px 0 10px;
   border-bottom: 1px solid transparent;
   transition:
     box-shadow 0.16s,
@@ -53,34 +26,56 @@
   width: min(calc(100% - var(--side) * 2), var(--shelf-width));
   margin: 0 auto;
 }
-.shelf-heading {
-  padding: 18px 0 21px;
+.shelf-header .shelf-inner {
+  container-type: inline-size;
+}
+.shelf-heading,
+.brand,
+.shelf-filters,
+.shelf-actions,
+.shelf-nav,
+.shelf-tabs,
+.shelf-views,
+.folder-tab {
   display: flex;
   align-items: center;
-  gap: 12px;
 }
-.shelf-heading h1 {
-  font-family: var(--serif);
-  font-size: 43px;
-  letter-spacing: -1.64px;
-  font-weight: 600;
-  line-height: 1.13;
+.shelf-heading {
+  min-height: 40px;
+  gap: 21px;
 }
-.book-count {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 450;
-  align-self: baseline;
-  padding-top: 22px;
+/* Only reserve the part of the Mac window buttons' inset outside the margin. */
+:root:not(.native-titlebar) .shelf-heading {
+  padding-left: max(0px, 100px - (100vw - 100%) / 2);
+}
+.brand {
+  gap: 7px;
+  font: 650 27px/1 var(--serif);
+  letter-spacing: -1.1px;
+  pointer-events: none;
+}
+.brand .brand-icon {
+  margin-top: 2px;
+}
+.shelf-filters {
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--control) 62%, var(--bg));
+}
+.shelf-actions {
+  gap: 11px;
+  margin-left: auto;
 }
 .shelf-search {
   border-radius: 11px;
   border: 1px solid var(--line);
-  height: 37px;
-  width: 216px;
+  height: 38px;
+  width: clamp(190px, 18vw, 276px);
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   cursor: text;
   padding: 0 10px 0 12px;
   background: color-mix(in srgb, var(--surface) 44%, transparent);
@@ -93,7 +88,6 @@
   stroke-width: 1.9;
 }
 .shelf-search input {
-  font-size: 13.5px;
   flex: 1;
 }
 .shelf-search kbd {
@@ -115,41 +109,47 @@
   display: none;
 }
 .add-books {
-  height: 37px;
-  padding: 0 16px 0 13px;
+  height: 38px;
+  padding: 0 16px 0 14px;
   border-radius: 11px;
-  font-size: 13.5px;
+  font-size: 14px;
   gap: 6px;
 }
 .add-books .lucide {
   stroke-width: 2;
 }
-.shelf-nav,
-.shelf-tabs,
-.shelf-views,
-.folder-tab {
-  display: flex;
-  align-items: center;
+.shelf-actions .app-settings {
+  color: var(--muted);
+  margin-right: -7px;
 }
 .shelf-nav {
-  gap: 20px;
-  justify-content: space-between;
-  padding-bottom: 14px;
+  --folder-pad: 12px;
+  gap: 14px;
+  margin-top: 15px;
+  min-height: 37px;
+}
+.book-count {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 450;
+  letter-spacing: -0.08px;
+  color: var(--muted);
 }
 .shelf-tabs {
-  gap: 4px;
-  padding: 4px 3px;
-  margin: -4px -3px;
+  gap: 2px;
+  padding: 5px;
+  margin: -5px;
   overflow-x: auto;
   scrollbar-width: none;
-  scroll-padding: 30px;
+  scroll-padding: 36px;
 }
 .shelf-tabs-holder {
-  position: relative;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 11px;
+  margin-left: calc(1px - var(--folder-pad));
 }
 .tab-window {
   position: relative;
@@ -159,42 +159,46 @@
 .tab-scroll-right {
   position: absolute;
   z-index: 2;
-  top: -2px;
+  top: 1px;
   box-shadow: 0 0 16px 10px var(--bg);
   background: var(--bg);
 }
 .tab-scroll-left {
-  left: -6px;
+  left: -4px;
 }
 .tab-scroll-right {
-  right: -6px;
+  right: -4px;
 }
 .tab {
-  height: 33px;
-  padding: 0 12px;
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
   gap: 7px;
   border-radius: 9px;
   color: var(--sub);
   font-size: 13.5px;
   font-weight: 480;
-  flex: none;
-  max-width: 175px;
+  letter-spacing: -0.08px;
+  line-height: 1;
 }
 .tab:hover,
 .folder-tab:hover {
   background: var(--hover);
   color: var(--text);
 }
-.tab.chosen,
-.folder-tab.chosen {
+.tab.chosen {
   color: var(--accent-bold);
   background: var(--accent-tint);
   font-weight: 550;
 }
+.shelf-filters .chosen {
+  box-shadow:
+    0 1px 3px #0001,
+    0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
+}
 .tab.new-folder {
   color: var(--muted);
-  padding: 0 8px;
-  min-width: 34px;
+  padding: 0 11px;
 }
 .tab.new-folder:hover {
   color: var(--text);
@@ -208,8 +212,11 @@
     opacity 0.2s;
 }
 .folder-tab .tab {
-  padding: 0 10px;
-  gap: 6px;
+  height: 37px;
+  max-width: 190px;
+  gap: 9px;
+  padding-inline: var(--folder-pad);
+  font-size: 15px;
   background: none;
   color: var(--sub);
 }
@@ -226,29 +233,33 @@
   margin-right: 3px;
 }
 .mini-divider {
-  display: block;
   width: 1px;
   height: 17px;
   background: var(--line);
-  margin: 0 8px;
+  margin: 0 6px;
   flex: none;
 }
 .shelf-views {
   flex: none;
+  gap: 2px;
   color: var(--sub);
 }
-.shelf-views .icon-btn {
-  width: 32px;
-  height: 32px;
+.shelf-views::before {
+  content: '';
+  width: 1px;
+  height: 19px;
+  background: var(--line);
+  margin-right: 8px;
 }
-.shelf-views .mini-divider {
-  margin: 0 6px;
+.shelf-views .icon-btn {
+  width: 35px;
+  height: 37px;
 }
 .shelf-views .view-btn {
-  height: 32px;
+  height: 37px;
   gap: 5px;
   padding: 0 6px;
-  margin-right: -5px;
+  margin-right: -4px;
   color: var(--sub);
 }
 .view-btn:hover,
@@ -259,6 +270,149 @@
 .view-btn .lucide-chevron-down {
   stroke-width: 2;
 }
+/* The shelf is capped by height as well as width. Fit its actual content box. */
+@container (max-width: 1085px) {
+  .shelf-heading {
+    gap: 15px;
+  }
+  .shelf-filters .tab {
+    padding-inline: 12px;
+  }
+  .shelf-search {
+    width: 193px;
+  }
+  .shelf-nav {
+    --folder-pad: 11px;
+    gap: 11px;
+  }
+  .folder-tab .tab {
+    gap: 7px;
+    font-size: 14px;
+  }
+  .folder-tab .folder-icon {
+    width: 21px;
+    height: 21px;
+  }
+}
+@container (max-width: 970px) {
+  .shelf-heading {
+    gap: 10px;
+  }
+  .brand {
+    font-size: 24px;
+    gap: 5px;
+  }
+  .brand .brand-icon {
+    width: 26px;
+    height: 26px;
+  }
+  .shelf-filters .tab {
+    font-size: 13px;
+    gap: 6px;
+    padding-inline: 9px;
+  }
+  .shelf-filters svg {
+    width: 16px;
+    height: 16px;
+  }
+  .shelf-actions {
+    gap: 7px;
+  }
+  .shelf-actions .app-settings {
+    margin-right: -5px;
+  }
+  .add-books {
+    height: 36px;
+    font-size: 13.5px;
+    padding-inline: 11px 13px;
+    gap: 5px;
+  }
+  .shelf-search {
+    height: 36px;
+    width: 177px;
+    font-size: 13.5px;
+    padding-inline: 10px;
+  }
+  .shelf-actions .shelf-update {
+    width: 33px;
+    padding: 0;
+  }
+  .shelf-update .update-label,
+  .new-folder span,
+  .shelf-views .mini-divider {
+    display: none;
+  }
+  .shelf-nav {
+    --folder-pad: 9px;
+    gap: 10px;
+  }
+  .shelf-tabs-holder {
+    gap: 3px;
+  }
+  .tab.new-folder {
+    width: 34px;
+    padding: 0;
+  }
+}
+@container (max-width: 910px) {
+  /* Keep the same input focusable by mouse, Tab, Find and the / shortcut. */
+  .shelf-search:has(:placeholder-shown):not(:focus-within) {
+    position: relative;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+  }
+  .shelf-search:has(:placeholder-shown):not(:focus-within):hover {
+    background: var(--hover);
+  }
+  .shelf-search:has(:placeholder-shown):not(:focus-within) input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .shelf-search kbd {
+    display: none;
+  }
+  .shelf-heading:has(input:focus, input:not(:placeholder-shown)) .shelf-filters .tab {
+    width: 34px;
+    padding: 0;
+  }
+  .shelf-heading:has(input:focus, input:not(:placeholder-shown)) .shelf-filters span {
+    display: none;
+  }
+}
+@container (max-width: 805px) {
+  .shelf-heading {
+    gap: 8px;
+  }
+  .shelf-nav {
+    --folder-pad: 7px;
+    gap: 7px;
+  }
+  .folder-tab .tab {
+    font-size: 13.5px;
+    gap: 6px;
+  }
+  .shelf-views {
+    gap: 0;
+  }
+  .shelf-views::before {
+    display: none;
+  }
+  .shelf-views .icon-btn {
+    width: 31px;
+  }
+  .shelf-views .view-btn {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+}
 .shelf-scroll {
   flex: 1;
   min-height: 0;
@@ -267,7 +421,7 @@
   overscroll-behavior: contain;
 }
 .shelf-scroll > .shelf-inner {
-  padding: 17px 0 clamp(20px, 3vh, 48px);
+  padding: 10px 0 clamp(20px, 3vh, 48px);
 }
 .library:has(.selection-bar) .shelf-scroll > .shelf-inner {
   padding-bottom: 94px;
@@ -842,29 +996,11 @@
     --shelf-width: 1320px;
     --gap-x: 68px;
   }
-  .shelf-heading {
-    padding-top: 33px;
-  }
-  .shelf-scroll > .shelf-inner {
-    padding-top: 27px;
-  }
 }
 @media (max-width: 1140px) {
   .library {
     --side: 5.7vw;
     --gap-x: 4vw;
-  }
-  .shelf-nav {
-    gap: 13px;
-  }
-  .shelf-tabs {
-    gap: 1px;
-  }
-  .tab {
-    padding-inline: 10px;
-  }
-  .tab .lucide {
-    width: 16px;
   }
 }
 @media (max-width: 1020px) {
@@ -881,23 +1017,11 @@
   .book-grid[data-size='2'] {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .shelf-search {
-    width: 190px;
-  }
-  .folder-tab .tab {
-    padding-inline: 9px;
-  }
 }
 @media (max-width: 810px) {
   .library {
     --side: 34px;
     --gap-x: 31px;
-  }
-  .shelf-heading h1 {
-    font-size: 37px;
-  }
-  .shelf-heading {
-    padding-top: 9px;
   }
   .book-row .book-hit {
     gap: 13px;
@@ -905,24 +1029,11 @@
   .book-row .format-badge {
     display: none;
   }
-  .shelf-search {
-    width: 170px;
-  }
   .book-title {
     font-size: 14px;
   }
 }
 @media (max-height: 790px) {
-  .shelf-heading {
-    padding-top: 3px;
-    padding-bottom: 14px;
-  }
-  .shelf-heading h1 {
-    font-size: 37px;
-  }
-  .shelf-scroll > .shelf-inner {
-    padding-top: 12px;
-  }
   .library {
     --gap-y: 28px;
   }

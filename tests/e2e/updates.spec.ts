@@ -154,7 +154,9 @@ test('protects an active reply and reconnects the open conversation after a CLI 
 test('combines app and CLI updates without covering the controls on a small screen', async ({
   reader: r,
 }) => {
-  await r.size(800, 565)
+  await r.size(760, 540)
+  const firstCover = r.page.locator('.book-card').first()
+  const top = await firstCover.evaluate((el) => el.getBoundingClientRect().top)
   // Exercise the same notification event for both products. Real signed
   // releases are covered separately by the native upgrade tests.
   await r.app.evaluate(({ BrowserWindow, app }) => {
@@ -168,6 +170,11 @@ test('combines app and CLI updates without covering the controls on a small scre
   })
   await expect(r.page.locator('.toast')).toHaveText(/Folio and Codex CLI updates are available/)
   await expect(r.page.locator('.shelf-update')).toHaveText('2 updates')
+  await expect(r.button('Settings')).toBeInViewport({ ratio: 1 })
+  await expect(r.button('Favorites')).toBeInViewport({ ratio: 1 })
+  await r.page.keyboard.press('/')
+  await expect(r.label('Search library')).toBeFocused()
+  expect(await firstCover.evaluate((el) => el.getBoundingClientRect().top)).toBe(top)
   await r.page.locator('.shelf-update').click()
   await expect(r.page.locator('.toast')).toHaveCount(0)
   await expect(r.button('Prepare Update')).toBeVisible()
