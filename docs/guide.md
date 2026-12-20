@@ -37,7 +37,9 @@ To choose a different page, edit the number above a page note and press **Return
 
 Open **Notes → Add canvas note** or press **⌘N** and choose **Canvas**. You can keep a sketch and a Markdown explanation together. **Read** shows both. Click the drawing to edit it again.
 
-![A hand-drawn sailboat and a highlighted high tide on a graph in a Folio canvas note](canvas-notes.png)
+![A canvas note with a hand-annotated sine graph from Active Calculus and a plot of the gap between sine and its tangent](canvas-notes.png)
+
+[Watch the canvas demo](../README.md#sketch-a-canvas-note) · [Figure source and license](credits.md#readme-demos)
 
 - **Pen** (P) and **Highlighter** (H) draw freehand. Hold **Shift** for a straight line. Choose a color from the dot at the end of the toolbar. **Eraser** (E) removes strokes while leaving labels, images and plots in place.
 - **Line** (L) and **Arrow** (A) draw straight segments. The arrowhead lands where you release. Hold **Shift** to snap to horizontal, vertical or 45° diagonals. Press **V** and select the line or arrow. Drag an end to redirect it, or drag the middle to move it.
