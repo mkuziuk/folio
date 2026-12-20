@@ -47,6 +47,8 @@ export async function launch(executablePath, home, native = false) {
   try {
     const page = await app.firstWindow({ timeout: 45000 })
     await page.waitForSelector('.shelf-inner', { timeout: 45000 })
+    // This scenario starts the check from Settings after preparing a test library.
+    await page.evaluate(() => localStorage.setItem('folio.last-update-check', String(Date.now())))
     await app.evaluate(
       ({ app, BrowserWindow, dialog }, { downloads, pdf }) => {
         const w = BrowserWindow.getAllWindows()[0]
@@ -100,26 +102,22 @@ export async function seed(page) {
       const bookId = book.id
       const position = { page: 2, pages: 5, fraction: 0.2, chapter: 'Harbor' }
       await f.update({ type: 'edit', ids: [bookId], changes: { favorite: true, position } })
-      // Older updaters predate canvas notes. On 1.8 and later the editable
-      // strokes live separately from the note, so check both after restart.
-      let canvas
-      if (f.getCanvas) {
-        const preview = document.createElement('canvas')
-        preview.width = 120
-        preview.height = 64
-        const ctx = preview.getContext('2d')
-        ctx.strokeStyle = '#2063cf'
-        ctx.lineWidth = 3
-        ctx.moveTo(10, 52)
-        ctx.lineTo(110, 12)
-        ctx.stroke()
-        canvas = {
-          key: 'drawing-1',
-          label: 'Drawing',
-          description: 'Rising tide',
-          preview: preview.toDataURL(),
-          items: [{ type: 'pen', color: 'blue', size: 3, points: [10, 52, 110, 12] }],
-        }
+      // Check the preview and separately stored, editable strokes after restart.
+      const preview = document.createElement('canvas')
+      preview.width = 120
+      preview.height = 64
+      const ctx = preview.getContext('2d')
+      ctx.strokeStyle = '#2063cf'
+      ctx.lineWidth = 3
+      ctx.moveTo(10, 52)
+      ctx.lineTo(110, 12)
+      ctx.stroke()
+      const canvas = {
+        key: 'drawing-1',
+        label: 'Drawing',
+        description: 'Rising tide',
+        preview: preview.toDataURL(),
+        items: [{ type: 'pen', color: 'blue', size: 3, points: [10, 52, 110, 12] }],
       }
       await f.putMark({
         id: 'm',
@@ -153,19 +151,15 @@ export async function seed(page) {
         text: 'A test answer.',
         time: 3,
       })
-      // Older public baselines predate per-book chat preferences. Exercise
-      // the main-process persistence path when the old reader supports it.
-      if (f.saveChatDraft && f.openChatState) {
-        await f.update({ type: 'edit', ids: [bookId], changes: { chatId: 'c', chatOpen: true } })
-        await f.saveChatDraft(bookId, 'c', {
-          text: 'Compare currents',
-          sharePage: false,
-          options: { model: 'test', speed: 'fast', effort: 'high' },
-        })
-        const grant = await f.enableFullAccess(bookId, 'c')
-        if (!grant?.full) throw new Error('Unable to set test chat access')
-        await f.disableFullAccess(grant.id)
-      }
+      await f.update({ type: 'edit', ids: [bookId], changes: { chatId: 'c', chatOpen: true } })
+      await f.saveChatDraft(bookId, 'c', {
+        text: 'Compare currents',
+        sharePage: false,
+        options: { model: 'test', speed: 'fast', effort: 'high' },
+      })
+      const grant = await f.enableFullAccess(bookId, 'c')
+      if (!grant?.full) throw new Error('Unable to set test chat access')
+      await f.disableFullAccess(grant.id)
     },
     'data:image/png;base64,' + image.toString('base64'),
   )
@@ -174,19 +168,15 @@ export async function seed(page) {
   assert.equal(before.book.position.page, 2)
   assert.equal(before.marks[0].color, 'mint')
   assert.equal(before.marks[0].note, 'Area $x^2$\n\n$$y=2x$$')
-  if (before.marks[0].canvas) {
-    assert.match(before.marks[0].canvas.preview, /^data:image\/png;base64,/)
-    assert.deepEqual(before.drawing, [
-      { type: 'pen', color: 'blue', size: 3, points: [10, 52, 110, 12] },
-    ])
-  }
+  assert.match(before.marks[0].canvas.preview, /^data:image\/png;base64,/)
+  assert.deepEqual(before.drawing, [
+    { type: 'pen', color: 'blue', size: 3, points: [10, 52, 110, 12] },
+  ])
   assert.equal(before.messages.length, 2)
-  if (before.book.chatOpen) {
-    assert.equal(before.workspace.full, true)
-    assert.equal(before.workspace.draft.text, 'Compare currents')
-    assert.equal(before.workspace.draft.sharePage, false)
-    assert.equal(before.workspace.draft.options.speed, 'fast')
-  }
+  assert.equal(before.workspace.full, true)
+  assert.equal(before.workspace.draft.text, 'Compare currents')
+  assert.equal(before.workspace.draft.sharePage, false)
+  assert.equal(before.workspace.draft.options.speed, 'fast')
   assert.equal(before.image, createHash('sha256').update(image).digest('hex'))
   return before
 }
@@ -198,15 +188,12 @@ async function snapshot(page) {
     const book = books.find((b) => b.title === 'Update log')
     const marks = await f.getMarks(book.id)
     const [note] = marks
-    const drawing = note.canvas ? await f.getCanvas(book.id, note.id, note.canvas.key) : null
+    const drawing = await f.getCanvas(book.id, note.id, note.canvas.key)
     const [chat] = await f.chats(book.id)
     const messages = await f.history(chat.id)
-    let workspace = null
-    if (book.chatOpen) {
-      const { draft, grant } = await f.openChatState(book.id, book.chatId)
-      workspace = { draft, full: grant?.full === true }
-      if (grant?.full) await f.disableFullAccess(grant.id)
-    }
+    const { draft, grant } = await f.openChatState(book.id, book.chatId)
+    const workspace = { draft, full: grant?.full === true }
+    if (grant?.full) await f.disableFullAccess(grant.id)
     async function hash(url) {
       const response = await fetch(url)
       if (!response.ok) throw new Error('Missing library file')
@@ -233,31 +220,27 @@ export async function verify(page, before, version, kind) {
   assert.equal(state.current, version)
   assert.equal(state.kind, kind)
   assert.deepEqual(await snapshot(page), before)
-  if (before.drawing) console.log('Restored the original canvas preview and editable stroke.')
+  console.log('Restored the original canvas preview and editable stroke.')
   await button(page, 'Open Update log').first().click()
   await page
     .locator('.fixed-sheet[data-page="2"]:not(:has(.sheet-loading))')
     .waitFor({ timeout: 60000 })
   assert.match(await button(page, 'Go to page').innerText(), /^2 of 5$/)
-  if (before.workspace) {
-    const access = page.locator('button[aria-label="Full access"][aria-pressed="true"]')
-    const question = page.getByLabel('Question for Codex')
-    await access.waitFor()
-    assert.equal(await question.inputValue(), before.workspace.draft.text)
-    await button(page, 'New chat').click()
-    await page.waitForFunction(
-      (previous) =>
-        window.folio
-          .library()
-          .then(({ books }) => books.some((b) => b.chatId && b.chatId !== previous)),
-      before.chat.id,
-    )
-    await access.waitFor()
-    assert.equal(await question.inputValue(), '')
-    console.log(
-      'Restored chat, draft and Full access. New chat inherited access without the draft.',
-    )
-  }
+  const access = page.locator('button[aria-label="Full access"][aria-pressed="true"]')
+  const question = page.getByLabel('Question for Codex')
+  await access.waitFor()
+  assert.equal(await question.inputValue(), before.workspace.draft.text)
+  await button(page, 'New chat').click()
+  await page.waitForFunction(
+    (previous) =>
+      window.folio
+        .library()
+        .then(({ books }) => books.some((b) => b.chatId && b.chatId !== previous)),
+    before.chat.id,
+  )
+  await access.waitFor()
+  assert.equal(await question.inputValue(), '')
+  console.log('Restored chat, draft and Full access. New chat inherited access without the draft.')
   console.log('Verified', version, kind, 'PDF, page 2, note, chat and image', before.image)
 }
 

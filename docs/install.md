@@ -6,18 +6,20 @@ Reading and notes work offline. For chat, install [Codex CLI](https://developers
 
 ## Update Folio
 
-In Folio 1.3 or later, choose **Settings → Check for Updates**. Or use **Folio → Check for Updates…** from the menu bar.
+Daily checks for Folio and Codex CLI are on by default. Folio remembers your choice. When an update is available, a notice appears and an arrow stays beside Settings in the library and reader.
 
-- **Mac with Apple silicon** — Choose **Prepare Update**. Keep reading while Folio builds on your Mac. Save any open note, then choose **Install and Restart**. This works from 1.3.0 because the new release supplies the installer.
+Click the arrow, or go to **Settings → Software Update** to check manually or turn off **Check automatically**. Folio checks only while open. You choose when to download and install.
+
+- **Mac with Apple silicon** — Choose **Prepare Update**. Keep reading while Folio builds on your Mac. Save any open note, then choose **Install and Restart**.
 - **Windows Setup** — Choose **Download Update**, then **Open Setup and Quit**. Complete the installer and reopen Folio.
 - **Debian or Ubuntu** — Choose **Download Update**, then **Open Installer**. Finish in your package manager and reopen Folio. If your desktop has no DEB installer, choose **Show in Folder**, quit Folio and run the [APT command](#debian-and-ubuntu) in that folder.
 - **Portable ZIP or tar.gz** — Choose **Download Update**, then **Show in Folder**. Quit Folio and extract into a fresh folder. For an archive installed under `/opt/folio-reader`, follow the [system installation steps](#other-linux-desktops).
 
-**Check automatically** is off by default. Turn it on to check once a day while Folio is open. The updater contacts GitHub without sending books, notes or chats.
+**Codex CLI** — Finish other Codex work first. Choose **Update Codex CLI** to run [`codex update`](https://developers.openai.com/codex/cli/reference/#codex-update). It may restart the Codex background server. Folio blocks the update during an active reply. After updating, it checks the installed version again and reconnects chat. For a CLI bundled with another app or without a built-in updater, use its original installer.
 
 Folio verifies GitHub’s signed build record before offering an update. It checks the source commit on Mac and the downloaded file’s SHA-256 on Windows and Linux.
 
-**Using 1.2?** Follow the installation steps below once to get the updater. Your library is stored separately.
+Update checks contact GitHub for Folio and the public npm registry for Codex CLI when installed. They don’t send your books, notes, chats or sign-in details.
 
 ## macOS
 
@@ -30,15 +32,15 @@ Use macOS 13.5 or later on an Apple silicon Mac. If you don’t have Apple’s C
 1. Quit Folio. Paste both lines into Terminal.
 
    ```sh
-   git clone --depth 1 --branch v1.8.2 https://github.com/mkuziuk/folio.git Folio-1.8.2 &&
-   ./Folio-1.8.2/scripts/install-mac.sh
+   git clone --depth 1 --branch v1.9.0 https://github.com/mkuziuk/folio.git Folio-1.9.0 &&
+   ./Folio-1.9.0/scripts/install-mac.sh
    ```
 
 2. Open **Folio** in **Applications**. If the shared folder isn’t writable, the installer uses `~/Applications`. Press **Shift-Command-G** in Finder to go there.
 
 The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes the build folder afterward. No Homebrew or global Node installation is needed.
 
-**Already installed?** Quit Folio and run `./Folio-1.8.2/scripts/install-mac.sh --replace` after cloning. It updates the existing copy in either Applications folder. You can remove the cloned source folder afterward.
+**Already installed?** Quit Folio and run `./Folio-1.9.0/scripts/install-mac.sh --replace` after cloning. It updates the existing copy in either Applications folder. You can remove the cloned source folder afterward.
 
 **More than one Folio icon?** In Spotlight, select a result and press **Command-Return** to see its location. Check both Applications folders and eject any mounted Folio disk image. Keep the copy you intend to use. Back up the [library](guide.md#keep-your-library) before changing versions.
 
@@ -63,10 +65,10 @@ Compare the file’s SHA-256 with the matching line in **SHA256SUMS** on the sam
 
 Substitute your file name. A matching checksum detects a damaged download.
 
-For v1.2.1 and later, [GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. Match the tag to the release you chose.
+[GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. Match the tag to the release you chose.
 
 ```sh
-gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.8.2
+gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.9.0
 ```
 
 [Build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) verifies the source and build. Apple and Microsoft make separate decisions about whether to allow an app to run.
@@ -110,7 +112,7 @@ tar -xzf Folio-Linux-x64.tar.gz
 ./Folio/Folio
 ```
 
-**If Chromium reports a sandbox error**, use the DEB where available. Otherwise, [verify the archive](#verify-a-download) before running its system installer (v1.2.1 or later).
+**If Chromium reports a sandbox error**, use the DEB where available. Otherwise, [verify the archive](#verify-a-download) before running its system installer.
 
 ```sh
 sudo ./Folio/install.sh

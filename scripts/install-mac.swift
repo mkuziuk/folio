@@ -115,7 +115,7 @@ func launch(_ target: URL, expecting version: String? = nil) throws {
             guard !app.isTerminated,
                   app.bundleURL?.resolvingSymlinksInPath().path == target.resolvingSymlinksInPath().path
             else { throw Failure("The updated reader closed before opening the library.") }
-            // Older versions do not send a receipt when reopened after rollback.
+            // Rollback launches omit the receipt token.
             if version == nil || (startup.pid == app.processIdentifier && startup.version == version) {
                 return
             }
@@ -169,8 +169,7 @@ func install() throws {
     defer { if !keepBackup { try? files.removeItem(at: staging) } }
     let copy = staging.appendingPathComponent("Folio.app")
     if handoff {
-        // Folio 1.3.0 cannot recursively remove a folder containing app.asar
-        // inside Electron. Move the private build out before sending READY.
+        // Move the private build out of the reader’s staging folder before cleanup.
         try files.moveItem(at: source, to: copy)
     } else {
         try run("/usr/bin/ditto", [source.path, copy.path])

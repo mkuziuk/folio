@@ -1,13 +1,13 @@
-**Folio 1.8.2 makes book illustrations easier to zoom.**
+**Folio 1.9.0 brings Folio and Codex CLI updates together.**
 
-- Double-click a picture in an EPUB or another text document, or click once and choose **Zoom**. Pinching out or using **Ctrl + scroll** over a picture zooms the image and keeps the text size unchanged.
-- Scroll to zoom up to 8× and drag to explore. Press **0** to fit or **Esc** to return to your place.
-- The viewer uses the original image, so fine details stay sharp. **Ask about detail** clips the visible area for Codex.
-- To follow a linked illustration, click once and choose **Open link**. For PDFs, scans and comics, use the page zoom controls.
+- Folio checks daily by default while open. A quiet notice and an arrow beside Settings tell you when an update is available.
+- Open **Software Update** from your library or a book. Choose when to update each app or turn off automatic checks.
+- **Update Codex CLI** uses the CLI’s built-in updater. Finish other Codex work first. Folio checks the installed version and reconnects your chat.
+- In the table of contents, long headings wrap while each page number stays on one line.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
 
-**Mac releases require Apple silicon.** From Folio 1.3.0 or later, choose **Settings → Check for Updates → Prepare Update → Install and Restart**. For a first installation, [build locally](https://github.com/mkuziuk/folio/blob/main/docs/install.md#build-on-your-mac) with Apple’s Command Line Tools. Quit Folio and add `--replace` if you’re upgrading from 1.2.
+**Mac releases require Apple silicon.** Choose **Prepare Update → Install and Restart** in Folio, or [build locally](https://github.com/mkuziuk/folio/blob/main/docs/install.md#build-on-your-mac) with Apple’s Command Line Tools.
 
 **Ask Codex needs [Codex CLI](https://developers.openai.com/codex/cli/).** Install it and run `codex` once to sign in. Books, notes and highlights work without it.
 

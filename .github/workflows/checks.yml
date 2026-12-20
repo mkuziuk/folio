@@ -13,7 +13,7 @@ on:
       baseline:
         description: Upgrade path for native tests
         type: choice
-        options: [published, first-updater, candidate, previous-to-checkout]
+        options: [published, candidate, previous-to-checkout]
         default: published
 
 permissions:
@@ -86,8 +86,8 @@ jobs:
       attestations: read
     env:
       FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '552b7f95d8481559ab4f72f5ac0bba334d48e03f' }}
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '1.2.99' || inputs.baseline == 'first-updater' && '1.3.0' || '1.8.1' }}
+      BASE_COMMIT: ac07b6d6b32529586419724639aac015e696ba4d
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.8.2' }}
     strategy:
       fail-fast: false
       matrix:
@@ -123,7 +123,7 @@ jobs:
       - name: Build a disposable candidate baseline
         if: inputs.baseline == 'candidate'
         run: |
-          npm pkg set version=1.2.99
+          npm pkg set version=${{ env.FOLIO_BASE_VERSION }}
           npm run dist
       - name: Fetch and authenticate the installed and portable baselines
         if: inputs.baseline != 'candidate'
@@ -137,7 +137,7 @@ jobs:
             gh attestation verify "$file" -R mkuziuk/folio --source-ref "refs/tags/v$FOLIO_BASE_VERSION" \
               --source-digest "$BASE_COMMIT" --signer-workflow mkuziuk/folio/.github/workflows/release.yml
           done
-      - name: Install the older Windows version
+      - name: Install the Windows baseline
         timeout-minutes: 5
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} baseline
@@ -167,8 +167,8 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     env:
-      BASE_COMMIT: ${{ inputs.baseline == 'first-updater' && '026b7543ac65dbb4e6b6163260a44322e79f8793' || '552b7f95d8481559ab4f72f5ac0bba334d48e03f' }}
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'first-updater' && '1.3.0' || '1.8.1' }}
+      BASE_COMMIT: ac07b6d6b32529586419724639aac015e696ba4d
+      FOLIO_BASE_VERSION: '1.8.2'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -179,7 +179,6 @@ jobs:
           architecture: arm64
           cache: npm
       - run: npm ci
-      # Test the preceding release or the first release with in-app updates.
       - name: Build and install the pinned Mac baseline
         shell: bash
         run: |
@@ -192,5 +191,5 @@ jobs:
           test "$(git rev-parse HEAD)" = "$BASE_COMMIT"
           git checkout --detach "$BASE_COMMIT"
           ./scripts/install-mac.sh
-      - name: Check, build, install and relaunch with the original Mac updater
+      - name: Check, build, install and relaunch with the Mac updater
         run: node tests/fixtures/updates/public-mac.mjs

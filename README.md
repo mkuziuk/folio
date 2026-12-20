@@ -63,11 +63,11 @@ Read and annotate PDFs, EPUBs and Markdown offline. For chat, install [Codex CLI
 Build locally to avoid the unnotarized DMG. If needed, run `xcode-select --install` first. Paste both lines into Terminal.
 
 ```sh
-git clone --depth 1 --branch v1.8.2 https://github.com/mkuziuk/folio.git Folio-1.8.2 &&
-./Folio-1.8.2/scripts/install-mac.sh
+git clone --depth 1 --branch v1.9.0 https://github.com/mkuziuk/folio.git Folio-1.9.0 &&
+./Folio-1.9.0/scripts/install-mac.sh
 ```
 
-Open **Folio** in Applications. [Mac help and upgrades from 1.2](docs/install.md#build-on-your-mac)
+Open **Folio** in Applications. [Mac installation help](docs/install.md#build-on-your-mac)
 
 ### Windows
 
@@ -86,7 +86,7 @@ Start Folio from the app menu or run `folio-reader`. [Other Linux desktops](docs
 
 ### Update Folio
 
-From version 1.3 onward, open [**Settings → Check for Updates**](docs/install.md#update-folio).
+Folio checks daily for app and Codex CLI updates. Click the update arrow or open [**Settings → Software Update**](docs/install.md#update-folio) to install them.
 
 <details>
 <summary>Portable downloads, disk image and checksums</summary>
