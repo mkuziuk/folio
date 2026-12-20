@@ -1,51 +1,103 @@
-.software-update {
-  width: min(460px, 94vw);
+.shelf-update {
+  position: absolute;
+  right: 62px;
+  top: 13px;
+  height: 30px;
+  padding: 0 10px;
+  gap: 5px;
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 560;
+}
+.shelf-update:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.reading-pane .icon-btn.reader-update {
+  color: var(--ink-accent);
+}
+.reader-bar:has(.reader-update) .reader-title {
+  max-width: calc(100% - 716px);
+}
+@container (max-width: 390px) {
+  .reader-right .reader-update {
+    display: none;
+  }
+  .reader-update + .icon-btn {
+    position: relative;
+  }
+  .reader-update + .icon-btn::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    right: 3px;
+    width: 6px;
+    height: 6px;
+    background: var(--ink-accent);
+    border-radius: 50%;
+  }
+}
+.modal.software-update {
+  width: min(480px, 94vw);
+}
+.software-update .modal-heading {
+  margin-bottom: 4px;
 }
 .update-summary {
   display: flex;
   align-items: flex-start;
   gap: 14px;
-  padding: 6px 0 20px;
+  padding: 17px 0;
+}
+.update-summary + .update-summary,
+.software-update .setting-row {
+  border-top: 1px solid var(--line);
 }
 .update-symbol {
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   flex-shrink: 0;
   display: grid;
   place-items: center;
   color: var(--accent);
   background: var(--accent-tint);
-  border-radius: 14px;
+  border-radius: 12px;
 }
 .update-summary h3 {
   font-size: 15px;
   font-weight: 580;
-  margin: 0 0 4px;
+  margin: 0 0 3px;
+  letter-spacing: -0.15px;
 }
 .update-summary p {
   margin: 0;
   color: var(--sub);
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.45;
 }
 .update-meta,
 .update-progress,
+.update-install,
 .software-update .btn {
   display: flex;
   align-items: center;
   gap: 6px;
 }
+.update-install {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
 .update-meta,
 .update-progress {
   color: var(--sub);
   font-size: 12px;
-  margin-top: 10px;
+  margin-top: 6px;
 }
 .update-meta svg {
   color: var(--accent);
 }
 .update-progress {
-  margin: 0 0 16px;
   font-variant-numeric: tabular-nums;
 }
 .update-progress progress {
@@ -53,14 +105,27 @@
   flex: 1;
   height: 6px;
 }
+.update-summary .btn,
+.update-guide {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.update-summary .btn {
+  padding: 0 12px;
+  height: 32px;
+  border-radius: 9px;
+}
+.update-guide {
+  gap: 3px;
+}
 .software-update .setting-row {
-  border-top: 1px solid var(--line);
-  padding-top: 16px;
+  padding-top: 15px;
 }
 .software-update .actions {
-  margin-top: 10px;
+  margin-top: 8px;
+  justify-content: space-between;
   flex-wrap: wrap;
 }
-.software-update .actions:empty {
-  display: none;
+.software-update .actions .btn:last-child {
+  margin-left: auto;
 }

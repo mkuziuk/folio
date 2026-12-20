@@ -55,6 +55,10 @@ async function metadata(path: string, signal: AbortSignal): Promise<unknown> {
     AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     false,
   )
+  return readMetadata(response)
+}
+
+export async function readMetadata(response: Response): Promise<unknown> {
   const chunks: Uint8Array[] = []
   let length = 0
   for await (const chunk of response.body!) {

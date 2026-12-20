@@ -28,6 +28,7 @@ import type { Book, Sort } from '../../shared/model'
 import { clean } from '../../shared/model'
 import { reorderInScope, sortBooks } from '../../shared/library'
 import { useApp } from '../state'
+import { UpdateButton } from '../components/UpdateCenter'
 import {
   cx,
   Divider,
@@ -540,6 +541,7 @@ export function Shelf({
           <Logo />
           Folio
         </span>
+        <UpdateButton />
         <IconButton
           label="Settings"
           shortcut="⌘,"

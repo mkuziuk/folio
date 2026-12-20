@@ -8,7 +8,8 @@ import type { ImportMetadata } from '../shared/api'
 import { reduceLibrary } from '../shared/library'
 import { AppContext, type AlertInfo, type AppState } from './state'
 import { Busy, Modal, overlayOpen, useCurrent, useMenu } from './components/UI'
-import { SoftwareUpdate, UpdateNotices } from './components/Updates'
+import { SoftwareUpdate } from './components/Updates'
+import { UpdateCenter } from './components/UpdateCenter'
 import { Preferences, Guide } from './components/Preferences'
 import { Shelf, type ShelfActions } from './library/Shelf'
 import Reader from './reader/Reader'
@@ -119,6 +120,10 @@ function Application() {
     [],
   )
   const dismiss = useCallback(() => setNotice(undefined), [])
+  const showUpdates = useCallback(() => {
+    dismiss()
+    setModal('updates')
+  }, [dismiss])
   const error = useCallback(
     (e: unknown) => alert({ message: errorMessage(e), error: true }),
     [alert],
@@ -353,7 +358,7 @@ function Application() {
   useMenu((cmd) => {
     if (overlayOpen()) return
     if (cmd === 'settings') setModal('settings')
-    if (cmd === 'updates') setModal('updates')
+    if (cmd === 'updates') showUpdates()
     if (cmd === 'help') setModal('help')
     if (cmd === 'library') closeBook()
     if (cmd === 'import' || cmd === 'importDirectory')
@@ -401,105 +406,106 @@ function Application() {
   }
   return (
     <AppContext.Provider value={value}>
-      <Tooltip.Provider delayDuration={550} skipDelayDuration={180}>
-        <div
-          className="app"
-          onDragOver={(e) => {
-            if (e.dataTransfer.types.includes('Files')) {
+      <UpdateCenter visible={modal === 'updates'} show={showUpdates}>
+        <Tooltip.Provider delayDuration={550} skipDelayDuration={180}>
+          <div
+            className="app"
+            onDragOver={(e) => {
+              if (e.dataTransfer.types.includes('Files')) {
+                e.preventDefault()
+                e.dataTransfer.dropEffect = 'copy'
+                setDropTarget(
+                  e.target instanceof Element && e.target.closest('.chat-pane')
+                    ? undefined
+                    : dropZone(e.target),
+                )
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!e.relatedTarget) setDropTarget(undefined)
+            }}
+            onDrop={(e) => {
+              setDropTarget(undefined)
+              if (e.target instanceof Element && e.target.closest('.chat-pane')) {
+                e.preventDefault()
+                return
+              }
               e.preventDefault()
-              e.dataTransfer.dropEffect = 'copy'
-              setDropTarget(
-                e.target instanceof Element && e.target.closest('.chat-pane')
-                  ? undefined
-                  : dropZone(e.target),
-              )
-            }
-          }}
-          onDragLeave={(e) => {
-            if (!e.relatedTarget) setDropTarget(undefined)
-          }}
-          onDrop={(e) => {
-            setDropTarget(undefined)
-            if (e.target instanceof Element && e.target.closest('.chat-pane')) {
-              e.preventDefault()
-              return
-            }
-            e.preventDefault()
-            const files = Array.from(e.dataTransfer.files)
-            if (!files.length) return
-            const folder = dropZone(e.target)
-            enqueue(() => window.folio.drop(files), {
-              folder: folder === 'all' ? null : folder,
-              explicitFolder:
-                e.target instanceof Element && !!e.target.closest('[data-drop-folder]'),
-            })
-          }}
-        >
-          <ShelfHost value={value} actions={shelfActions} dropTarget={dropTarget} />
-          {opened && (
-            <ReaderBoundary key={opened.id} close={closeBook}>
-              <Reader book={opened} recent={recent} />
-            </ReaderBoundary>
-          )}
-          {dropTarget && (
-            <div className="file-drop">
-              <div className="drop-label">
-                {dropName ? <FolderPlus /> : <BookPlus />} Add to {dropName ?? 'Library'}
+              const files = Array.from(e.dataTransfer.files)
+              if (!files.length) return
+              const folder = dropZone(e.target)
+              enqueue(() => window.folio.drop(files), {
+                folder: folder === 'all' ? null : folder,
+                explicitFolder:
+                  e.target instanceof Element && !!e.target.closest('[data-drop-folder]'),
+              })
+            }}
+          >
+            <ShelfHost value={value} actions={shelfActions} dropTarget={dropTarget} />
+            {opened && (
+              <ReaderBoundary key={opened.id} close={closeBook}>
+                <Reader book={opened} recent={recent} />
+              </ReaderBoundary>
+            )}
+            {dropTarget && (
+              <div className="file-drop">
+                <div className="drop-label">
+                  {dropName ? <FolderPlus /> : <BookPlus />} Add to {dropName ?? 'Library'}
+                </div>
               </div>
-            </div>
-          )}
-          {job && (
-            <div className="import-job">
-              <Busy />
-              <span className="ellipsis">{job}</span>
-              <button
-                type="button"
-                className="text-btn"
-                aria-label="Stop import"
-                disabled={activeJob.current?.controller.signal.aborted}
-                onClick={stopImport}
-              >
-                Stop
-              </button>
-            </div>
-          )}
-          <UpdateNotices visible={modal === 'updates'} show={() => setModal('updates')} />
-          {modal === 'updates' && <SoftwareUpdate onClose={() => setModal('')} />}
-          {modal === 'settings' && (
-            <Preferences
-              onUpdate={() => setModal('updates')}
-              onClose={() => setModal('')}
-              onGuide={() => setModal('help')}
-            />
-          )}
-          {modal === 'help' && <Guide onClose={() => setModal('')} />}
-          {!!problems.length && (
-            <Modal
-              title="Some files couldn’t be opened"
-              onClose={() => setProblems([])}
-              className="import-error"
-            >
-              <div>
-                {problems.map((p, i) => (
-                  <div className="setting-row" key={i}>
-                    <Files size={19} />
-                    <div className="grow">
-                      <div>{p.name}</div>
-                      <p>{p.error}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <div className="actions">
-                <button className="btn primary" onClick={() => setProblems([])}>
-                  Done
+            )}
+            {job && (
+              <div className="import-job">
+                <Busy />
+                <span className="ellipsis">{job}</span>
+                <button
+                  type="button"
+                  className="text-btn"
+                  aria-label="Stop import"
+                  disabled={activeJob.current?.controller.signal.aborted}
+                  onClick={stopImport}
+                >
+                  Stop
                 </button>
               </div>
-            </Modal>
-          )}
-          <Alerts notice={notice} close={dismiss} />
-        </div>
-      </Tooltip.Provider>
+            )}
+            {modal === 'updates' && <SoftwareUpdate onClose={() => setModal('')} />}
+            {modal === 'settings' && (
+              <Preferences
+                onUpdate={showUpdates}
+                onClose={() => setModal('')}
+                onGuide={() => setModal('help')}
+              />
+            )}
+            {modal === 'help' && <Guide onClose={() => setModal('')} />}
+            {!!problems.length && (
+              <Modal
+                title="Some files couldn’t be opened"
+                onClose={() => setProblems([])}
+                className="import-error"
+              >
+                <div>
+                  {problems.map((p, i) => (
+                    <div className="setting-row" key={i}>
+                      <Files size={19} />
+                      <div className="grow">
+                        <div>{p.name}</div>
+                        <p>{p.error}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="actions">
+                  <button className="btn primary" onClick={() => setProblems([])}>
+                    Done
+                  </button>
+                </div>
+              </Modal>
+            )}
+            <Alerts notice={notice} close={dismiss} />
+          </div>
+        </Tooltip.Provider>
+      </UpdateCenter>
     </AppContext.Provider>
   )
 }

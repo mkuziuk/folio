@@ -47,6 +47,11 @@ export class ReaderApp {
       if (/^https?:/.test(req.url())) this.external.push(req.url())
     })
     await this.page.waitForSelector('.shelf-inner')
+    // Keep unrelated tests offline. Scheduler tests advance this timestamp explicitly.
+    await this.page.evaluate(() => {
+      if (!localStorage.getItem('folio.last-update-check'))
+        localStorage.setItem('folio.last-update-check', String(Date.now()))
+    })
     await this.app.evaluate(({ app, BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0]
       if (app.commandLine.hasSwitch('no-sandbox') || process.env.ELECTRON_DISABLE_SANDBOX)

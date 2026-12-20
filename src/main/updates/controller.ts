@@ -75,7 +75,7 @@ export class Updates {
         this.set('ready')
       } else if (action === 'install' && phase === 'ready' && this.release && this.staged) {
         if (this.options.busy()) {
-          this.set('ready', 'Finish the book import or Codex reply before updating.')
+          this.set('ready', 'Finish the book import, Codex reply or CLI update first.')
           return this.state
         }
         this.set('installing')

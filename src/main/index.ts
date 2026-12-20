@@ -16,6 +16,7 @@ import { Readable } from 'node:stream'
 import { copyFile, readFile, writeFile, stat } from 'node:fs/promises'
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { Updates } from './updates/controller'
+import { CodexUpdates } from './updates/codex'
 import { updateKind } from './updates/release'
 import { installedMac } from './updates/mac'
 import { hasDebInstaller } from './updates/linux'
@@ -48,6 +49,13 @@ let storage: Storage
 let codex: Codex
 const recognition = new Recognition(join(assets, 'native', isMac ? 'recognize' : 'recognize.cjs'))
 let updates: Updates
+let codexUpdates: CodexUpdates
+const updateSnapshot = () => ({ ...updates.state, codex: codexUpdates.state })
+const publishUpdates = () => send('update-status', updateSnapshot())
+function availableCodex() {
+  if (codexUpdates.installing) throw new Error('Codex CLI is updating. Try again when it finishes.')
+  return codex
+}
 let showUpdates = false
 let ready = false
 const startupFiles = (argv: string[], cwd: string) =>
@@ -402,7 +410,8 @@ function grantTarget(bookId: string, chatId: string) {
 function installHandlers() {
   const actions: Omit<AsyncApi, 'drop'> & { drop: (paths: string[]) => ReturnType<Folio['drop']> } =
     {
-      updateStatus: async () => updates.state,
+      updateStatus: async () => updateSnapshot(),
+      updateCodex: (action) => codexUpdates.run(action),
       updateApp: (action) => updates.run(action),
       library: async () => storage.library,
       update: async (a) => {
@@ -557,9 +566,9 @@ function installHandlers() {
         return grant
       },
       disableFullAccess: async (id) => codex.disableWriting(id),
-      models: () => codex.models(true),
+      models: () => availableCodex().models(true),
       ask: (req) =>
-        codex.ask(
+        availableCodex().ask(
           { ...req, clips: storage.resolveClips(req.bookId, req.clips) },
           storage.book(req.bookId),
         ),
@@ -695,8 +704,8 @@ if (!app.requestSingleInstanceLock()) {
       arch: process.arch,
       macTarget: app.isPackaged && !hiddenTest ? installedMac(process.execPath) : undefined,
       downloads: () => app.getPath('downloads'),
-      status: (state) => send('update-status', state),
-      busy: () => !!importController || codex.busy,
+      status: publishUpdates,
+      busy: () => !!importController || codex.busy || codexUpdates.installing,
       open: async (file) => {
         if (hiddenTest) return 'Blocked in tests'
         if (process.platform === 'linux' && !(await hasDebInstaller(file)))
@@ -710,6 +719,11 @@ if (!app.requestSingleInstanceLock()) {
         if (!hiddenTest) app.quit()
       },
     })
+    codexUpdates = new CodexUpdates({
+      status: publishUpdates,
+      busy: () => codex.busy || updates.state.phase === 'installing',
+      reset: () => codex.resetForUpdate(),
+    })
     installHandlers()
     installMenus()
     createWindow()
@@ -720,6 +734,7 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.on('will-quit', () => {
     updates?.close()
+    codexUpdates?.close()
     codex?.close()
     recognition.close()
     storage?.close()

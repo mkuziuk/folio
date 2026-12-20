@@ -1,101 +1,107 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import {
-  ArrowDownToLine,
-  Check,
+  ArrowUpRight,
   CircleAlert,
   FolderOpen,
   RefreshCw,
   ShieldCheck,
+  SquareTerminal,
 } from 'lucide-react'
-import type { UpdateAction, UpdateState } from '../../shared/updates'
+import type { CodexUpdateState, UpdateAction } from '../../shared/updates'
 import { useApp } from '../state'
-import { Busy, Modal, Row, Toggle, useCurrent } from './UI'
+import { checkUpdates, useUpdates } from './UpdateCenter'
+import { Busy, Logo, Modal, Row, Toggle } from './UI'
 import './updates.css'
 
-function useUpdateStatus() {
-  const [state, setState] = useState<UpdateState>()
-  const { error } = useApp()
-  useEffect(() => {
-    let received = false
-    const off = window.folio.onUpdateStatus((value) => {
-      received = true
-      setState(value)
-    })
-    window.folio
-      .updateStatus()
-      .then((value) => {
-        if (!received) setState(value)
-      })
-      .catch(error)
-    return () => {
-      received = true
-      off()
-    }
-  }, [error])
-  return state
-}
-
-export function UpdateNotices({ visible, show }: { visible: boolean; show: () => void }) {
-  const {
-    library: { settings },
-    alert,
-  } = useApp()
-  const modal = useCurrent({ visible, show })
-  useEffect(
-    () =>
-      window.folio.onUpdateStatus((s) => {
-        if (modal.current.visible) return
-        if (s.phase === 'ready' || s.phase === 'available') {
-          alert({
-            message:
-              'Folio ' +
-              s.latest +
-              (s.phase === 'ready' ? ' is ready to install' : ' is available'),
-            action: 'View',
-            onAction: modal.current.show,
-          })
-        }
-      }),
-    [alert, modal],
-  )
-  useEffect(() => {
-    if (!settings.checkForUpdates) return
-    const key = 'folio.last-update-check'
-    async function check() {
-      const last = Number(localStorage.getItem(key)) || 0
-      if (last <= Date.now() && Date.now() - last < 86400000) return
-      const state = await window.folio.updateStatus()
-      if (!['idle', 'current', 'error'].includes(state.phase)) return
-      localStorage.setItem(key, String(Date.now()))
-      await window.folio.updateApp('check')
-    }
-    const start = window.setTimeout(() => void check().catch(() => {}), 2500)
-    const interval = window.setInterval(() => void check().catch(() => {}), 3600000)
-    return () => {
-      clearTimeout(start)
-      clearInterval(interval)
-    }
-  }, [settings.checkForUpdates])
-  return null
-}
-
 export function UpdateRow({ onOpen }: { onOpen: () => void }) {
-  const state = useUpdateStatus()
-  const phase = state?.phase
-  const label =
-    phase === 'ready'
-      ? 'Update Ready'
-      : phase === 'available'
-        ? 'View Update'
-        : phase === 'preparing' || phase === 'checking'
-          ? 'View Progress'
+  const { state, label, working } = useUpdates()
+  const text =
+    working || state?.phase === 'checking' || state?.codex.phase === 'checking'
+      ? 'View Progress'
+      : state?.phase === 'ready'
+        ? 'Update Ready'
+        : label
+          ? label === '2 updates'
+            ? 'View Updates'
+            : 'View Update'
           : 'Check for Updates'
+  const description = [
+    'Folio ' + (state?.current ?? ''),
+    state?.codex.current && 'Codex CLI ' + state.codex.current,
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
-    <Row label="Software Update" description={state ? 'Folio ' + state.current : 'Folio'}>
+    <Row label="Software Update" description={description}>
       <button className="btn toned" onClick={onOpen}>
-        {label}
+        {text}
       </button>
     </Row>
+  )
+}
+
+function CodexSummary({ state, disabled }: { state: CodexUpdateState; disabled: boolean }) {
+  const { error } = useApp()
+  const { phase, current, latest, manual } = state
+  const working = phase === 'checking' || phase === 'installing'
+  const title = {
+    idle: 'Codex CLI',
+    checking: 'Checking Codex CLI…',
+    missing: 'Codex CLI not found',
+    current: 'Codex CLI is up to date',
+    available: 'Codex CLI ' + latest + ' is available',
+    installing: 'Updating Codex CLI…',
+    updated: 'Codex CLI updated',
+    error: 'Codex CLI update unavailable',
+  }[phase]
+  const detail =
+    state.detail ??
+    {
+      idle: 'Check the CLI used for chat.',
+      checking: 'Looking for the latest stable version.',
+      missing: 'Install Codex CLI to use chat. Books and notes work offline.',
+      current: 'Version ' + current,
+      available: 'Finish other Codex work first. The update may restart its background server.',
+      installing: 'You can keep reading. Chat will reconnect when the update finishes.',
+      updated: 'Version ' + current + ' is ready for chat.',
+      error: 'Please try again.',
+    }[phase]
+  return (
+    <section className="update-summary" aria-label="Codex CLI">
+      <div className="update-symbol">
+        {working ? (
+          <Busy />
+        ) : phase === 'error' ? (
+          <CircleAlert size={21} />
+        ) : (
+          <SquareTerminal size={21} />
+        )}
+      </div>
+      <div className="grow">
+        <h3 role="status">{title}</h3>
+        <p>{detail}</p>
+        {phase === 'available' && <div className="update-meta">Installed {current}</div>}
+        {phase === 'available' && !manual && (
+          <button
+            className="btn toned"
+            disabled={disabled}
+            onClick={() => void window.folio.updateCodex('install').catch(error)}
+          >
+            Update Codex CLI
+          </button>
+        )}
+        {(phase === 'missing' || manual) && (
+          <button
+            className="text-btn update-guide"
+            onClick={() =>
+              void window.folio.openLink('https://developers.openai.com/codex/cli/').catch(error)
+            }
+          >
+            Installation guide <ArrowUpRight size={14} />
+          </button>
+        )}
+      </div>
+    </section>
   )
 }
 
@@ -106,40 +112,40 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
     error,
     importing,
   } = useApp()
-  const state = useUpdateStatus()
+  const { state } = useUpdates()
   const checked = useRef(false)
   const run = (action: UpdateAction) => void window.folio.updateApp(action).catch(error)
   useEffect(() => {
     if (!state || checked.current) return
     checked.current = true
-    if (['idle', 'current', 'error'].includes(state.phase))
-      void window.folio.updateApp('check').catch(error)
+    void checkUpdates(state).catch(error)
   }, [state, error])
   const phase = state?.phase ?? 'checking'
+  const cli = state?.codex ?? { phase: 'checking' }
   const kind = state?.kind ?? 'mac'
   const version = 'Folio ' + (state?.latest ?? state?.current ?? '')
   const size = state?.size ? Math.ceil(state.size / 1048576) + ' MB' : ''
   const archive = kind === 'zip' || kind === 'tar'
   const title = {
-    idle: 'Check for updates',
+    idle: 'Folio',
     checking: 'Checking for updates…',
     current: 'Folio is up to date',
     available: version + ' is available',
     preparing: kind === 'mac' ? 'Preparing ' + version : 'Downloading ' + version,
     ready: version + ' is ready',
     installing: kind === 'mac' ? 'Preparing to restart…' : 'Opening the update…',
-    error: 'Update unavailable',
+    error: 'Folio update unavailable',
   }[phase]
   const detail =
     state?.detail ??
     {
       idle: 'Check the latest stable release on GitHub.',
       checking: 'Looking for a stable release on GitHub.',
-      current: version + ' is the latest version for this device.',
+      current: 'Version ' + state?.current,
       available:
         kind === 'mac'
-          ? 'Folio will build the verified release on this Mac using Apple’s Command Line Tools. You can keep reading.'
-          : 'Download the verified ' +
+          ? 'Build on this Mac with Apple’s Command Line Tools. You can keep reading.'
+          : 'Download the ' +
             {
               setup: 'Windows installer',
               zip: 'portable ZIP',
@@ -164,15 +170,10 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
           : 'Please wait a moment.',
       error: 'Please try again.',
     }[phase]
-  const working = phase === 'checking' || phase === 'preparing' || phase === 'installing'
-  const Icon =
-    phase === 'error'
-      ? CircleAlert
-      : phase === 'current'
-        ? Check
-        : phase === 'ready'
-          ? ShieldCheck
-          : ArrowDownToLine
+  const preparing = phase === 'preparing'
+  const checking = phase === 'checking' || cli.phase === 'checking'
+  const installing = phase === 'installing' || cli.phase === 'installing'
+  const retry = phase === 'error' || cli.phase === 'error'
   const progress = state?.progress
   const install =
     kind === 'mac'
@@ -184,8 +185,16 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
           : 'Show in Folder'
   return (
     <Modal title="Software Update" className="software-update" onClose={onClose}>
-      <div className="update-summary">
-        <div className="update-symbol">{working ? <Busy /> : <Icon size={22} />}</div>
+      <section className="update-summary" aria-label="Folio">
+        <div className="update-symbol">
+          {phase === 'checking' || preparing || phase === 'installing' ? (
+            <Busy />
+          ) : phase === 'error' ? (
+            <CircleAlert size={21} />
+          ) : (
+            <Logo size={23} />
+          )}
+        </div>
         <div className="grow">
           <h3 role="status">{title}</h3>
           <p>{detail}</p>
@@ -194,17 +203,39 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
               <ShieldCheck size={14} /> Verified release <span>·</span> Installed {state.current}
             </div>
           )}
+          {preparing && (
+            <div className="update-progress">
+              <progress aria-label="Update progress" max={100} value={progress} />
+              {progress !== undefined && <span>{progress}%</span>}
+            </div>
+          )}
+          {phase === 'available' && (
+            <button className="btn primary" onClick={() => run('prepare')}>
+              {kind === 'mac' ? 'Prepare Update' : 'Download Update'}
+            </button>
+          )}
+          {phase === 'ready' && (
+            <div className="update-install">
+              <button
+                className="btn primary"
+                disabled={importing || installing}
+                onClick={() => run('install')}
+              >
+                {install}
+              </button>
+              {!archive && kind !== 'mac' && (
+                <button className="btn toned" onClick={() => run('reveal')}>
+                  <FolderOpen size={15} /> Show in Folder
+                </button>
+              )}
+            </div>
+          )}
         </div>
-      </div>
-      {phase === 'preparing' && (
-        <div className="update-progress">
-          <progress aria-label="Update progress" max={100} value={progress} />
-          {progress !== undefined && <span>{progress}%</span>}
-        </div>
-      )}
+      </section>
+      <CodexSummary state={cli} disabled={phase === 'installing'} />
       <Row
         label="Check automatically"
-        description="Once a day while Folio is open. Downloads are manual."
+        description="Daily while Folio is open. You choose when to install."
       >
         <Toggle
           label="Check automatically"
@@ -213,36 +244,29 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
         />
       </Row>
       <div className="actions">
-        {working && phase !== 'installing' && (
-          <button className="btn toned" onClick={() => run('cancel')}>
+        {checking || preparing ? (
+          <button
+            className="btn toned"
+            onClick={() => {
+              if (phase === 'checking' || preparing) run('cancel')
+              if (cli.phase === 'checking') void window.folio.updateCodex('cancel').catch(error)
+            }}
+          >
             Cancel
           </button>
+        ) : (
+          !installing && (
+            <button
+              className="btn toned"
+              onClick={() => state && void checkUpdates(state, !retry).catch(error)}
+            >
+              <RefreshCw size={14} /> {retry ? 'Try Again' : 'Check Again'}
+            </button>
+          )
         )}
-        {phase === 'ready' && !archive && kind !== 'mac' && (
-          <button className="btn toned" onClick={() => run('reveal')}>
-            <FolderOpen size={15} /> Show in Folder
-          </button>
-        )}
-        {(phase === 'idle' || phase === 'current' || phase === 'error') && (
-          <button className="btn toned" onClick={() => run('check')}>
-            <RefreshCw size={14} /> {phase === 'error' ? 'Try Again' : 'Check Again'}
-          </button>
-        )}
-        {phase === 'available' && (
-          <button className="btn primary" onClick={() => run('prepare')}>
-            {kind === 'mac' ? 'Prepare Update' : 'Download Update'}
-          </button>
-        )}
-        {phase === 'ready' && (
-          <button className="btn primary" disabled={importing} onClick={() => run('install')}>
-            {install}
-          </button>
-        )}
-        {(phase === 'preparing' || phase === 'current') && (
-          <button className="btn primary" onClick={onClose}>
-            {phase === 'current' ? 'Done' : 'Keep Reading'}
-          </button>
-        )}
+        <button className="btn toned" onClick={onClose}>
+          {preparing || installing ? 'Keep Reading' : 'Done'}
+        </button>
       </div>
     </Modal>
   )

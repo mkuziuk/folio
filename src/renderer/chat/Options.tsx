@@ -14,11 +14,11 @@ function effortName(name: string) {
 export function Options({ session }: { session: ChatSession }) {
   const { configure } = useApp()
   const { service, selection, connect } = session
-  if (!service)
+  if (!service || session.updating)
     return (
       <div className="codex-progress">
         <Busy size={13} />
-        Connecting to Codex…
+        {session.updating ? 'Updating Codex CLI…' : 'Connecting to Codex…'}
       </div>
     )
   if (!selection || !service.connected)

@@ -19,6 +19,7 @@ export function restoreSettings(settings?: Partial<Settings>): Settings {
   return {
     ...defaultSettings,
     ...settings,
+    checkForUpdates: settings?.checkForUpdates ?? defaultSettings.checkForUpdates,
     chatFontSize: chatFontSize(settings?.chatFontSize),
     reader: { ...defaultSettings.reader, ...settings?.reader },
     chat: { ...defaultSettings.chat, ...settings?.chat },

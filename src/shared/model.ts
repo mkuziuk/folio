@@ -78,7 +78,7 @@ export const defaultSettings: Settings = {
   chat: { model: '', effort: '', speed: 'default' },
   chatWidth: 370,
   chatFontSize: 14,
-  checkForUpdates: false,
+  checkForUpdates: true,
   showMetadata: true,
   highlightColor: 'yellow',
   preventSpoilers: false,

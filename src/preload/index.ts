@@ -17,6 +17,7 @@ const api: Folio = {
   platform: () => process.platform,
   updateStatus: () => invoke('updateStatus'),
   updateApp: (action) => invoke('updateApp', action),
+  updateCodex: (action) => invoke('updateCodex', action),
   onUpdateStatus: (handler) => watch('update-status', handler),
   library: () => invoke('library'),
   update: (action) => invoke('update', action),

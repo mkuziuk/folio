@@ -1128,6 +1128,12 @@ export class Codex {
     this.interrupt(state)
     this.finish({ type: 'stopped', id })
   }
+  // Keep the open book's permissions. The next request starts the new executable.
+  resetForUpdate() {
+    if (this.busy) throw new Error('Wait for the current reply or stop it first.')
+    this.disconnect(new Error('Codex CLI is updating. Try again when it finishes.'))
+  }
+
   private disconnect(error: Error, flushInterrupt = false) {
     const child = this.child
     this.child = undefined

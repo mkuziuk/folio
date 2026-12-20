@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Protocol fixture for automated tests only. Never invoke a network service.
 import { createInterface } from 'node:readline'
-import { appendFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
@@ -14,6 +14,21 @@ const editRequests = [
 ]
 let partialSent = false
 const audit = (event) => appendFileSync(process.env.FOLIO_TEST_AUDIT, JSON.stringify(event) + '\n')
+// Stand in for a self-updating CLI without changing any system installation.
+const updated = process.env.FOLIO_TEST_AUDIT + '.updated'
+if (process.argv[2] === '--version') {
+  console.log(existsSync(updated) ? 'codex-cli 0.179.0' : 'codex-cli 0.178.0')
+  process.exit(0)
+}
+if (process.argv[2] === '--help') {
+  console.log('Commands:\n  update  Update Codex to the latest version')
+  process.exit(0)
+}
+if (process.argv[2] === 'update') {
+  audit({ type: 'update', args: process.argv.slice(2) })
+  writeFileSync(updated, '0.179.0')
+  process.exit(0)
+}
 const send = (message) => process.stdout.write(JSON.stringify(message) + '\n')
 const respond = (id, result) => send({ id, result })
 const notify = (method, values) => send({ method, params: { threadId, ...values } })

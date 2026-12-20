@@ -10,3 +10,15 @@ export type UpdateState = {
   progress?: number
   detail?: string
 }
+
+export type CodexUpdateAction = 'check' | 'cancel' | 'install'
+export type CodexUpdateState = {
+  phase:
+    'idle' | 'checking' | 'missing' | 'current' | 'available' | 'installing' | 'updated' | 'error'
+  current?: string
+  latest?: string
+  detail?: string
+  manual?: boolean
+}
+
+export type UpdateSnapshot = UpdateState & { codex: CodexUpdateState }

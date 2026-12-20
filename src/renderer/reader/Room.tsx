@@ -29,6 +29,7 @@ import { clamp, defaultReader, isBookClip } from '../../shared/model'
 import { quarterTurn } from '../../shared/geometry'
 import type { BookSource } from '../books/types'
 import { useApp } from '../state'
+import { UpdateButton } from '../components/UpdateCenter'
 import {
   Busy,
   cx,
@@ -668,6 +669,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
                 </IconButton>
               }
             />
+            <UpdateButton compact />
             <IconButton label="Settings" shortcut="⌘," side="bottom" onClick={showSettings}>
               <Settings size={18} />
             </IconButton>

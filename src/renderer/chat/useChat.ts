@@ -17,6 +17,7 @@ import { clean, errorMessage, isBookClip, isSelectedText } from '../../shared/mo
 import { useApp } from '../state'
 import { useDraft } from './useDraft'
 import { useCurrent } from '../components/UI'
+import { useUpdates } from '../components/UpdateCenter'
 import type { BookPages, ReadingState, ViewPort } from '../reader/viewer'
 import { saveInPlace, saveNote, saveRevision } from './writing'
 import { consultReference } from './reference'
@@ -123,7 +124,8 @@ export function useChat(
   const [problem, setProblem] = useState('')
   const active = useRef<ActiveTurn | undefined>(undefined)
   const liveReply = useRef('')
-  const connected = !!(service?.connected && selection)
+  const updating = useUpdates().state?.codex.phase === 'installing'
+  const connected = !updating && !!(service?.connected && selection)
   const openVersion = useRef(0)
   const page = reading.position.page
   const toPage = Math.min(page + reading.spread - 1, reading.position.pages)
@@ -171,8 +173,9 @@ export function useChat(
   // chosen model in the new CLI before sending any question.
   useEffect(() => {
     if (switching || connected) return
-    let live = true
     setService(undefined)
+    if (updating) return
+    let live = true
     window.folio
       .models()
       .then((status) => {
@@ -184,7 +187,7 @@ export function useChat(
     return () => {
       live = false
     }
-  }, [switching, connected, fullAccess?.id, attempt])
+  }, [switching, connected, updating, fullAccess?.id, attempt])
 
   const changeChat = useCallback(
     async (next?: Chat, id: string = next?.id ?? crypto.randomUUID()) => {
@@ -672,6 +675,7 @@ export function useChat(
     working,
     problem,
     service,
+    updating,
     connect,
     connected,
     selection,

@@ -7,7 +7,7 @@ import roots from './trusted_root.json'
 export const repo = 'mkuziuk/folio'
 export const project = 'https://github.com/' + repo
 export const api = 'https://api.github.com/repos/' + repo
-const versionPattern = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/
+export const versionPattern = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/
 export class UpdateError extends Error {}
 export type Candidate = { version: string; name: string; hash: string; size: number }
 export type Release = Candidate & { commit: string }
