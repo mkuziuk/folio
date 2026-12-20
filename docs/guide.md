@@ -3,10 +3,12 @@
 Press **⌘/** on macOS or **Ctrl+/** on Windows and Linux for the in-app guide. Throughout this guide, use **Ctrl** for **⌘**, **Shift** for **⇧** and **Enter** for **Return** on Windows and Linux.
 
 1. **Add a book.** Click **Add books** or drag files or a folder onto the shelf. On Windows and Linux, **Ctrl+Shift+O** opens the folder picker. **Open With → Folio** imports a document and opens it in the reader. Folio works with a local copy. Moving the original later will not affect your place. During a folder import, **Stop** keeps books already added and discards unfinished copies.
-2. **Arrange your shelf.** Drag a cover between books to reorder it. Drop it on a folder, the new-folder icon, or **Favorites**. Drop on **All books** to move it out of its folder. Hold **⌘** or **Shift** to select several. Right-click a cover to change the title, author or artwork, save a copy, mark it finished or remove it.
+2. **Arrange your shelf.** Drag a cover between books to reorder it. Drop it on a folder, **New folder**, or **Favorites**. Drop on **All books** to move it out of its folder. Hold **⌘** or **Shift** to select several. Right-click a cover to change the title, author or artwork, save a copy, mark it finished or remove it.
 3. **Click a cover.** Use the arrow keys, the outer margins or the controls at the bottom. Click the page number to jump. Folio remembers the last tab (**Contents**, **Bookmarks** or **Notes**) and whether the panel was open for each book. Searching temporarily takes its place.
 4. **Make the page yours.** In [**Aa**](settings.png), try Single page, Two pages or Scroll. Choose a paper color, brightness, typeface, spacing or width. Turn on **Customize for this book** first to keep its settings separate. A narrow window automatically fits one page.
 5. **Come back to a passage.** Select words or right-click a paragraph. Choose a highlight color, add a note or ask Codex. Click a highlight to edit it. A footnote opens in place. Following a link, search result or citation gives you a way back.
+
+Use **⌘F** or **/** to search the current view. In a narrow window, click the magnifying glass to expand the search field. Press **Esc** to clear it.
 
 Folio reopens the last shelf folder or filter at your previous scroll position. If you delete the folder, Folio returns to **All books**. Search queries, selections and open menus are temporary.
 

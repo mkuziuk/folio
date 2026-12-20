@@ -1,9 +1,8 @@
-**Folio 1.9.0 brings Folio and Codex CLI updates together.**
+**Folio 1.9.1 gives folders their own row and leaves more room for books.**
 
-- Folio checks daily by default while open. A quiet notice and an arrow beside Settings tell you when an update is available.
-- Open **Software Update** from your library or a book. Choose when to update each app or turn off automatic checks.
-- **Update Codex CLI** uses the CLI’s built-in updater. Finish other Codex work first. Folio checks the installed version and reconnects your chat.
-- In the table of contents, long headings wrap while each page number stays on one line.
+- **All books**, **Reading** and **Favorites** stay in the top toolbar as you scroll through folders.
+- Drag covers onto the larger folder icons, **New folder** or **Favorites**.
+- In a narrow window, click the magnifying glass or press **/** to search.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/folio/blob/main/docs/guide.md#what-gets-shared)
 
