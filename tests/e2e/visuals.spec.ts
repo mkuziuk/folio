@@ -7,6 +7,7 @@ test('keeps a checked visual interactive through streaming, resizing and enlarge
   const page = r.page
   await r.pdf()
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.label('Question for Codex').fill('Make the square interactive')
   await r.button('Send question').click()
   const frame = page.frameLocator('iframe[title="Area of a square"]')

@@ -95,6 +95,7 @@ const allowedChanges = new Set([
   'reader',
   'chatOpen',
   'chatId',
+  'preventSpoilers',
   'navigation',
   'canvasWidths',
   'tabletTools',
@@ -206,6 +207,11 @@ export class Storage {
       if (action.changes.tabletTools !== undefined) readTools(action.changes.tabletTools)
       if (action.changes.canvasWidths !== undefined && !validWidths(action.changes.canvasWidths))
         throw new Error('Invalid canvas widths.')
+      if (
+        action.changes.preventSpoilers !== undefined &&
+        typeof action.changes.preventSpoilers !== 'boolean'
+      )
+        throw new Error('Invalid spoiler setting.')
       const nav = action.changes.navigation
       if (
         nav !== undefined &&

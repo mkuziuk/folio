@@ -10,6 +10,7 @@ test('typesets the Codex partition proof in a narrow chat and keeps wide math sc
   await r.button('Dusk').click()
   await p.keyboard.press('Escape')
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.ask('Refine the partitions')
   const reply = p.locator('.chat-answer')
   await expect(reply.locator('.katex-error')).toHaveCount(0)
@@ -147,6 +148,7 @@ test('opens a saved Codex proof in Read mode with formulas and live page links, 
   await r.button('Night').click()
   await r.page.keyboard.press('Escape')
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.ask('Refine the partitions')
   await r.button('Save answer to Notes').click()
   await expect(r.label('Note').locator('annotation').nth(4)).toContainText(

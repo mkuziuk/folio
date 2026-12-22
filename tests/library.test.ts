@@ -9,6 +9,7 @@ import {
   sortBooks,
 } from '../src/shared/library'
 import { findInText, passageExcerpt } from '../src/renderer/reader/text'
+import { bookPageLimits } from '../src/renderer/reader/viewer'
 
 function book(id: string, properties: Partial<Book> = {}): Book {
   return {
@@ -109,6 +110,33 @@ describe('shelf', () => {
     expect(restoreSettings({ chatFontSize: 3 }).chatFontSize).toBe(11)
     expect(restoreSettings({ chatFontSize: 16.8 }).chatFontSize).toBe(17)
     expect(restoreSettings({ chatFontSize: 100 }).chatFontSize).toBe(28)
+  })
+  it('discards the legacy spoiler setting without changing book search', () => {
+    const legacy = { preventSpoilers: false, allowBookSearch: false }
+    const restored = restoreSettings(legacy)
+    expect(restored).not.toHaveProperty('preventSpoilers')
+    expect(restored.allowBookSearch).toBe(false)
+    const updated = reduceLibrary(library, { type: 'settings', settings: legacy })
+    expect(updated.settings).toEqual(restored)
+  })
+  it('limits lookups to the visible spread unless this book allows spoilers', () => {
+    const position = { page: 4, pages: 10, fraction: 0.4, chapter: '' }
+    const reading = { position, spread: 2, chapters: [] }
+    const result = reduceLibrary(library, {
+      type: 'edit',
+      ids: ['A'],
+      changes: { preventSpoilers: false },
+    })
+    expect(bookPageLimits(result.books[0], reading)).toEqual({
+      preventSpoilers: false,
+      toPage: 5,
+      limit: 10,
+    })
+    expect(bookPageLimits(result.books[1], reading)).toEqual({
+      preventSpoilers: true,
+      toPage: 5,
+      limit: 5,
+    })
   })
 })
 

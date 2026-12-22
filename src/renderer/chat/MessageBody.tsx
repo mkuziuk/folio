@@ -349,17 +349,18 @@ export const UserMessage = memo(function UserMessage({
         </div>
       )}
       <MarkdownView text={message.text} />
+      <CopyMessage label="Copy question" text={message.text} />
     </article>
   )
 })
 
-function CopyAnswer({ text }: { text: string }) {
+function CopyMessage({ label, text }: { label: string; text: string }) {
   const [done, setDone] = useState(false)
   const { error } = useApp()
   return (
     <IconButton
       className="small"
-      label={done ? 'Copied' : 'Copy answer'}
+      label={done ? 'Copied' : label}
       onClick={() => {
         navigator.clipboard
           .writeText(text)
@@ -515,7 +516,7 @@ export const Answer = memo(function Answer({
       {changes}
       {message.model && (
         <div className="answer-actions">
-          {message.text && <CopyAnswer text={message.text} />}
+          {message.text && <CopyMessage label="Copy answer" text={message.text} />}
           {message.text && footer}
           {!!message.lookups?.length && <BookLookups lookups={message.lookups} go={go} />}
           <span className="grow" />

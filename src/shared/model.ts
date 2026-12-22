@@ -67,7 +67,6 @@ export interface Settings {
   tabletWriting: boolean
   showMetadata: boolean
   highlightColor: HighlightColor
-  preventSpoilers: boolean
   allowBookSearch: boolean
 }
 export const defaultSettings: Settings = {
@@ -83,7 +82,6 @@ export const defaultSettings: Settings = {
   tabletWriting: false,
   showMetadata: true,
   highlightColor: 'yellow',
-  preventSpoilers: false,
   allowBookSearch: true,
 }
 
@@ -239,6 +237,7 @@ export interface Book extends FileInfo {
   }
   chatOpen?: boolean
   chatId?: string
+  preventSpoilers?: boolean
   navigation?: { tab: NavigationTab; open: boolean }
   canvasWidths?: ToolWidths
   tabletTools?: TabletTools
@@ -288,6 +287,7 @@ export type LibraryAction =
           | 'reader'
           | 'chatOpen'
           | 'chatId'
+          | 'preventSpoilers'
           | 'navigation'
           | 'canvasWidths'
           | 'tabletTools'

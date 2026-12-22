@@ -343,7 +343,7 @@ function Permissions({ session }: { session: ChatSession }) {
   } = useApp()
   const scope = !settings.allowBookSearch
     ? 'Attached only'
-    : settings.preventSpoilers
+    : session.preventSpoilers
       ? 'No spoilers'
       : 'Book access'
   return (
@@ -383,7 +383,7 @@ function Permissions({ session }: { session: ChatSession }) {
           >
             {!settings.allowBookSearch ? (
               <ShieldCheck size={14} />
-            ) : settings.preventSpoilers ? (
+            ) : session.preventSpoilers ? (
               <EyeOff size={14} />
             ) : (
               <BookOpen size={14} />
@@ -395,7 +395,7 @@ function Permissions({ session }: { session: ChatSession }) {
         <h3>Book access</h3>
         <Row
           label="Search the open book"
-          description="Codex can look up passages and other pages in this book."
+          description="Let Codex look up passages and pages. Applies to all books."
         >
           <Toggle
             label="Search the open book"
@@ -403,11 +403,14 @@ function Permissions({ session }: { session: ChatSession }) {
             onChange={(allowBookSearch) => configure({ allowBookSearch })}
           />
         </Row>
-        <Row label="Avoid spoilers" description="Limit lookups to the open page and earlier pages.">
+        <Row
+          label="Avoid spoilers"
+          description="Limit lookups to visible and earlier pages. Saved for this book."
+        >
           <Toggle
             label="Avoid spoilers"
-            checked={settings.preventSpoilers}
-            onChange={(preventSpoilers) => configure({ preventSpoilers })}
+            checked={session.preventSpoilers}
+            onChange={session.setPreventSpoilers}
           />
         </Row>
         <p>

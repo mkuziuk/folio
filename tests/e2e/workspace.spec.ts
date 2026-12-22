@@ -192,6 +192,7 @@ test('locates real PDF text on visible and unmounted pages, then highlights a se
   await allow(r)
   await r.ask('Note on first heading')
   await expect(r.sheet(1).locator('.sheet-marks span').first()).toBeVisible()
+  await r.allowSpoilers()
   await r.ask('Note on distant heading')
   expect((await r.audit()).at(-1)).toMatchObject({ success: true })
   const marks = await r.marks(book.id)
