@@ -5,7 +5,9 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  powerMonitor,
   protocol,
+  safeStorage,
   session,
   shell,
   systemPreferences,
@@ -13,8 +15,15 @@ import {
 import type { MenuItemConstructorOptions as MenuItem } from 'electron'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
-import { copyFile, readFile, writeFile, stat } from 'node:fs/promises'
-import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFile, readFile, realpath, writeFile, stat } from 'node:fs/promises'
+import {
+  createReadStream,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { Updates } from './updates/controller'
 import { CodexUpdates } from './updates/codex'
 import { updateKind } from './updates/release'
@@ -23,6 +32,9 @@ import { hasDebInstaller } from './updates/linux'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
+import { LibrarySync } from './sync/controller'
+import { ProtectedProfile } from './sync/profile'
+import { marker } from './sync/remote'
 import { Codex } from './codex'
 import { randomUUID } from 'node:crypto'
 import { WritingSession } from './writing'
@@ -48,6 +60,9 @@ const origin = 'folio://app'
 let win: BrowserWindow | null = null
 let iconDark: boolean | undefined
 let storage: Storage
+let sync: LibrarySync
+let syncReady: Promise<void>
+let reading = ''
 let codex: Codex
 const recognition = new Recognition(join(assets, 'native', isMac ? 'recognize' : 'recognize.cjs'))
 let updates: Updates
@@ -332,10 +347,13 @@ function createWindow() {
   })
   w.on('closed', () => {
     win = null
+    if (reading) sync.changed(true)
+    reading = ''
     detachImports()
     codex.close()
     recognition.close()
   })
+  w.on('focus', () => sync.wake())
   void w.loadURL(origin + '/index.html')
 }
 
@@ -410,10 +428,77 @@ function grantTarget(bookId: string, chatId: string) {
   if (codex.busy) throw new Error('Wait for the current reply or stop it first.')
   return storage.book(bookId)
 }
+function librarySync() {
+  const koofr = join(hiddenTest ? dirname(home) : app.getPath('home'), 'Koofr')
+  const suggested = () => !!lstatSync(koofr, { throwIfNoEntry: false })?.isDirectory()
+  return new LibrarySync({
+    store: storage.sync,
+    profiles: new ProtectedProfile(
+      join(home, 'Library Sync'),
+      hiddenTest ? undefined : safeStorage,
+    ),
+    suggested,
+    choose: async (useKoofr) => {
+      if (useKoofr && !suggested()) throw new Error('Choose your Koofr folder again.')
+      const selected = useKoofr
+        ? koofr
+        : (
+            await dialog.showOpenDialog(focused(), {
+              title: 'Choose a private synced folder',
+              buttonLabel: 'Use Folder',
+              properties: ['openDirectory', 'createDirectory'],
+            })
+          ).filePaths[0]
+      if (!selected) return
+      let folder = await realpath(selected)
+      if (basename(folder) === 'Rillo' && existsSync(join(folder, marker))) folder = dirname(folder)
+      const profile = await realpath(home)
+      if (folder === profile || folder.startsWith(profile + sep))
+        throw new Error('Choose a cloud folder outside Rillo’s local data.')
+      return folder
+    },
+    canApply: (changed) => !importController && !codex.busy && !changed.has(reading),
+    changed: (status) => send('sync-status', status),
+    applied: () => send('sync-applied', undefined),
+  })
+}
+
+const syncWrites = new Set([
+  'update',
+  'finishImports',
+  'commitBookEdit',
+  'undoBookEdit',
+  'resetSamples',
+  'editDetails',
+  'putMark',
+  'removeMark',
+  'saveChat',
+  'saveMessage',
+  'deleteChat',
+  'saveChatDraft',
+])
+
 function installHandlers() {
   const actions: Omit<AsyncApi, 'drop'> & { drop: (paths: string[]) => ReturnType<Folio['drop']> } =
     {
       updateStatus: async () => updateSnapshot(),
+      syncStatus: async (setup) => {
+        await syncReady
+        return setup ? sync.setup() : sync.status()
+      },
+      syncAction: async (action) => {
+        await syncReady
+        return sync.action(action)
+      },
+      syncRecoveryKey: async () => sync.recoveryKey(),
+      syncLink: async (page) => {
+        if (!hiddenTest)
+          await shell.openExternal(
+            page === 'password'
+              ? 'https://app.koofr.net/app/admin/preferences/password'
+              : 'https://koofr.eu/',
+          )
+      },
       updateCodex: (action) => codexUpdates.run(action),
       updateApp: (action) => updates.run(action),
       library: async () => storage.library,
@@ -625,9 +710,21 @@ function installHandlers() {
     const method = fn as (...args: unknown[]) => Promise<unknown>
     ipcMain.handle('folio:' + name, (e, ...args) => {
       checkSource(e)
-      return method(...args)
+      const result = method(...args)
+      if (!syncWrites.has(name)) return result
+      return result.then((value) => {
+        sync.changed()
+        return value
+      })
     })
   }
+  ipcMain.on('folio:sync-reading', (e, book) => {
+    checkSource(e)
+    if (typeof book !== 'string') return
+    const previous = reading
+    reading = book
+    if (previous && previous !== book) sync.changed(true)
+  })
   ipcMain.on('folio:tool-result', (e, id, result) => {
     checkSource(e)
     codex.answer(id, result)
@@ -734,6 +831,9 @@ if (!app.requestSingleInstanceLock()) {
       busy: () => codex.busy || updates.state.phase === 'installing',
       reset: () => codex.resetForUpdate(),
     })
+    sync = librarySync()
+    syncReady = sync.start()
+    powerMonitor.on('resume', () => sync.wake())
     installHandlers()
     installMenus()
     createWindow()
@@ -742,7 +842,21 @@ if (!app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
   })
-  app.on('will-quit', () => {
+  let finishing = false
+  app.on('will-quit', (event) => {
+    if (!finishing && updates?.state.phase !== 'installing') {
+      const finalSync = sync?.finish()
+      if (finalSync) {
+        event.preventDefault()
+        finishing = true
+        void finalSync.then(
+          () => app.quit(),
+          () => app.quit(),
+        )
+        return
+      }
+    }
+    sync?.close()
     updates?.close()
     codexUpdates?.close()
     codex?.close()

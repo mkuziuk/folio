@@ -26,6 +26,7 @@ import type {
   UpdateState,
 } from './updates'
 import type { CanvasItem } from './canvas'
+import type { SyncAction, SyncStatus } from './sync'
 
 export type MenuCommand =
   | 'updates'
@@ -55,6 +56,13 @@ export type ImportOutcome = { book: Book } | { error: string }
 
 export interface Folio {
   platform(): string
+  syncStatus(setup?: boolean): Promise<SyncStatus>
+  syncAction(action: SyncAction): Promise<SyncStatus>
+  syncRecoveryKey(): Promise<string>
+  syncLink(page: 'account' | 'password'): Promise<void>
+  syncReading(book: string): void
+  onSyncStatus: Watch<SyncStatus>
+  onSyncApplied: Watch<void>
   updateStatus(): Promise<UpdateSnapshot>
   updateApp(action: UpdateAction): Promise<UpdateState>
   updateCodex(action: CodexUpdateAction): Promise<CodexUpdateState>

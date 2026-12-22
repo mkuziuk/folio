@@ -5,15 +5,18 @@ import { useApp } from '../state'
 import { FontSizeControl, Modal, Row, Segment, Toggle } from './UI'
 import { useState } from 'react'
 import { UpdateRow } from './Updates'
+import { SyncRow } from './LibrarySync'
 
 export function Preferences({
   onClose,
   onGuide,
   onUpdate,
+  onSync,
 }: {
   onClose: () => void
   onGuide: () => void
   onUpdate: () => void
+  onSync: () => void
 }) {
   const {
     library: { settings },
@@ -43,6 +46,7 @@ export function Preferences({
           onChange={(showMetadata) => configure({ showMetadata })}
         />
       </Row>
+      <SyncRow onOpen={onSync} />
       <UpdateRow onOpen={onUpdate} />
       <SampleAction onClose={onClose} />
       <h3>Reading companion</h3>
@@ -86,10 +90,10 @@ export function Preferences({
         />
       </Row>
       <div className="privacy-note">
-        Books, progress, notes, and conversations are saved on this device. Sending a question
-        shares its context through your signed-in Codex CLI. Full access permits commands and file
-        changes outside Rillo. New chats in this book start with the current chat’s access setting.
-        Reading works offline.
+        Books, notes and chats stay on this device unless you turn on library sync. Sending a
+        question shares its context through your signed-in Codex CLI. Full access permits commands
+        and file changes outside Rillo. New chats in this book start with the current chat’s access
+        setting. Reading works offline.
       </div>
       <button className="help-link" onClick={onGuide}>
         <BookOpen size={17} /> Guide & keyboard shortcuts <span className="grow" />
@@ -159,6 +163,11 @@ export function Guide({ onClose }: { onClose: () => void }) {
       <p>
         Rillo remembers your shelf, each book’s chat, and whether you left Contents, Bookmarks or
         Notes open.
+      </p>
+      <p>
+        Choose Settings → Library Sync to keep a complete offline copy on another computer. Connect
+        the same account there and request approval or enter your recovery key. Keep the key outside
+        the sync folder. Codex access stays on each computer.
       </p>
       <h3>Keyboard shortcuts</h3>
       <div className="key-list">

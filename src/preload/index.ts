@@ -15,6 +15,13 @@ const watch = <T>(name: string, handler: (item: T) => void) => {
 }
 const api: Folio = {
   platform: () => process.platform,
+  syncStatus: (setup) => invoke('syncStatus', setup),
+  syncAction: (action) => invoke('syncAction', action),
+  syncRecoveryKey: () => invoke('syncRecoveryKey'),
+  syncLink: (page) => invoke('syncLink', page),
+  syncReading: (book) => ipcRenderer.send('folio:sync-reading', book),
+  onSyncStatus: (handler) => watch('sync-status', handler),
+  onSyncApplied: (handler) => watch('sync-applied', handler),
   updateStatus: () => invoke('updateStatus'),
   updateApp: (action) => invoke('updateApp', action),
   updateCodex: (action) => invoke('updateCodex', action),

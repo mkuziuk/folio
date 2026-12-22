@@ -13,6 +13,7 @@ execFileSync(
     ...(process.env.GITHUB_ACTIONS === 'true' ? ['--workers=2'] : []),
     'distribution.spec.ts',
     'library-layout.spec.ts',
+    'sync.spec.ts',
     'updates.spec.ts',
     'reference-folder.spec.ts',
     'full-access.spec.ts',

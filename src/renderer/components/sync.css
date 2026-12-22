@@ -1,0 +1,140 @@
+.modal.sync-dialog {
+  width: min(440px, 94vw);
+}
+.sync-dialog .modal-heading {
+  margin-bottom: 10px;
+}
+.sync-account {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 20px 0 16px;
+}
+.sync-account strong,
+.sync-prompt strong {
+  font-size: 14px;
+  font-weight: 590;
+}
+.sync-account p,
+.sync-prompt p,
+.sync-dialog p.sync-sub {
+  font-size: 12.5px;
+  line-height: 1.45;
+  margin-top: 3px;
+  color: var(--sub);
+}
+.sync-dialog p.sync-sub {
+  margin: 8px 0;
+}
+.sync-icon {
+  display: grid;
+  place-items: center;
+  background: var(--accent-tint);
+  color: var(--accent);
+  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.sync-dialog fieldset {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.sync-label {
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.sync-label .field-label {
+  margin: 0;
+}
+.sync-dialog .text-btn {
+  font-size: 13px;
+}
+.sync-label .text-btn {
+  padding: 0;
+  font-size: 12px;
+}
+.sync-caption {
+  display: flex;
+  margin-top: 16px;
+  background: var(--hover);
+  padding: 10px 12px;
+  gap: 9px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border-radius: 10px;
+  color: var(--sub);
+  text-wrap: pretty;
+}
+.sync-caption svg {
+  margin-top: 2px;
+}
+.sync-secondary {
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 520;
+  gap: 3px;
+  padding: 5px 0;
+}
+.sync-secondary:hover {
+  color: var(--text);
+}
+.sync-dialog .actions {
+  margin-top: 18px;
+}
+.sync-dialog select {
+  font-size: 13px;
+  background: var(--hover);
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+.sync-dialog .setting-row {
+  border-block: 1px solid var(--line);
+}
+.sync-folder {
+  border-radius: 0;
+  width: 100%;
+  margin: 15px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.sync-dialog .sync-tools,
+.sync-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.sync-footer {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.sync-prompt {
+  margin-top: 19px;
+}
+.sync-value {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px 7px 12px;
+  border-radius: 10px;
+  background: var(--hover);
+}
+.sync-value code {
+  user-select: all;
+  font:
+    13px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.sync-dialog .error-text {
+  font-size: 13px;
+  margin-top: 10px;
+  color: var(--danger);
+}
