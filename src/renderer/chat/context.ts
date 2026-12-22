@@ -118,7 +118,7 @@ export function priorTurns(
             ? 'Open book updated in place'
             : 'An earlier in-place edit was saved and has since been replaced or undone',
         )
-      if (message.noteIds?.length) saved.push('Note saved in Folio')
+      if (message.noteIds?.length) saved.push('Note saved in Rillo')
     }
     history.push({
       ...(saved.length ? { saved } : {}),

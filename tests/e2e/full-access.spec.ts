@@ -171,7 +171,7 @@ test('opens a validated revision, retaining the original book, source and chat',
   expect(history.at(-1)?.revisionId).toBe(revised.id)
   expect(JSON.stringify(history)).not.toContain('fullAccess')
   await r.page.locator('.chat-answer').getByRole('button', { name: 'Open revision' }).click()
-  await expect(r.page).toHaveTitle(revised.title + ' — Folio')
+  await expect(r.page).toHaveTitle(revised.title + ' — Rillo')
   await expect(r.page.locator('.flow-host[data-ready=true]')).toBeVisible()
   await expect.poll(() => readdir(r.path('data', 'Imports'))).toEqual([])
 })

@@ -25,9 +25,10 @@ function targetAt(x: number, y: number, kind: DragSubject['kind']): Destination 
   const sibling = el?.closest<HTMLElement>(kind === 'book' ? '[data-book-id]' : '[data-folder-id]')
   if (!sibling) return
   const rect = sibling.getBoundingClientRect()
-  const after = sibling.matches('.book-row')
-    ? y > rect.top + rect.height / 2
-    : x > rect.left + rect.width / 2
+  const after =
+    kind === 'folder' || sibling.matches('.book-row')
+      ? y > rect.top + rect.height / 2
+      : x > rect.left + rect.width / 2
   return {
     type: 'reorder',
     id: kind === 'book' ? sibling.dataset.bookId! : sibling.dataset.folderId!,
@@ -55,18 +56,18 @@ export function useDrag(onDrop: (drag: Drag) => void, onClickCancel: () => void)
           'translate3d(' + (x + 10) + 'px,' + (y - 28) + 'px,0) rotate(-6deg)'
       const to = targetAt(x, y, start.subject.kind)
       setDrag((old) => (old && sameTarget(old.to, to) ? old : { item: start.subject, to }))
-      const viewport = document.querySelector<HTMLElement>('.shelf-scroll')
-      if (viewport) {
-        const bounds = viewport.getBoundingClientRect()
-        if (y > bounds.bottom - 52) viewport.scrollTop += 12
-        if (y < bounds.top + 42 && y > bounds.top - 8) viewport.scrollTop -= 12
-      }
+      // Only scroll the column under the pointer. A folder stays on its own side.
       const tabs = document.querySelector<HTMLElement>('.shelf-tabs')
-      if (tabs) {
-        const bounds = tabs.getBoundingClientRect()
-        if (y >= bounds.top - 12 && y <= bounds.bottom + 12) {
-          if (x < bounds.left + 32) tabs.scrollLeft -= 9
-          if (x > bounds.right - 32) tabs.scrollLeft += 9
+      const bounds = tabs?.getBoundingClientRect()
+      if (tabs && bounds && x >= bounds.left && x <= bounds.right) {
+        if (y >= bounds.top - 8 && y < bounds.top + 16) tabs.scrollTop -= 7
+        if (y > bounds.bottom - 16 && y <= bounds.bottom + 8) tabs.scrollTop += 7
+      } else if (start.subject.kind === 'book') {
+        const viewport = document.querySelector<HTMLElement>('.shelf-scroll')
+        if (viewport) {
+          const rect = viewport.getBoundingClientRect()
+          if (x >= rect.left && y > rect.bottom - 52) viewport.scrollTop += 12
+          if (x >= rect.left && y < rect.top + 42 && y > rect.top - 8) viewport.scrollTop -= 12
         }
       }
       frame = requestAnimationFrame(update)

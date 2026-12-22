@@ -78,7 +78,7 @@ jobs:
 
   upgrades:
     if: github.event_name == 'workflow_dispatch' && inputs.updates
-    name: Update Folio on ${{ matrix.os }} (${{ matrix.arch }})
+    name: Update Rillo on ${{ matrix.os }} (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
@@ -86,8 +86,8 @@ jobs:
       attestations: read
     env:
       FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: d8729182c393a203733213bdf7b230b37844189a
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.9.0' }}
+      BASE_COMMIT: eb4b5d2583eafc1bbace4e3c18d928e70c200641
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.9.1' }}
     strategy:
       fail-fast: false
       matrix:
@@ -132,11 +132,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download "v$FOLIO_BASE_VERSION" -R mkuziuk/folio -D release/files -p "Folio-$RUNNER_OS-${{ matrix.arch }}*"
+          gh release download "v$FOLIO_BASE_VERSION" -R mkuziuk/rillo -D release/files -p "Folio-$RUNNER_OS-${{ matrix.arch }}*"
+          # The pinned 1.9.1 certificate records the repository name at build time.
           for file in release/files/Folio-*; do
             gh attestation verify "$file" -R mkuziuk/folio --source-ref "refs/tags/v$FOLIO_BASE_VERSION" \
               --source-digest "$BASE_COMMIT" --signer-workflow mkuziuk/folio/.github/workflows/release.yml
           done
+      - name: Verify the published Rillo installers for the one-time move from Folio
+        if: inputs.baseline == 'published' && env.FOLIO_BASE_VERSION == '1.9.1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tests/fixtures/updates/verified-release.sh ${{ matrix.arch }}
       - name: Install the Windows baseline
         timeout-minutes: 5
         if: runner.os == 'Windows'
@@ -145,7 +151,7 @@ jobs:
         timeout-minutes: 8
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} handoff
-      - name: Install the selected Setup after Folio exits
+      - name: Install the selected Setup after the reader exits
         timeout-minutes: 5
         if: runner.os == 'Windows'
         run: node tests/fixtures/updates/desktop.mjs ${{ matrix.arch }} install
@@ -162,13 +168,17 @@ jobs:
         run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}
 
   mac-upgrades:
-    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'candidate' && inputs.baseline != 'previous-to-checkout'
-    name: Update installed Folio on macOS (arm64)
+    if: github.event_name == 'workflow_dispatch' && inputs.updates
+    name: Update the installed reader on macOS (arm64)
     runs-on: macos-26
     timeout-minutes: 30
+    permissions:
+      contents: read
+      attestations: read
     env:
-      BASE_COMMIT: d8729182c393a203733213bdf7b230b37844189a
-      FOLIO_BASE_VERSION: '1.9.0'
+      FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
+      BASE_COMMIT: eb4b5d2583eafc1bbace4e3c18d928e70c200641
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.9.1' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -179,17 +189,34 @@ jobs:
           architecture: arm64
           cache: npm
       - run: npm ci
-      - name: Build and install the pinned Mac baseline
+      - name: Require a disposable Mac with no installed reader
         shell: bash
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
+          test ! -e /Applications/Rillo.app
+          test ! -e "$HOME/Applications/Rillo.app"
           test ! -e /Applications/Folio.app
           test ! -e "$HOME/Applications/Folio.app"
-          git clone --no-checkout --depth 1 --branch "v$FOLIO_BASE_VERSION" https://github.com/mkuziuk/folio.git "$RUNNER_TEMP/previous"
+      - name: Build and install the pinned Mac baseline
+        if: inputs.baseline != 'candidate'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --no-checkout --depth 1 --branch "v$FOLIO_BASE_VERSION" https://github.com/mkuziuk/rillo.git "$RUNNER_TEMP/previous"
           cd "$RUNNER_TEMP/previous"
           test "$(git rev-parse HEAD)" = "$BASE_COMMIT"
           git checkout --detach "$BASE_COMMIT"
           ./scripts/install-mac.sh
-      - name: Check, build, install and relaunch with the Mac updater
+      - name: Verify the published commit before replacing Folio from source
+        if: inputs.baseline == 'published' && env.FOLIO_BASE_VERSION == '1.9.1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tests/fixtures/updates/verified-release.sh arm64
+      - name: Install a disposable baseline with the new updater
+        if: inputs.baseline == 'candidate'
+        run: |
+          npm pkg set version=${{ env.FOLIO_BASE_VERSION }}
+          npm run install:mac
+      - name: Update the installed Mac reader and verify the restored library
         run: node tests/fixtures/updates/public-mac.mjs

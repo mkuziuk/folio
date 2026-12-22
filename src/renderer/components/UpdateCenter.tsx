@@ -147,10 +147,10 @@ export function UpdateCenter({
     announced.current = key
     if (visible || overlayOpen()) return
     const message = ready
-      ? 'Folio ' + folio + ' is ready to install'
+      ? 'Rillo ' + folio + ' is ready to install'
       : folio && codexVersion
-        ? 'Folio and Codex CLI updates are available'
-        : (folio ? 'Folio ' + folio : 'Codex CLI ' + codexVersion) + ' is available'
+        ? 'Rillo and Codex CLI updates are available'
+        : (folio ? 'Rillo ' + folio : 'Codex CLI ' + codexVersion) + ' is available'
     alert({ message, action: 'View', onAction: latest.current.show })
   }, [app, cli, phase, codex?.phase, state, ready, checking, working, visible, alert, latest])
 
@@ -179,7 +179,7 @@ export function UpdateCenter({
         : app || cli
           ? 'Update'
           : ''
-  const summary = [app && 'Folio ' + app, cli && 'Codex CLI ' + cli].filter(Boolean).join(' · ')
+  const summary = [app && 'Rillo ' + app, cli && 'Codex CLI ' + cli].filter(Boolean).join(' · ')
   return (
     <CenterContext.Provider value={{ state, label, summary, working, show }}>
       {children}

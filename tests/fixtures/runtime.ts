@@ -17,7 +17,7 @@ export function testExecutable(packaged?: string) {
     : resolve('dist/main/index.cjs')
   if (!readFileSync(payload).includes('FOLIO_TEST_HIDDEN'))
     throw new Error(
-      'Rebuild Folio before testing. This version does not support offscreen windows.',
+      'Rebuild Rillo before testing. This version does not support offscreen windows.',
     )
   // A hosted Mac can run the exact distribution binary without changing its
   // bundle identity or signature. Personal desktops still use an invisible host.
@@ -26,7 +26,7 @@ export function testExecutable(packaged?: string) {
     process.env.GITHUB_ACTIONS === 'true' &&
     process.env.RUNNER_ENVIRONMENT === 'github-hosted'
   )
-    return join(source, 'Contents/MacOS/Folio')
+    return join(source, 'Contents/MacOS/Rillo')
   const base = resolve('dist', '.test-hosts.noindex')
   const id = createHash('sha256')
     .update('folio-hidden-v1')
@@ -43,7 +43,7 @@ export function testExecutable(packaged?: string) {
     .digest('hex')
     .slice(0, 16)
   const copy = join(base, id + '.app')
-  const executable = join(copy, 'Contents/MacOS', packaged ? 'Folio' : 'Electron')
+  const executable = join(copy, 'Contents/MacOS', packaged ? 'Rillo' : 'Electron')
   if (!existsSync(executable)) {
     mkdirSync(base, { recursive: true })
     const scratch = join(base, id + '.' + process.pid + '.app')
@@ -60,7 +60,7 @@ export function testExecutable(packaged?: string) {
         'app.folio.hidden-tests',
         plist,
       )
-      run('/usr/bin/plutil', '-replace', 'CFBundleDisplayName', '-string', 'Folio Tests', plist)
+      run('/usr/bin/plutil', '-replace', 'CFBundleDisplayName', '-string', 'Rillo Tests', plist)
       const info = JSON.parse(
         run('/usr/bin/plutil', '-convert', 'json', '-o', '-', plist).toString(),
       )

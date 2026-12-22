@@ -1,11 +1,11 @@
 [Desktop Entry]
 Type=Application
-Name=Folio
+Name=Rillo
 GenericName=Book Reader
 Comment=Read books, PDFs and Markdown with local notes and a Codex companion
 Exec=/opt/folio/Folio %F
 Icon=folio-reader
 Terminal=false
-StartupWMClass=Folio
+StartupWMClass=Rillo
 Categories=Office;Viewer;Literature;
 MimeType=application/epub+zip;application/pdf;text/markdown;text/plain;application/x-mobipocket-ebook;application/x-fictionbook+xml;application/vnd.comicbook+zip;image/vnd.djvu;image/tiff;

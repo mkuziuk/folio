@@ -25,10 +25,17 @@ const cleanEnvironment = () => ({
 
 export function installedMac(execPath: string, home = homedir()) {
   const bundle = resolve(dirname(execPath), '..', '..')
-  return [join(home, 'Applications/Folio.app'), '/Applications/Folio.app'].includes(bundle) &&
-    execPath === join(bundle, 'Contents/MacOS/Folio')
-    ? bundle
-    : undefined
+  // The helper swaps bundles in place, including copies installed before the rename.
+  for (const dir of [join(home, 'Applications'), '/Applications']) {
+    const legacy = bundle === join(dir, 'Folio.app')
+    if (!legacy && bundle !== join(dir, 'Rillo.app')) continue
+    if (
+      execPath === join(bundle, 'Contents/MacOS/Rillo') ||
+      (legacy && execPath === join(bundle, 'Contents/MacOS/Folio'))
+    )
+      return bundle
+  }
+  return undefined
 }
 
 async function run(
@@ -51,11 +58,11 @@ async function run(
       const part = data.toString('utf8')
       output = (output + part).slice(-4096)
       if (part.includes('Downloading a temporary')) report?.('Verifying the build tools…')
-      if (part.includes('Installing dependencies for Folio'))
+      if (part.includes('Installing dependencies for Rillo'))
         report?.('Installing build dependencies…')
       if (part.includes('Preparing the Electron')) report?.('Preparing the desktop runtime…')
       if (part.includes('Retrying the Electron')) report?.('Retrying the runtime download…')
-      if (part.includes('Building Folio ')) report?.('Building Folio on this Mac…')
+      if (part.includes('Building Rillo ')) report?.('Building Rillo on this Mac…')
       if (part.includes('Packaging app') || part.includes('Verified /'))
         report?.('Checking the new app…')
     }
@@ -158,7 +165,7 @@ export async function handoffMac(dir: string, target: string, version: string) {
   )
   child.stdin.on('error', () => {})
   const failure = new UpdateError(
-    'Folio could not prepare the replacement. Check that you can modify the app in Applications, then retry.',
+    'Rillo could not prepare the replacement. Check that you can modify the app in Applications, then retry.',
   )
   try {
     await new Promise<void>((ready, fail) => {

@@ -4,7 +4,7 @@ import { toSignedEntity, toTrustMaterial, Verifier } from '@sigstore/verify'
 import type { UpdateKind } from '../../shared/updates'
 import roots from './trusted_root.json'
 
-export const repo = 'mkuziuk/folio'
+export const repo = 'mkuziuk/rillo'
 export const project = 'https://github.com/' + repo
 export const api = 'https://api.github.com/repos/' + repo
 export const versionPattern = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/
@@ -27,9 +27,17 @@ export function updateKind(platform: string, portable: boolean): UpdateKind {
   if (platform === 'linux') return portable ? 'tar' : 'deb'
   throw new UpdateError('Updates are unavailable on this system.')
 }
+
+// The repository was renamed after v1.9.1. Signed source URLs are immutable.
+export function releaseProject(version: string) {
+  if (!versionPattern.test(version)) throw new UpdateError('Invalid release version.')
+  return isNewer(version, '1.9.1') ? project : 'https://github.com/mkuziuk/folio'
+}
+
+// Preserve existing release links and installer filenames.
 export function fileName(kind: UpdateKind, arch: string) {
   if (kind === 'mac') {
-    if (arch !== 'arm64') throw new UpdateError('Folio for Mac requires Apple silicon.')
+    if (arch !== 'arm64') throw new UpdateError('Rillo for Mac requires Apple silicon.')
     return 'Folio-macOS-arm64.dmg'
   }
   if (arch !== 'arm64' && arch !== 'x64') throw new UpdateError('This processor is not supported.')
@@ -63,7 +71,7 @@ export function candidate(
     !versionPattern.test(version) ||
     !versionPattern.test(current)
   ) {
-    throw new UpdateError('Folio could not confirm the latest stable version.')
+    throw new UpdateError('Rillo could not confirm the latest stable version.')
   }
   if (!isNewer(version, current)) return null
   const name = fileName(kind, arch)
@@ -86,8 +94,9 @@ export function candidate(
 // matching Actions certificate and a verified transparency log can authorize code.
 export function verifyRelease(file: Candidate, response: unknown): Release {
   const records = (response as { attestations?: { bundle?: unknown }[] })?.attestations
-  const workflow = project + '/.github/workflows/release.yml@refs/tags/v' + file.version
+  const sourceProject = releaseProject(file.version)
   const ref = 'refs/tags/v' + file.version
+  const workflow = sourceProject + '/.github/workflows/release.yml@' + ref
   if (Array.isArray(records)) {
     const verifier = new Verifier(toTrustMaterial(TrustedRoot.fromJSON(roots)))
     for (const record of records.slice(0, 8)) {
@@ -119,7 +128,7 @@ export function verifyRelease(file: Candidate, response: unknown): Release {
         const data = JSON.parse(envelope.payload.toString('utf8'))
         const build = data.predicate?.buildDefinition
         const source = build?.resolvedDependencies?.find(
-          (dep: { uri: string }) => dep.uri === 'git+' + project + '@' + ref,
+          (dep: { uri: string }) => dep.uri === 'git+' + sourceProject + '@' + ref,
         )
         const commit = source?.digest?.gitCommit
         if (
@@ -142,5 +151,5 @@ export function verifyRelease(file: Candidate, response: unknown): Release {
       }
     }
   }
-  throw new UpdateError('Folio could not verify the release signature. Nothing was installed.')
+  throw new UpdateError('Rillo could not verify the release signature. Nothing was installed.')
 }

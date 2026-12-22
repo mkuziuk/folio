@@ -314,7 +314,7 @@ export function useChat(
       (turn.bookEditId
         ? 'Book updated in place.'
         : turn.noteIds?.length
-          ? 'Note saved in Folio.'
+          ? 'Note saved in Rillo.'
           : '')
     if (!text) return
     const result = replyMessage(turn, bookId, text, event.type !== 'result')
@@ -358,7 +358,7 @@ export function useChat(
             turn.noteIds = [...new Set([...(turn.noteIds ?? []), mark.id])]
             text =
               (tool.moveId ? 'Updated the same note' : 'Saved a note') +
-              ' in Folio on page ' +
+              ' in Rillo on page ' +
               mark.page +
               (mark.quote
                 ? ' at “' + mark.quote.slice(0, 200) + '”.'
@@ -374,7 +374,7 @@ export function useChat(
             await saveInPlace(tool, request.callId, app, controller.signal)
             turn.bookEditId = tool.info.id
             text =
-              'Updated the open book in place in Folio. Same title, notes and chat. No separate book was created. Undo is available in this chat.'
+              'Updated the open book in place in Rillo. Same title, notes and chat. No separate book was created. Undo is available in this chat.'
             app.alert('Book updated in place')
           } else {
             const revision = await saveRevision(tool, app, controller.signal)
@@ -438,7 +438,7 @@ export function useChat(
       } catch (e) {
         if (active.current === turn)
           window.folio.answerTool(request.callId, {
-            text: 'Folio could not complete this request. ' + errorMessage(e),
+            text: 'Rillo could not complete this request. ' + errorMessage(e),
             error: true,
           })
       }
@@ -453,7 +453,7 @@ export function useChat(
         const partial = replyMessage(
           turn,
           bookId,
-          turn.answer || (turn.bookEditId ? 'Book updated in place.' : 'Note saved in Folio.'),
+          turn.answer || (turn.bookEditId ? 'Book updated in place.' : 'Note saved in Rillo.'),
           true,
           true,
         )
@@ -576,7 +576,7 @@ export function useChat(
           )
         : messages
       // Only offer notes deliberately attached or saved in this conversation.
-      // Stable IDs stay inside Folio. The model refers to a numbered list.
+      // Stable IDs stay inside Rillo. The model refers to a numbered list.
       const ids = new Set([
         ...clips.map((c) => c.markId),
         ...context

@@ -1,6 +1,6 @@
 # Starter cover artwork
 
-Nine illustrations were made for Folio with the built-in image generation tool. The tenth is the original edition cover for _Pride and Prejudice_. Each request combined the shared direction below with the corresponding cover brief. The app uses locally packaged copies and preserves the original e-books.
+Nine illustrations were made for the Rillo starter shelf with the built-in image generation tool. The tenth is the original edition cover for _Pride and Prejudice_. Each request combined the shared direction below with the corresponding cover brief. The app uses locally packaged copies and preserves the original e-books.
 
 Create original flat front-cover artwork for a personal e-book library. A single portrait 2:3 print design, exactly edge to edge, viewed square on. The design is the entire image. No photograph of a book, no spine, no visible book object, no border outside the artwork, no drop shadow, no 3D mockup, no publisher logo, no other writing. Spell the title and author exactly. Strong typographic hierarchy, legible at thumbnail size, generous safe edges and tactile print texture.
 

@@ -26,7 +26,7 @@ export function UpdateRow({ onOpen }: { onOpen: () => void }) {
             : 'View Update'
           : 'Check for Updates'
   const description = [
-    'Folio ' + (state?.current ?? ''),
+    'Rillo ' + (state?.current ?? ''),
     state?.codex.current && 'Codex CLI ' + state.codex.current,
   ]
     .filter(Boolean)
@@ -123,18 +123,18 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
   const phase = state?.phase ?? 'checking'
   const cli = state?.codex ?? { phase: 'checking' }
   const kind = state?.kind ?? 'mac'
-  const version = 'Folio ' + (state?.latest ?? state?.current ?? '')
+  const version = 'Rillo ' + (state?.latest ?? state?.current ?? '')
   const size = state?.size ? Math.ceil(state.size / 1048576) + ' MB' : ''
   const archive = kind === 'zip' || kind === 'tar'
   const title = {
-    idle: 'Folio',
+    idle: 'Rillo',
     checking: 'Checking for updates…',
-    current: 'Folio is up to date',
+    current: 'Rillo is up to date',
     available: version + ' is available',
     preparing: kind === 'mac' ? 'Preparing ' + version : 'Downloading ' + version,
     ready: version + ' is ready',
     installing: kind === 'mac' ? 'Preparing to restart…' : 'Opening the update…',
-    error: 'Folio update unavailable',
+    error: 'Rillo update unavailable',
   }[phase]
   const detail =
     state?.detail ??
@@ -160,13 +160,13 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
         kind === 'mac'
           ? 'Restart to install the update. Your books and notes will stay in place.'
           : kind === 'setup'
-            ? 'Folio will quit when Windows opens Setup. Follow the installer to finish.'
+            ? 'Rillo will quit when Windows opens Setup. Follow the installer to finish.'
             : kind === 'deb'
-              ? 'Install with your package manager, then reopen Folio.'
-              : 'Quit Folio and extract the archive into a new folder. Your library stays on this device.',
+              ? 'Install with your package manager, then reopen Rillo.'
+              : 'Quit Rillo and extract the archive into a new folder. Your library stays on this device.',
       installing:
         kind === 'setup'
-          ? 'Check for a Windows security prompt. Folio stays open if you cancel.'
+          ? 'Check for a Windows security prompt. Rillo stays open if you cancel.'
           : 'Please wait a moment.',
       error: 'Please try again.',
     }[phase]
@@ -185,14 +185,14 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
           : 'Show in Folder'
   return (
     <Modal title="Software Update" className="software-update" onClose={onClose}>
-      <section className="update-summary" aria-label="Folio">
+      <section className="update-summary" aria-label="Rillo">
         <div className="update-symbol">
           {phase === 'checking' || preparing || phase === 'installing' ? (
             <Busy />
           ) : phase === 'error' ? (
             <CircleAlert size={21} />
           ) : (
-            <Logo size={23} />
+            <Logo />
           )}
         </div>
         <div className="grow">
@@ -235,7 +235,7 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
       <CodexSummary state={cli} disabled={phase === 'installing'} />
       <Row
         label="Check automatically"
-        description="Daily while Folio is open. You choose when to install."
+        description="Daily while Rillo is open. You choose when to install."
       >
         <Toggle
           label="Check automatically"

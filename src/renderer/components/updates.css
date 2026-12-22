@@ -61,6 +61,9 @@
   background: var(--accent-tint);
   border-radius: 12px;
 }
+.update-symbol:has(.rillo) {
+  background: none;
+}
 .update-summary h3 {
   font-size: 15px;
   font-weight: 580;

@@ -44,7 +44,7 @@ export async function unpackCollection(
       books.reduce((n, e) => n + e.uncompressedSize, 0) > 1024 * 1024 * 1024
     )
       throw new Error(
-        'This ZIP collection is too large. Unzip it first, then drop the folder into Folio.',
+        'This ZIP collection is too large. Unzip it first, then drop the folder into Rillo.',
       )
     const items: ImportResult[] = []
     for (const entry of books) {

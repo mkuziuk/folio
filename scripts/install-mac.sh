@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the checked-out revision locally. No downloaded Folio app is used.
+# Build the checked-out revision locally. No downloaded Rillo app is used.
 set -euo pipefail
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
@@ -15,10 +15,14 @@ case "${1:-}" in
   *) fail "Usage: $0 [--replace]" ;;
 esac
 [[ $(uname -s) = Darwin ]] || fail 'This installer is for macOS.'
-[[ $(sysctl -in hw.optional.arm64) = 1 ]] || fail 'Folio for Mac requires Apple silicon.'
+[[ $(sysctl -in hw.optional.arm64) = 1 ]] || fail 'Rillo for Mac requires Apple silicon.'
 [[ $EUID -ne 0 ]] || fail 'Run this as your normal user, without sudo.'
-if [[ $# = 0 && ( -e "$HOME/Applications/Folio.app" || ( ${FOLIO_INSTALL_USER_ONLY:-0} != 1 && -e /Applications/Folio.app ) ) ]]; then
-  fail "Folio is already installed. To update, quit Folio and run \"$0\" --replace"
+if [[ $# = 0 ]]; then
+  for bundle in Rillo.app Folio.app; do
+    if [[ -e "$HOME/Applications/$bundle" || ( ${FOLIO_INSTALL_USER_ONLY:-0} != 1 && -e /Applications/$bundle ) ]]; then
+      fail "$bundle is already installed. To update, quit the reader and run \"$0\" --replace"
+    fi
+  done
 fi
 
 version=$(sw_vers -productVersion)
@@ -27,7 +31,7 @@ IFS=. read -r major minor _ <<<"$version"
 xcode-select -p >/dev/null 2>&1 && xcrun --find swiftc >/dev/null 2>&1 ||
   fail 'Install Apple’s Command Line Tools with xcode-select --install, then try again.'
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
-[[ -e "$repo/.git" ]] || fail 'Run this script from a Git clone of Folio. See docs/install.md.'
+[[ -e "$repo/.git" ]] || fail 'Run this script from a Git clone of Rillo. See docs/install.md.'
 
 # A translated Terminal can run the native, verified Node.js archive.
 checksum=6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406
@@ -53,7 +57,7 @@ unset ELECTRON_RUN_AS_NODE
 
 cd source
 folio_version=$(node -p 'require("./package.json").version')
-echo "Installing dependencies for Folio $folio_version..."
+echo "Installing dependencies for Rillo $folio_version..."
 npm ci --include=dev --include=optional --no-fund --no-audit
 # Electron's first import starts a separate download outside npm's retry
 # handling. Keep its bundled checksum verification on every attempt.
@@ -64,10 +68,11 @@ for attempt in 1 2 3; do
   echo 'Retrying the Electron download...' >&2
   sleep "$((attempt * 2))"
 done
-echo "Building Folio $folio_version on this Mac..."
+echo "Building Rillo $folio_version on this Mac..."
 if [[ -n $stage ]]; then
   npm run package
-  ditto release/.mac.noindex/Folio.app "$stage/Folio.app"
+  # Keep the handoff filenames understood by previous releases.
+  ditto release/.mac.noindex/Rillo.app "$stage/Folio.app"
   codesign --verify --deep --strict "$stage/Folio.app"
   swiftc -target arm64-apple-macosx13.0 scripts/install-mac.swift -o "$stage/install-folio"
 else

@@ -1,7 +1,9 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './app'
 
-test('keeps library views in the toolbar and folders on their own row', async ({ reader: r }) => {
+test('keeps library views, folders and the search field available at every window size', async ({
+  reader: r,
+}) => {
   const page = r.page
   const views = page.getByRole('navigation', { name: 'Library views' })
   const folders = page.getByRole('navigation', { name: 'Folders' })
@@ -12,29 +14,38 @@ test('keeps library views in the toolbar and folders on their own row', async ({
     await r.size(width, height)
     await expect(views.getByRole('button', { name: 'Favorites' })).toBeInViewport()
     await expect(folders.getByRole('button', { name: 'Novels' })).toBeInViewport()
+    await expect(r.button('Settings')).toBeInViewport()
+    await expect(r.button('New folder')).toBeInViewport()
     const layout = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
-      const filters = box('.shelf-filters')
+      const column = box('.shelf-sidebar')
+      const search = box('.shelf-search')
+      const cover = box('.book-card')
       const add = box('.add-books')
-      const row = box('.shelf-nav')
       return {
-        aligned: Math.abs(filters.y + filters.height / 2 - (add.y + add.height / 2)) < 2,
-        separate: filters.bottom <= row.top && row.bottom < box('.book-card').top,
+        separate:
+          column.x === 0 &&
+          column.height === innerHeight &&
+          column.right < cover.left &&
+          box('.shelf-filters').bottom < box('.shelf-tabs').top,
         controlsFit:
-          box('.app-settings').right <= innerWidth &&
-          box('.new-folder').right <= box('.book-count').left,
-        firstCover: box('.book-card').top,
+          search.width > 130 &&
+          search.right <= box('.book-count').left &&
+          box('.shelf-views').right <= add.left &&
+          add.right <= innerWidth,
+        aligned: Math.abs(search.left - cover.left) < 1 && search.top === add.top,
+        firstCover: cover.top,
       }
     })
     expect(layout).toMatchObject({ aligned: true, separate: true, controlsFit: true })
-    expect(layout.firstCover).toBeLessThan(150)
+    expect(layout.firstCover).toBeLessThan(100)
   }
   const field = r.label('Search library')
   const search = page.locator('.shelf-search')
   const compact = await search.evaluate((el) => el.clientWidth)
   await search.click()
   await expect(field).toBeFocused()
-  expect(await search.evaluate((el) => el.clientWidth)).toBeGreaterThan(compact)
+  expect(await search.evaluate((el) => el.clientWidth)).toBe(compact)
   await field.fill('moby')
   await expect(page.locator('.book-card')).toHaveCount(1)
   await field.press('ArrowDown')

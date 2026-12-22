@@ -1,12 +1,12 @@
 {
   "name": "folio-reader",
-  "productName": "Folio",
-  "version": "1.9.1",
+  "productName": "Rillo",
+  "version": "1.10.0",
   "description": "A personal library, book reader and Codex companion for macOS, Windows and Linux.",
   "private": true,
-  "homepage": "https://github.com/mkuziuk/folio",
-  "repository": "github:mkuziuk/folio",
-  "author": "Folio",
+  "homepage": "https://github.com/mkuziuk/rillo",
+  "repository": "github:mkuziuk/rillo",
+  "author": "Rillo",
   "type": "module",
   "main": "dist/main/index.cjs",
   "scripts": {

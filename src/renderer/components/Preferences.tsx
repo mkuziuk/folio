@@ -88,7 +88,7 @@ export function Preferences({
       <div className="privacy-note">
         Books, progress, notes, and conversations are saved on this device. Sending a question
         shares its context through your signed-in Codex CLI. Full access permits commands and file
-        changes outside Folio. New chats in this book start with the current chat’s access setting.
+        changes outside Rillo. New chats in this book start with the current chat’s access setting.
         Reading works offline.
       </div>
       <button className="help-link" onClick={onGuide}>
@@ -123,11 +123,12 @@ const shortcuts = [
 ]
 export function Guide({ onClose }: { onClose: () => void }) {
   return (
-    <Modal title="Reading with Folio" className="preferences guide" onClose={onClose}>
+    <Modal title="Reading with Rillo" className="preferences guide" onClose={onClose}>
       <p>
-        Drop files or a folder onto the shelf. Drag a cover to rearrange it or place it in a folder.
-        Drop on All books to move it out. Use {isMac ? '⌘' : 'Ctrl'} or Shift to select several
-        books.
+        Drop books onto the shelf or a folder in the sidebar. Drag folders up or down to reorder
+        them. Drop a cover on All books to move it out of a folder. Use {isMac ? '⌘' : 'Ctrl'} or
+        Shift to select several books. Choose Manual order in Sort books to return to your own
+        arrangement.
       </p>
       <p>
         Click a book to read it. Select words to highlight, add a note, or ask Codex. Right-click a
@@ -156,7 +157,7 @@ export function Guide({ onClose }: { onClose: () => void }) {
         and ask Codex to move an existing note to it.
       </p>
       <p>
-        Folio remembers your shelf, each book’s chat, and whether you left Contents, Bookmarks or
+        Rillo remembers your shelf, each book’s chat, and whether you left Contents, Bookmarks or
         Notes open.
       </p>
       <h3>Keyboard shortcuts</h3>

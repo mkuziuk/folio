@@ -365,7 +365,7 @@ function Application() {
       addBooks(openId ? null : shelfActions.current?.destination, cmd === 'importDirectory')
   })
   useEffect(() => {
-    document.title = opened ? opened.title + ' — Folio' : 'Folio'
+    document.title = opened ? opened.title + ' — Rillo' : 'Rillo'
   }, [opened?.title])
 
   function dropZone(target: EventTarget | null) {
@@ -513,7 +513,7 @@ function Failure({ error, onClose }: { error: string; onClose?: () => void }) {
   return (
     <div className="loading-view failure">
       <AlertCircle size={28} />
-      <h2>{onClose ? 'This book couldn’t be opened' : 'Folio couldn’t start'}</h2>
+      <h2>{onClose ? 'This book couldn’t be opened' : 'Rillo couldn’t start'}</h2>
       <p>{error}</p>
       <button className="btn primary" onClick={onClose ?? (() => location.reload())}>
         <RefreshCcw size={15} />

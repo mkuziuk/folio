@@ -1,12 +1,7 @@
-import { Resvg } from '@resvg/resvg-js'
-import { readFile, mkdir, writeFile } from 'node:fs/promises'
+import { iconPng } from './icon-art.mjs'
+import { mkdir, writeFile } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
-
-const svg = await readFile('resources/icon/Folio.svg', 'utf8')
-function png(size) {
-  return new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render().asPng()
-}
 
 // ICO supports PNG payloads. Supply the actual display sizes so Explorer and
 // the taskbar have a sharp icon even when fractional scaling is enabled.
@@ -17,7 +12,7 @@ function ico() {
   header.writeUInt16LE(sizes.length, 4)
   let offset = header.length
   const images = sizes.map((size, index) => {
-    const data = png(size)
+    const data = iconPng(size)
     const p = 6 + index * 16
     header[p] = header[p + 1] = size % 256
     header.writeUInt16LE(1, p + 4)
@@ -32,19 +27,17 @@ function ico() {
 
 await mkdir('dist', { recursive: true })
 if (process.platform === 'win32') {
-  await writeFile('dist/Folio.ico', ico())
-} else if (process.platform === 'linux') {
-  await writeFile('dist/Folio.png', png(512))
+  await writeFile('dist/Rillo.ico', ico())
 } else if (process.platform === 'darwin') {
-  const dir = 'dist/Folio.iconset'
+  const dir = 'dist/Rillo.iconset'
   await mkdir(dir, { recursive: true })
   for (const size of [16, 32, 128, 256, 512]) {
     for (const factor of [1, 2]) {
       await writeFile(
         dir + '/icon_' + size + 'x' + size + (factor === 2 ? '@2x' : '') + '.png',
-        png(size * factor),
+        iconPng(size * factor),
       )
     }
   }
-  execFileSync('/usr/bin/iconutil', ['-c', 'icns', '-o', resolve('dist/Folio.icns'), resolve(dir)])
+  execFileSync('/usr/bin/iconutil', ['-c', 'icns', '-o', resolve('dist/Rillo.icns'), resolve(dir)])
 }

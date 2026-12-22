@@ -19,24 +19,25 @@ const { arch, platform, env } = process
 const { version, homepage } = JSON.parse(await readFile('package.json', 'utf8'))
 assert.match(version, /^\d+\.\d+\.\d+$/)
 assert(arch === 'arm64' || (arch === 'x64' && platform !== 'darwin'))
+// Published installers keep the filenames recognized by earlier update clients.
 const files = resolve('release/files')
-const app = resolve(platform === 'darwin' ? 'release/.mac.noindex/Folio' : 'release/Folio')
+const app = resolve(platform === 'darwin' ? 'release/.mac.noindex/Rillo' : 'release/Folio')
 const run = (binary, ...args) => execFileSync(binary, args, { stdio: 'inherit' })
 await mkdir(files, { recursive: true })
 const staging = await mkdtemp(resolve('dist/.distribution-'))
 
 async function mac() {
   const output = join(files, 'Folio-macOS-arm64.dmg')
-  run('/usr/bin/ditto', app + '.app', join(staging, 'Folio.app'))
+  run('/usr/bin/ditto', app + '.app', join(staging, 'Rillo.app'))
   await symlink('/Applications', join(staging, 'Applications'))
-  await copyFile('resources/packaging/install-mac.txt', join(staging, 'Install Folio.txt'))
+  await copyFile('resources/packaging/install-mac.txt', join(staging, 'Install Rillo.txt'))
   run(
     '/usr/bin/hdiutil',
     'create',
     '-quiet',
     '-ov',
     '-volname',
-    'Folio',
+    'Rillo',
     '-format',
     'UDZO',
     '-fs',
@@ -90,7 +91,7 @@ async function linux() {
   await chmod(join(target, 'chrome-sandbox'), 0o4755)
   await symlink('/opt/folio/Folio', join(bin, 'folio-reader'))
   await copyFile('resources/packaging/folio-reader.desktop', join(desktop, 'folio-reader.desktop'))
-  await copyFile('dist/Folio.png', join(icon, 'folio-reader.png'))
+  await copyFile('dist/Rillo.png', join(icon, 'folio-reader.png'))
   const size = execFileSync('du', ['-sk', target], { encoding: 'utf8' }).split(/\s/)[0]
   await writeFile(
     join(control, 'control'),
@@ -100,11 +101,11 @@ async function linux() {
       'Architecture: ' + (arch === 'x64' ? 'amd64' : 'arm64'),
       'Section: text',
       'Priority: optional',
-      'Maintainer: Folio <33465753+mkuziuk@users.noreply.github.com>',
+      'Maintainer: Rillo <33465753+mkuziuk@users.noreply.github.com>',
       'Homepage: ' + homepage,
       'Installed-Size: ' + size,
       'Depends: libasound2, libatk-bridge2.0-0, libatk1.0-0, libc6, libcairo2, libcups2, libdbus-1-3, libdrm2, libexpat1, libgbm1, libglib2.0-0, libgtk-3-0, libnspr4, libnss3, libpango-1.0-0, libx11-6, libxcb1, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxkbcommon0, libxrandr2, xdg-utils',
-      'Description: Folio desktop book reader',
+      'Description: Rillo desktop book reader',
       ' Read and organize books, PDFs and Markdown, annotate passages and',
       ' ask questions through an optional local installation of Codex CLI.',
       '',
@@ -123,7 +124,7 @@ async function linux() {
     join(portable, 'folio-reader.desktop'),
     menu
       .replace('/opt/folio/', '/opt/folio-reader/')
-      .replace('Icon=folio-reader', 'Icon=/opt/folio-reader/resources/Folio.png'),
+      .replace('Icon=folio-reader', 'Icon=/opt/folio-reader/resources/Rillo.png'),
   )
   await copyFile('resources/packaging/install-linux.txt', join(portable, 'INSTALL.txt'))
   await copyFile('resources/packaging/uninstall-linux.sh', join(portable, 'uninstall.sh'))
@@ -165,7 +166,7 @@ try {
   else if (platform === 'win32') await windows()
   else if (platform === 'linux') await linux()
   else throw new Error('Unsupported platform: ' + platform)
-  console.log('Created Folio ' + version + ' downloads in ' + files)
+  console.log('Created Rillo ' + version + ' downloads in ' + files)
 } finally {
   await rm(staging, { recursive: true, force: true, maxRetries: 3 })
 }

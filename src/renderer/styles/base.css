@@ -57,6 +57,9 @@
   --action: #f3f2ed;
   --on-action: #262522;
   --shadow: 0 12px 38px #0006, 0 2px 6px #0003, 0 0 0 1px #ffffff12;
+  /* Let Rest sit directly on dark surfaces, keeping the original face and blink. */
+  --rest-mask: url('../../../resources/icon/rest-mask.svg') center / contain no-repeat;
+  --rest-inset: -9%;
   color-scheme: dark;
 }
 * {
@@ -205,9 +208,61 @@ textarea {
 .subtle {
   color: var(--muted);
 }
-.accent,
-.brand-icon {
+.accent {
   color: var(--accent);
+}
+.rillo {
+  display: block;
+  position: relative;
+  flex: none;
+  width: 40px;
+  aspect-ratio: 1;
+}
+.rillo-art {
+  position: absolute;
+  inset: var(--rest-inset, 0);
+}
+.rillo img {
+  display: block;
+  width: 100%;
+  mask: var(--rest-mask, none);
+}
+/* The closed lid is part of Rest. Lift just the eye once when the empty
+   view appears, then let it sleep until the pointer comes to visit. */
+@media (prefers-reduced-motion: no-preference) {
+  .rillo-art.sleepy::after {
+    content: '';
+    position: absolute;
+    left: 67.05%;
+    bottom: 43.68%;
+    width: 6.85%;
+    height: 7.7%;
+    border-radius: 50%;
+    rotate: 7deg;
+    background:
+      radial-gradient(circle at 35% 29%, #fff8e9 0 11%, transparent 16%),
+      radial-gradient(circle at 60% 78%, #763617, #351609 62%, #723313);
+    transform-origin: 50% 92%;
+    transform: scaleY(0);
+    transition: transform 160ms ease-out;
+    animation: rillo-peek 1.8s 550ms ease-in-out;
+  }
+  .rillo-art.sleepy:hover::after {
+    transform: scaleY(1);
+  }
+  @keyframes rillo-peek {
+    0%,
+    41%,
+    100% {
+      transform: scaleY(0);
+    }
+    14%,
+    36%,
+    49%,
+    76% {
+      transform: scaleY(1);
+    }
+  }
 }
 .ellipsis {
   white-space: nowrap;

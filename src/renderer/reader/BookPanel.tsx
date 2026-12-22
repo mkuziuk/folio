@@ -260,10 +260,18 @@ function Contents({
   const list = useRef<HTMLDivElement>(null)
   const { page, pages } = reading.position
   const idx = reading.chapters.findLastIndex((c) => c.page <= page)
+  const current = grid ? page : idx
   useLayoutEffect(() => {
     const target = list.current?.querySelector('.current')
-    target?.scrollIntoView({ block: 'center', inline: 'nearest' })
-  }, [tab, grid])
+    if (!target) return
+    // Keep a little context above the active chapter without cutting a line in half.
+    const start = target.previousElementSibling?.previousElementSibling
+    if (!grid && start) {
+      start.scrollIntoView({ block: 'start' })
+      // Two long headings can fill a short window by themselves.
+      target.scrollIntoView({ block: 'nearest' })
+    } else target.scrollIntoView({ block: 'center', inline: 'nearest' })
+  }, [tab, grid, current])
   return (
     <div ref={list} className="panel-contents">
       {source.kind === 'fixed' && !!reading.chapters.length && (
@@ -544,10 +552,10 @@ export function BookPanel(props: Props) {
   }, [tab])
   return (
     <>
-      <div className="panel-dismiss" onPointerDown={close} />
+      <div className="panel-dismiss" aria-hidden="true" onPointerDown={close} />
       <aside
         ref={panel}
-        className="panel book-panel"
+        className="book-panel"
         aria-label="Book navigation"
         onKeyDown={(e) => {
           if (
@@ -576,8 +584,10 @@ export function BookPanel(props: Props) {
           <div className="panel-book">
             <Cover book={book} />
             <div className="grow">
-              <strong className="ellipsis">{book.title}</strong>
-              <p className="ellipsis">{book.author || book.extension.toUpperCase()}</p>
+              <strong title={book.title}>{book.title}</strong>
+              <p className="ellipsis" title={book.author}>
+                {book.author || book.extension.toUpperCase()}
+              </p>
             </div>
             <IconButton label="Close navigation" tip={false} className="small" onClick={close}>
               <X size={17} />

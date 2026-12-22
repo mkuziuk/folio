@@ -25,6 +25,6 @@ export interface AppState {
 export const AppContext = createContext<AppState | null>(null)
 export function useApp() {
   const app = useContext(AppContext)
-  if (!app) throw new Error('Folio was not initialized.')
+  if (!app) throw new Error('Rillo was not initialized.')
   return app
 }

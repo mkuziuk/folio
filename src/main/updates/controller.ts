@@ -67,7 +67,7 @@ export class Updates {
           this.set('preparing', message, percent)
         if (kind === 'mac') {
           if (!this.options.macTarget)
-            throw new UpdateError('Open the installed Folio in Applications to update it.')
+            throw new UpdateError('Open the installed Rillo in Applications to update it.')
           this.staged = await buildMac(this.release, signal, report)
         } else {
           this.staged = await download(this.release, this.options.downloads(), signal, report)
@@ -93,7 +93,7 @@ export class Updates {
             if (problem && kind === 'deb') {
               this.set(
                 'ready',
-                'Couldn’t open a DEB installer. Choose Show in Folder, quit Folio and run sudo apt install ./' +
+                'Couldn’t open a DEB installer. Choose Show in Folder, quit Rillo and run sudo apt install ./' +
                   this.release.name +
                   ' in that folder.',
               )
@@ -105,7 +105,7 @@ export class Updates {
               )
             } else if (kind === 'setup') this.options.quit()
             else
-              this.set('ready', 'Complete installation in your package manager and reopen Folio.')
+              this.set('ready', 'Complete installation in your package manager and reopen Rillo.')
           }
         }
       }

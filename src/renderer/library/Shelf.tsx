@@ -3,15 +3,10 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useSt
 import type { CSSProperties, Ref } from 'react'
 import {
   ArrowDownWideNarrow,
-  BookMarked,
   BookOpen,
   BookOpenCheck,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  CircleCheck,
   Ellipsis,
-  FolderOpen,
   FolderPlus,
   Heart,
   LayoutGrid,
@@ -20,7 +15,6 @@ import {
   Plus,
   Search,
   SearchX,
-  Settings2,
   Settings,
   X,
 } from 'lucide-react'
@@ -96,37 +90,30 @@ function ShelfEmpty({
 }) {
   const { library, addBooks } = useApp()
   const folder = library.folders.find((f) => f.id === filter)
-  const content = query
-    ? [SearchX, 'No matching books', 'Try another title or author.']
+  const [title, hint] = query
+    ? ['No matching books', 'Try another title or author.']
     : filter === 'favorites'
       ? [
-          Heart,
           'No favorites yet',
           'Choose Add to Favorites from a book’s menu or drag a cover to Favorites.',
         ]
       : filter === 'reading'
-        ? [BookOpen, 'Ready when you are', 'Books you open will appear here until you finish them.']
+        ? ['Ready when you are', 'Books you start will appear here.']
         : filter === 'finished'
-          ? [BookOpenCheck, 'No finished books', 'Choose Mark as finished from a book’s menu.']
+          ? ['No finished books', 'Choose Mark as finished from a book’s menu.']
           : folder
             ? [
-                FolderOpen,
                 'This folder is empty',
                 'Drag books here from All books, or add files from your computer.',
               ]
             : filter === 'loose'
-              ? [CircleCheck, 'All books are filed', 'Every book is in a folder.']
-              : [
-                  BookMarked,
-                  'A shelf of your own',
-                  'Drop books here, or choose files to get started.',
-                ]
-  const Icon = content[0] as typeof SearchX
+              ? ['Everything is filed', 'All your books are in folders.']
+              : ['A shelf of your own', 'Drop books here, or choose files to get started.']
   return (
     <div className="shelf-empty">
-      <Icon size={42} />
-      <h2>{String(content[1])}</h2>
-      <p>{String(content[2])}</p>
+      {query ? <SearchX size={42} /> : <Logo blink />}
+      <h2>{title}</h2>
+      <p>{hint}</p>
       {query ? (
         <button className="btn toned" onClick={reset}>
           Clear Search
@@ -153,9 +140,15 @@ function ViewControls({ filter, onFilter }: { filter: string; onFilter: (name: s
     <div className="shelf-views">
       <Menu
         trigger={
-          <IconButton label="Sort books" side="bottom">
-            <ArrowDownWideNarrow size={19} />
-          </IconButton>
+          <button
+            className={cx('sort-btn', settings.sort !== 'manual' && 'sorted')}
+            aria-label="Sort books"
+            aria-description={sorts[settings.sort]}
+            title={'Sort books · ' + sorts[settings.sort]}
+          >
+            <ArrowDownWideNarrow size={18} />
+            {settings.sort !== 'manual' && <span>{sorts[settings.sort]}</span>}
+          </button>
         }
       >
         <MenuLabel>Sort by</MenuLabel>
@@ -270,14 +263,15 @@ export function Shelf({
   const [query, setQuery] = useState('')
   const [dialog, setDialog] = useState<ShelfDialog>()
   const [selection, setSelection] = useState<string[]>([])
-  const [canScroll, setCanScroll] = useState({ left: false, right: false })
   const [scrolled, setScrolled] = useState(false)
   const scroll = useRef<HTMLDivElement>(null),
-    tabs = useRef<HTMLDivElement>(null),
+    tabs = useRef<HTMLElement>(null),
     search = useRef<HTMLInputElement>(null)
   const anchor = useRef<string>('')
   const suppress = useRef(false)
   const folder = folders.find((f) => f.id === filter)
+  const specialFilter =
+    filter === 'loose' ? 'Not in a folder' : filter === 'finished' ? 'Finished' : undefined
   const previousFolders = useRef(folders)
   const destination = folder?.id ?? (filter === 'favorites' ? 'favorites' : null)
   const list = settings.view === 'list'
@@ -427,14 +421,6 @@ export function Shelf({
       save()
     }
   }, [query, filter, opened, configure])
-  const edges = () => {
-    const el = tabs.current
-    if (el)
-      setCanScroll({
-        left: el.scrollLeft > 1,
-        right: el.scrollWidth - el.scrollLeft - el.clientWidth > 2,
-      })
-  }
   useLayoutEffect(() => {
     const el = tabs.current
     if (!el) return
@@ -446,11 +432,8 @@ export function Shelf({
     const reveal = created
       ? el.querySelector('[data-folder-id="' + CSS.escape(created.id) + '"]')
       : el.querySelector('.folder-tab.chosen')
-    const sync = () => {
-      // Keep the edit button clear of the scroll arrows as the row narrows.
-      reveal?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      edges()
-    }
+    if (!reveal) return
+    const sync = () => reveal.scrollIntoView({ block: 'nearest' })
     const observer = new ResizeObserver(sync)
     observer.observe(el)
     sync()
@@ -541,174 +524,141 @@ export function Shelf({
         }
       }}
     >
+      <aside className="shelf-sidebar" aria-label="Library sidebar">
+        <h1 className="brand drag-region">
+          <Logo />
+          <span className="wordmark">Rillo</span>
+        </h1>
+        <nav className="shelf-filters" aria-label="Library views">
+          {filters.map(({ id, name, icon: Icon }) => (
+            <button
+              key={id}
+              aria-label={name}
+              aria-pressed={filter === id}
+              className={cx('tab', id === filter && 'chosen', target === id && 'drop-target')}
+              data-drop-folder={id === 'reading' ? undefined : id}
+              onClick={() => chooseFilter(id)}
+            >
+              <Icon size={18} />
+              <span>{name}</span>
+            </button>
+          ))}
+        </nav>
+        <h2 className="folder-heading">Folders</h2>
+        <nav aria-label="Folders" className="shelf-tabs" ref={tabs}>
+          {folders.map((f) => (
+            <div
+              key={f.id}
+              data-folder-id={f.id}
+              data-drop-folder={f.id}
+              className={cx(
+                'folder-tab',
+                insert('folder', f.id),
+                dragFolder?.id === f.id && 'moving',
+                target === f.id && 'drop-target',
+                filter === f.id && 'chosen',
+              )}
+            >
+              <button
+                aria-pressed={filter === f.id}
+                className={cx('tab', filter === f.id && 'chosen')}
+                onPointerDown={(e) => begin(e, { kind: 'folder', id: f.id })}
+                onClick={() => chooseFilter(f.id)}
+                onContextMenu={(e) => {
+                  e.preventDefault()
+                  setDialog({ kind: 'folder', folder: f })
+                }}
+                title={f.name}
+              >
+                <FolderIcon size={21} color={f.color} />
+                <span className="ellipsis">{f.name}</span>
+              </button>
+              {filter === f.id && (
+                <IconButton
+                  className="folder-more"
+                  label={'Edit ' + f.name}
+                  onClick={() => setDialog({ kind: 'folder', folder: f })}
+                >
+                  <Ellipsis size={15} />
+                </IconButton>
+              )}
+            </div>
+          ))}
+        </nav>
+        <Tip label="New folder" shortcut="⇧⌘N" side="bottom">
+          <button
+            className={cx('tab new-folder', target === 'new' && 'drop-target')}
+            onClick={folderDialog}
+            data-drop-folder="new"
+            aria-label="New folder"
+          >
+            <FolderPlus size={18} />
+            <span>New folder</span>
+          </button>
+        </Tip>
+        <div className="shelf-footer">
+          <Tip label="Settings" shortcut="⌘," side="top">
+            <button className="tab app-settings" onClick={showSettings}>
+              <Settings size={18} />
+              Settings
+            </button>
+          </Tip>
+          <UpdateButton />
+        </div>
+      </aside>
       <header className="shelf-header drag-region">
         <div className="shelf-inner">
-          <div className="shelf-heading">
-            <h1 className="brand">
-              <Logo size={31} />
-              Folio
-            </h1>
-            <nav
-              className="shelf-filters no-drag"
-              aria-label="Library views"
-              onMouseDown={(event) => {
-                // In compact search, blur would move the buttons before the click lands.
-                if (event.button === 0 && document.activeElement === search.current)
-                  event.preventDefault()
-              }}
-            >
-              {filters.map(({ id, name, icon: Icon }) => (
+          <div className="shelf-actions">
+            <label className="shelf-search no-drag">
+              <Search size={17} />
+              <input
+                ref={search}
+                value={query}
+                aria-label="Search library"
+                autoComplete="off"
+                placeholder="Search books"
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  clear()
+                }}
+              />
+              {query ? (
+                <IconButton
+                  className="small"
+                  tip={false}
+                  label="Clear search"
+                  onClick={clearSearch}
+                >
+                  <X size={14} />
+                </IconButton>
+              ) : (
+                <kbd>{shortcutLabel('⌘ F')}</kbd>
+              )}
+            </label>
+            <div className="shelf-summary">
+              {specialFilter && (
                 <button
-                  key={id}
-                  aria-label={name}
-                  aria-pressed={filter === id}
-                  className={cx('tab', id === filter && 'chosen', target === id && 'drop-target')}
-                  data-drop-folder={id === 'reading' ? undefined : id}
-                  onClick={() => chooseFilter(id)}
+                  className="reset-filter"
+                  onClick={() => chooseFilter('all')}
+                  aria-label={'Clear filter, ' + specialFilter}
                 >
-                  <Icon size={18} />
-                  <span>{name}</span>
+                  {specialFilter}
+                  <X size={13} />
                 </button>
-              ))}
-            </nav>
-            <div className="shelf-actions">
-              <label className="shelf-search no-drag">
-                <Search size={17} />
-                <input
-                  ref={search}
-                  value={query}
-                  aria-label="Search library"
-                  autoComplete="off"
-                  placeholder="Search books"
-                  onChange={(e) => {
-                    setQuery(e.target.value)
-                    clear()
-                  }}
-                />
-                {query ? (
-                  <IconButton
-                    className="small"
-                    tip={false}
-                    label="Clear search"
-                    onClick={clearSearch}
-                  >
-                    <X size={14} />
-                  </IconButton>
-                ) : (
-                  <kbd>{shortcutLabel('⌘ F')}</kbd>
-                )}
-              </label>
-              <button
-                className="btn primary add-books"
-                onClick={() => addBooks(destination)}
-                disabled={importing}
-              >
-                <Plus size={18} />
-                Add books
-              </button>
-              <UpdateButton />
-              <IconButton
-                label="Settings"
-                shortcut="⌘,"
-                side="bottom"
-                className="app-settings"
-                onClick={showSettings}
-              >
-                <Settings size={20} />
-              </IconButton>
+              )}
+              <span className="book-count">
+                {visible.length} {visible.length === 1 ? 'book' : 'books'}
+              </span>
             </div>
-          </div>
-          <div className="shelf-nav no-drag">
-            <div className="shelf-tabs-holder">
-              <div className="tab-window">
-                {canScroll.left && (
-                  <div className="tab-scroll-left">
-                    <IconButton
-                      label="Earlier folders"
-                      onClick={() => tabs.current?.scrollBy({ left: -240, behavior: 'smooth' })}
-                    >
-                      <ChevronLeft size={16} />
-                    </IconButton>
-                  </div>
-                )}
-                <nav
-                  aria-label="Folders"
-                  className="shelf-tabs"
-                  ref={tabs}
-                  onScroll={edges}
-                  onWheel={(e) => {
-                    if (canScroll.left || canScroll.right) {
-                      if (Math.abs(e.deltaY) > Math.abs(e.deltaX))
-                        e.currentTarget.scrollLeft += e.deltaY
-                    }
-                  }}
-                >
-                  {folders.map((f) => (
-                    <div
-                      key={f.id}
-                      data-folder-id={f.id}
-                      data-drop-folder={f.id}
-                      className={cx(
-                        'folder-tab',
-                        insert('folder', f.id),
-                        dragFolder?.id === f.id && 'moving',
-                        target === f.id && 'drop-target',
-                        filter === f.id && 'chosen',
-                      )}
-                    >
-                      <button
-                        aria-pressed={filter === f.id}
-                        className={cx('tab', filter === f.id && 'chosen')}
-                        onPointerDown={(e) => begin(e, { kind: 'folder', id: f.id })}
-                        onClick={() => chooseFilter(f.id)}
-                        onContextMenu={(e) => {
-                          e.preventDefault()
-                          setDialog({ kind: 'folder', folder: f })
-                        }}
-                        title={f.name}
-                      >
-                        <FolderIcon size={24} color={f.color} />
-                        <span className="ellipsis">{f.name}</span>
-                      </button>
-                      {filter === f.id && (
-                        <IconButton
-                          className="folder-more"
-                          label={'Edit ' + f.name}
-                          onClick={() => setDialog({ kind: 'folder', folder: f })}
-                        >
-                          <Ellipsis size={15} />
-                        </IconButton>
-                      )}
-                    </div>
-                  ))}
-                </nav>
-                {canScroll.right && (
-                  <div className="tab-scroll-right">
-                    <IconButton
-                      label="More folders"
-                      onClick={() => tabs.current?.scrollBy({ left: 240, behavior: 'smooth' })}
-                    >
-                      <ChevronRight size={16} />
-                    </IconButton>
-                  </div>
-                )}
-              </div>
-              <Tip label="New folder" shortcut="⇧⌘N" side="bottom">
-                <button
-                  className={cx('tab new-folder', target === 'new' && 'drop-target')}
-                  onClick={folderDialog}
-                  data-drop-folder="new"
-                  aria-label="New folder"
-                >
-                  <FolderPlus size={18} />
-                  <span>New folder</span>
-                </button>
-              </Tip>
-            </div>
-            <span className="book-count">
-              {visible.length} {visible.length === 1 ? 'book' : 'books'}
-            </span>
             <ViewControls filter={filter} onFilter={chooseFilter} />
+            <button
+              className="btn primary add-books"
+              onClick={() => addBooks(destination)}
+              disabled={importing}
+            >
+              <Plus size={18} />
+              Add books
+            </button>
           </div>
         </div>
       </header>
@@ -721,23 +671,6 @@ export function Shelf({
         }}
       >
         <div className="shelf-inner">
-          {(filter === 'loose' || filter === 'finished' || settings.sort !== 'manual') && (
-            <div className="filter-subline">
-              {['loose', 'finished'].includes(filter) && (
-                <button onClick={() => chooseFilter('all')}>
-                  {filter === 'loose' ? 'Not in a folder' : 'Finished'}
-                  <X size={13} />
-                </button>
-              )}
-              {settings.sort !== 'manual' && (
-                <button onClick={() => configure({ sort: 'manual' })}>
-                  <Settings2 size={14} />
-                  {sorts[settings.sort]}
-                  <X size={13} />
-                </button>
-              )}
-            </div>
-          )}
           {visible.length ? (
             <section
               className={cx(
@@ -768,6 +701,7 @@ export function Shelf({
             </section>
           ) : (
             <ShelfEmpty
+              key={filter}
               query={query}
               filter={filter}
               reset={() => {

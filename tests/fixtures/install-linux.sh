@@ -6,6 +6,10 @@ trap 'echo "Linux install test failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends xvfb xauth fonts-liberation desktop-file-utils ./release/files/*.deb
 desktop-file-validate /usr/share/applications/folio-reader.desktop
+grep -Fxq 'Name=Rillo' /usr/share/applications/folio-reader.desktop
+grep -Fxq 'Icon=folio-reader' /usr/share/applications/folio-reader.desktop
+cmp dist/Rillo.png /usr/share/icons/hicolor/512x512/apps/folio-reader.png
+cmp dist/Rillo.png /opt/folio/resources/Rillo.png
 test "$(readlink -f /usr/bin/folio-reader)" = /opt/folio/Folio
 test -x /opt/folio/Folio
 test "$(stat -c '%a:%u:%g' /opt/folio/chrome-sandbox)" = 4755:0:0
@@ -57,7 +61,10 @@ test "$(stat -c '%a:%u:%g' /opt/folio-reader/chrome-sandbox)" = 4755:0:0
 test -z "$(find /opt/folio-reader \( ! -user root -o ! -group root -o -perm /022 \) -print -quit)"
 test "$(readlink -f /usr/local/bin/folio-reader)" = /opt/folio-reader/Folio
 desktop-file-validate /usr/local/share/applications/folio-reader.desktop
+grep -Fxq 'Name=Rillo' /usr/local/share/applications/folio-reader.desktop
+grep -Fxq 'Icon=/opt/folio-reader/resources/Rillo.png' /usr/local/share/applications/folio-reader.desktop
 cd "$GITHUB_WORKSPACE"
+cmp dist/Rillo.png /opt/folio-reader/resources/Rillo.png
 FOLIO_TEST_APP=/opt/folio-reader xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
 sudo /opt/folio-reader/uninstall.sh
 test ! -e /opt/folio-reader

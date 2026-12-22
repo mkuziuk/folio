@@ -1,4 +1,5 @@
 import { build as bundle } from 'esbuild'
+import { iconPng } from './icon-art.mjs'
 import { build } from 'vite'
 import react from '@vitejs/plugin-react'
 import { createHash } from 'node:crypto'
@@ -8,7 +9,7 @@ import { mkdir, cp, writeFile, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 if (process.platform === 'darwin' && process.arch !== 'arm64')
-  throw new Error('Building Folio on macOS requires Apple silicon and Arm64 Node.js.')
+  throw new Error('Building Rillo on macOS requires Apple silicon and Arm64 Node.js.')
 
 const renderer = resolve('dist/renderer')
 const options = {
@@ -48,6 +49,7 @@ for (const sample of catalog) {
 }
 await Promise.all([
   copy('resources/shelf', 'dist/shelf'),
+  writeFile('dist/Rillo.png', iconPng(512)),
   ...['cmaps', 'standard_fonts', 'wasm', 'iccs'].map((name) =>
     copy('node_modules/pdfjs-dist/' + name, renderer + '/pdf/' + name),
   ),
@@ -75,6 +77,5 @@ if (process.platform === 'darwin') {
   }
 } else {
   await import('./ocr.mjs')
-  if (process.platform === 'linux') await import('./icon.mjs')
 }
-console.log('Folio is ready.')
+console.log('Rillo is ready.')

@@ -281,7 +281,9 @@ test('keeps new folders accessible in a narrow window and opens a multi-word sea
     await expect(r.button(name)).toBeInViewport()
   }
   await expect(r.button('New folder')).toBeInViewport()
-  await expect(r.button('Earlier folders')).toBeVisible()
+  const folders = p.getByRole('navigation', { name: 'Folders' })
+  await expect.poll(() => folders.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  expect(await folders.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await expect(r.button('All books')).toBeInViewport()
   await r.size(1280, 875)
   await r.button('Literary essays').click()

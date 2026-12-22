@@ -129,9 +129,9 @@
   max-width: 330px;
   animation: fade-in 0.28s;
 }
-.companion-art {
-  color: var(--accent);
-  margin-bottom: 13px;
+.chat-welcome .rillo {
+  width: 68px;
+  margin-bottom: 16px;
 }
 .chat-welcome h2 {
   font: 500 24px/1.26 var(--serif);
@@ -799,9 +799,8 @@
   .chat-welcome {
     padding-block: 0;
   }
-  .companion-art {
-    width: 43px;
-    height: 38px;
+  .chat-welcome .rillo {
+    width: 46px;
     margin-bottom: 8px;
   }
   .suggestions {

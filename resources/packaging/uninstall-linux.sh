@@ -15,8 +15,8 @@ fail() { printf '%s\n' "$1" >&2; exit 1; }
     [ "$(stat -c '%u:%a' "$target")" = 0:755 ] &&
     [ "$(stat -c '%u:%a' "$target/.folio-install")" = 0:644 ] &&
     [ "$(cat "$target/.folio-install")" = app.folio.reader ] ||
-    fail 'No Folio archive installation found.'
+    fail 'No Rillo archive installation found.'
 if [ "$(readlink "$launcher" || true)" = "$target/Folio" ]; then rm -- "$launcher"; fi
 if [ "$(readlink "$desktop" || true)" = "$target/folio-reader.desktop" ]; then rm -- "$desktop"; fi
 rm -rf -- "$target"
-echo 'Removed the Folio application. Personal libraries are unchanged.'
+echo 'Removed the Rillo application. Personal libraries are unchanged.'

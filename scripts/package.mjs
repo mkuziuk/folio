@@ -17,7 +17,7 @@ if (
   throw new Error('Build on an Apple silicon Mac or on Windows or Linux with x64 or Arm64.')
 const root = resolve('dist/package')
 const out = resolve(mac ? 'dist/.packaged.noindex' : 'dist/packaged')
-const release = resolve('release', mac ? '.mac.noindex/Folio.app' : 'Folio')
+const release = resolve('release', mac ? '.mac.noindex/Rillo.app' : 'Folio')
 const pkg = JSON.parse(await readFile('package.json', 'utf8'))
 const { name, version, productName, main, author, description } = pkg
 const id = 'app.folio.reader'
@@ -70,7 +70,7 @@ const contentTypes = [
   ...types.map((t) => t[0]),
 ]
 const resources = ['shelf', 'native'].map((f) => resolve('dist', f))
-if (platform === 'linux') resources.push(resolve('dist/Folio.png'))
+if (platform === 'linux') resources.push(resolve('dist/Rillo.png'))
 resources.push(
   resolve('dist/Notices.txt'),
   resolve('node_modules/electron/dist/LICENSES.chromium.html'),
@@ -82,6 +82,8 @@ const [folder] = await packager({
   arch,
   overwrite: true,
   name: productName,
+  // Keep the installed Windows file associations and Linux launchers working.
+  executableName: mac ? productName : 'Folio',
   appVersion: version,
   appBundleId: id,
   appCategoryType: 'public.app-category.books',
@@ -93,14 +95,14 @@ const [folder] = await packager({
   },
   prune: false,
   asar: true,
-  icon: mac ? resolve('dist/Folio.icns') : windows ? resolve('dist/Folio.ico') : undefined,
+  icon: mac ? resolve('dist/Rillo.icns') : windows ? resolve('dist/Rillo.ico') : undefined,
   win32metadata: windows
-    ? { FileDescription: 'Folio book reader', ProductName: productName }
+    ? { FileDescription: productName + ' book reader', ProductName: productName }
     : undefined,
   extraResource: resources,
   osxSign: false,
   extendInfo: {
-    NSHumanReadableCopyright: 'Folio · A personal reader',
+    NSHumanReadableCopyright: productName + ' · A personal reader',
     NSRequiresAquaSystemAppearance: false,
     NSHighResolutionCapable: true,
     CFBundleDocumentTypes: [
@@ -114,7 +116,7 @@ const [folder] = await packager({
     UTImportedTypeDeclarations: imported,
   },
 })
-const app = mac ? join(folder, 'Folio.app') : folder
+const app = mac ? join(folder, productName + '.app') : folder
 if (mac) {
   const plist = join(app, 'Contents/Info.plist')
   const keys = run('/usr/bin/plutil', '-p', plist)
@@ -137,7 +139,7 @@ if (mac) {
 }
 const resourceDir = mac ? 'Contents/Resources' : 'resources'
 for (const required of [
-  mac ? 'Contents/MacOS/Folio' : windows ? 'Folio.exe' : 'Folio',
+  mac ? 'Contents/MacOS/' + productName : windows ? 'Folio.exe' : 'Folio',
   join(resourceDir, 'app.asar'),
   join(resourceDir, 'shelf/catalog.json'),
   join(resourceDir, 'Notices.txt'),

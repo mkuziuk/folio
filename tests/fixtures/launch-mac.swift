@@ -8,7 +8,7 @@ import Foundation
 unsetenv("ELECTRON_RUN_AS_NODE")
 
 let files = FileManager.default
-let bundle = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Folio.app")
+let bundle = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Rillo.app")
 let profile = files.temporaryDirectory.appendingPathComponent("Folio-\(UUID().uuidString)")
 let identifier = "app.folio.reader"
 let workspace = NSWorkspace.shared
@@ -36,7 +36,7 @@ func launch() throws -> Bool {
           Bundle(url: bundle)?.bundleIdentifier == identifier,
           try Data(contentsOf: bundle.appendingPathComponent("Contents/Resources/app.asar"))
             .range(of: Data("FOLIO_TEST_HIDDEN".utf8)) != nil else {
-        print("Expected an installed, closed Folio with offscreen test support.")
+        print("Expected an installed, closed Rillo with offscreen test support.")
         return false
     }
     try files.createDirectory(at: profile, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
@@ -68,7 +68,7 @@ func launch() throws -> Bool {
     let db = profile.appendingPathComponent("Folio.sqlite3")
     let ready = wait(30) { files.fileExists(atPath: db.path) || app.isTerminated }
     if app.isTerminated {
-        print("Folio exited before the launch check could finish.")
+        print("Rillo exited before the launch check could finish.")
         return false
     }
     guard app.terminate(), wait(15, until: { app.isTerminated }) else { return false }

@@ -85,7 +85,7 @@ export async function saveNote(
   if (mark.canvas && !mark.image) mark.type = 'note'
   signal.throwIfAborted()
   if (!(await put(mark, previous?.canvas?.key ?? null)))
-    throw new Error('Folio could not save the note.')
+    throw new Error('Rillo could not save the note.')
   return mark
 }
 

@@ -1,12 +1,12 @@
-Installing Folio
+Installing Rillo
 
-macOS may quarantine this download. Folio has no Apple Developer ID
+macOS may quarantine this download. Rillo has no Apple Developer ID
 or notarization, so you might not see an Open Anyway button.
 
-If macOS blocks Folio, eject this image and build a local copy with
+If macOS blocks Rillo, eject this image and build a local copy with
 Apple's Command Line Tools. The installer handles Node.js for you.
-https://github.com/mkuziuk/folio/blob/main/docs/install.md#build-on-your-mac
+https://github.com/mkuziuk/rillo/blob/main/docs/install.md#build-on-your-mac
 
-To use the disk image, verify the download, drag Folio into Applications
-and eject this image. Open Folio from Applications.
-https://github.com/mkuziuk/folio/blob/main/docs/install.md#using-a-dmg
+To use the disk image, verify the download, drag Rillo into Applications
+and eject this image. Open Rillo from Applications.
+https://github.com/mkuziuk/rillo/blob/main/docs/install.md#using-a-dmg

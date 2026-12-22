@@ -57,6 +57,8 @@ const silent = (file, ...extra) =>
 const apt = (file) => run('sudo', 'apt-get', 'install', '-y', '--no-install-recommends', file)
 const files = resolve('release/files')
 const localUpgrade = env.FOLIO_TEST_LOCAL_UPGRADE === 'true'
+// The last Folio client pins the old repository in its release signatures.
+const manualUpgrade = localUpgrade || env.FOLIO_BASE_VERSION === '1.9.1'
 const nextPackages = resolve('release/next')
 
 function checkInstall(version) {
@@ -118,14 +120,13 @@ async function update(folder, kind) {
     assert.equal(state.current, env.FOLIO_BASE_VERSION)
     assert.equal(state.kind, kind)
     const before = await seed(page)
-    if (localUpgrade) {
-      // The incoming package is built in this job. Exercise installation
-      // and the data migration without imitating a signed public release.
+    if (manualUpgrade) {
+      // Use this job's build or the independently verified release packages.
       const version = JSON.parse(read('package.json')).version
       assert.notEqual(version, state.current)
       const file = join(nextPackages, portable ? archive : setup)
       assert(statSync(file).isFile())
-      console.log('Local package migration', kind, state.current, '->', version)
+      console.log('Manual package migration', kind, state.current, '->', version)
       return { before, version, file }
     }
     const version = await prepare(page, kind)
@@ -238,7 +239,7 @@ if (!win) apt(result.file)
 else if (step === 'install') {
   const { file, sha256 } = result
   assert.equal(hash(file), sha256)
-  if (localUpgrade) assert.equal(file, join(nextPackages, setup))
+  if (manualUpgrade) assert.equal(file, join(nextPackages, setup))
   else {
     const folder = join(work, 'setup', 'Downloads')
     const entries = readdirSync(folder)
@@ -255,7 +256,7 @@ else if (step === 'install') {
     if (existsSync(log)) console.error(read(log).slice(-2000))
     throw error
   }
-  if (!localUpgrade) {
+  if (!manualUpgrade) {
     assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
     console.log('Setup exited normally with the Internet zone marker intact')
   }

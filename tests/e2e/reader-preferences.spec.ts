@@ -1,5 +1,123 @@
 import { test, expect } from './app'
 
+test('overlays a zoomed PDF without resizing, repainting or turning its pages', async ({
+  reader: r,
+}) => {
+  const p = r.page
+  await r.size(920, 660)
+  await r.pdf()
+  await r.go(2)
+  await r.button('Zoom in').click()
+  await expect(r.button('Page zoom')).toHaveText('125%')
+  const host = p.locator('.fixed-host')
+  const sheet = r.sheet(2)
+  const open = r.button('Table of contents')
+  const panel = p.getByRole('complementary', { name: 'Book navigation' })
+  const canvas = await sheet.locator('canvas').elementHandle()
+  await host.evaluate((el) => (el.scrollTop = 55))
+  const before = await sheet.boundingBox()
+  const top = await host.evaluate((el) => el.scrollTop)
+  expect(top).toBeGreaterThan(0)
+  await open.click()
+  await expect(panel).toBeVisible()
+  await expect(open).toHaveAttribute('aria-expanded', 'true')
+  expect(
+    await panel.evaluate((el) => {
+      const nav = el.getBoundingClientRect()
+      const bar = document.querySelector('.reader-bar')!.getBoundingClientRect()
+      const style = getComputedStyle(el)
+      return {
+        flush: nav.left === 0 && nav.top === bar.bottom && nav.bottom === innerHeight,
+        opaque: style.backgroundColor.startsWith('rgb(') && style.backdropFilter === 'none',
+        pageUnderneath: document.querySelector('.reader-stage')!.getBoundingClientRect().left === 0,
+      }
+    }),
+  ).toEqual({ flush: true, opaque: true, pageUnderneath: true })
+  for (const tab of ['Bookmarks', 'Notes', 'Contents']) {
+    await r.button(tab).click()
+    await expect(r.button(tab)).toHaveAttribute('aria-pressed', 'true')
+    expect(await sheet.boundingBox()).toEqual(before)
+    expect(await host.evaluate((el) => el.scrollTop)).toBe(top)
+  }
+  await r.button('Close navigation').focus()
+  await p.keyboard.press('Escape')
+  await expect(open).toBeFocused()
+  await p.keyboard.press('Enter')
+  await expect(panel).toBeVisible()
+  // An outside click dismisses the overlay without hitting the next-page edge.
+  await p.mouse.click(911, 320)
+  await expect(open).toHaveAttribute('aria-expanded', 'false')
+  await expect(sheet).toBeVisible()
+  await expect(r.button('Page zoom')).toHaveText('125%')
+  expect(await sheet.boundingBox()).toEqual(before)
+  expect(await canvas.evaluate((el) => el.isConnected)).toBe(true)
+  await open.click()
+  await expect(panel).toBeVisible()
+  await r.button('Page zoom').focus()
+  await expect(panel).toBeHidden()
+  await expect(r.button('Page zoom')).toBeFocused()
+  await r.size(760, 540)
+  await r.button('Ask Codex').click()
+  await expect(p.locator('.chat-top')).toBeVisible()
+  await open.click()
+  await expect(panel).toBeVisible()
+  expect(
+    await panel.evaluate(
+      (el) =>
+        el.getBoundingClientRect().right ===
+        document.querySelector('.chat-pane')!.getBoundingClientRect().left,
+    ),
+  ).toBe(true)
+  await p.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
+  await expect(r.button('Page zoom')).toHaveText('125%')
+  await expect(sheet).toBeVisible()
+})
+
+test('keeps the EPUB text, line breaks and pagination fixed under book navigation', async ({
+  reader: r,
+}) => {
+  await r.size(840, 650)
+  await r.open('Moby Dick')
+  const p = r.page
+  const paragraph = p.locator('.flow-book p').filter({ hasText: 'Call me Ishmael.' }).first()
+  await expect(paragraph).toBeInViewport()
+  const layout = () =>
+    paragraph.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return {
+        lines: [...range.getClientRects()].map(({ x, y, width, height }) => [x, y, width, height]),
+        font: getComputedStyle(el).fontSize,
+        page: document.querySelector<HTMLElement>('[aria-label="Go to page"]')!.innerText,
+      }
+    })
+  const original = await layout()
+  await r.button('Table of contents').click()
+  await expect(r.button('Close navigation')).toBeVisible()
+  expect(await layout()).toEqual(original)
+  await r.button('Close navigation').click()
+  await expect(r.button('Table of contents')).toHaveAttribute('aria-expanded', 'false')
+  expect(await layout()).toEqual(original)
+  await r.button('Table of contents').click()
+  const chapter = p.locator('.chapter-row').nth(40)
+  await chapter.click()
+  await expect(r.button('Close navigation')).toBeHidden()
+  await expect(r.button('Go to page')).not.toHaveText(original.page)
+  await r.button('Table of contents').click()
+  await expect(chapter).toBeInViewport({ ratio: 1 })
+  // When reopening mid-book, the header must not cut through a line of type.
+  const clipped = await p.locator('.book-panel-body').evaluate((list) => {
+    const top = list.getBoundingClientRect().top
+    const range = document.createRange()
+    return [...list.querySelectorAll('.chapter-row')].some((row) => {
+      range.selectNodeContents(row)
+      return [...range.getClientRects()].some((line) => line.top < top && line.bottom > top)
+    })
+  })
+  expect(clipped).toBe(false)
+})
+
 test('remembers the last tab and open state per book without saving searches', async ({
   reader: r,
 }) => {

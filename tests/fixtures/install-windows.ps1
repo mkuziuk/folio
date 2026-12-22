@@ -1,12 +1,14 @@
 # Exercise per-user setup, upgrades, removal and the portable ZIP on a fresh runner.
 $ErrorActionPreference = 'Stop'
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
-    throw 'This test installs and uninstalls Folio. Use a disposable GitHub runner.'
+    throw 'This test installs and uninstalls Rillo. Use a disposable GitHub runner.'
 }
 $target = Join-Path $env:LOCALAPPDATA 'Programs\Folio'
-$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Folio.lnk'
-$association = 'HKCU:\Software\Classes\Applications\Folio.exe\shell\open\command'
-foreach ($path in @($target, $shortcut, $association)) {
+$shortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Rillo.lnk'
+$oldShortcut = Join-Path ([Environment]::GetFolderPath('Programs')) 'Folio.lnk'
+$application = 'HKCU:\Software\Classes\Applications\Folio.exe'
+$association = Join-Path $application 'shell\open\command'
+foreach ($path in @($target, $shortcut, $oldShortcut, $application)) {
     if (Test-Path -LiteralPath $path) { throw "Expected a clean runner, found $path" }
 }
 
@@ -25,6 +27,10 @@ $setup = (Get-Item release/files/*-Setup.exe).FullName
 $exe = Join-Path $target 'Folio.exe'
 Invoke-FolioSetup $setup
 if (-not (Test-Path -LiteralPath $shortcut)) { throw 'Missing Start menu shortcut' }
+if ((Get-Item -LiteralPath $exe).VersionInfo.ProductName -ne 'Rillo') { throw 'Unexpected app name' }
+if ((Get-Item -LiteralPath $application).GetValue('FriendlyAppName') -ne 'Rillo') {
+    throw 'Unexpected Open With name'
+}
 if ((Get-Item -LiteralPath $association).GetValue('') -ne ('"' + $exe + '" "%1"')) {
     throw 'Unexpected Open With command'
 }
@@ -33,7 +39,11 @@ foreach ($file in @($setup, $exe)) {
     Write-Host "$file Authenticode status: $($signature.Status)"
     if ($signature.Status -notin @('Valid','NotSigned')) { throw 'Invalid Authenticode signature' }
 }
+# A previous release used this name for the same shortcut.
+Copy-Item -LiteralPath $shortcut -Destination $oldShortcut
 Invoke-FolioSetup $setup
+if (Test-Path -LiteralPath $oldShortcut) { throw 'Duplicate shortcut after upgrade' }
+if (-not (Test-Path -LiteralPath $shortcut)) { throw 'Upgrade lost the Start menu shortcut' }
 Test-FolioBuild $target
 $hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
 Invoke-FolioSetup (Join-Path $target 'unins000.exe')

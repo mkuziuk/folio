@@ -18,15 +18,16 @@ func run(_ program: String, _ arguments: [String]) throws {
     guard child.terminationStatus == 0 else { throw Failure("\(program) failed.") }
 }
 
-func verify(_ app: URL) throws -> String {
+func verify(_ app: URL, newBuild: Bool = false) throws -> String {
     let attributes = try files.attributesOfItem(atPath: app.path)
     let plist = try Data(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
     let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
     guard attributes[.type] as? FileAttributeType == .typeDirectory,
           info?["CFBundleIdentifier"] as? String == "app.folio.reader",
-          info?["CFBundleExecutable"] as? String == "Folio",
+          let binary = info?["CFBundleExecutable"] as? String,
+          binary == "Rillo" || (!newBuild && binary == "Folio"),
           let version = info?["CFBundleShortVersionString"] as? String
-    else { throw Failure("Expected a Folio app bundle at \(app.path).") }
+    else { throw Failure("Expected a Rillo app bundle at \(app.path).") }
     try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
     return version
 }
@@ -34,7 +35,7 @@ func verify(_ app: URL) throws -> String {
 // Never report success after copying a quarantined download into Applications.
 // Check the new bundle only. An existing blocked copy may be replaced explicitly.
 func checkLocalBuild(_ app: URL) throws {
-    for path in [app.path, app.appendingPathComponent("Contents/MacOS/Folio").path] {
+    for path in [app.path, app.appendingPathComponent("Contents/MacOS/Rillo").path] {
         if getxattr(path, "com.apple.quarantine", nil, 0, 0, XATTR_NOFOLLOW) >= 0 {
             throw Failure("macOS marked this build as quarantined. No app was installed. See the local build instructions in docs/install.md.")
         }
@@ -45,19 +46,21 @@ func checkLocalBuild(_ app: URL) throws {
 }
 
 let env = ProcessInfo.processInfo.environment
-let personal = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Folio.app")
-let shared = URL(fileURLWithPath: "/Applications/Folio.app")
 let userOnly = env["FOLIO_INSTALL_USER_ONLY"] == "1"
+let personal = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
+let shared = URL(fileURLWithPath: "/Applications")
+// Upgrade in place so the old path, Dock shortcuts and atomic rollback still work.
+let locations = (userOnly ? [personal] : [personal, shared]).flatMap { folder in
+    ["Rillo.app", "Folio.app"].map { folder.appendingPathComponent($0) }
+}
 
-// Keep updates in the same folder. New installations prefer the visible,
-// system-wide Applications folder whenever it is writable without sudo.
 func destination() throws -> URL {
-    if userOnly { return personal }
-    let installed = [personal, shared].filter { files.fileExists(atPath: $0.path) }
+    let installed = locations.filter { files.fileExists(atPath: $0.path) }
     guard installed.count < 2 else {
-        throw Failure("Folio is installed in both /Applications and ~/Applications. Keep one copy and retry.")
+        throw Failure("More than one copy of Rillo or Folio is installed. Keep one copy and retry.")
     }
-    return installed.first ?? (files.isWritableFile(atPath: "/Applications") ? shared : personal)
+    let folder = !userOnly && files.isWritableFile(atPath: shared.path) ? shared : personal
+    return installed.first ?? folder.appendingPathComponent("Rillo.app")
 }
 
 // Launch Services can accept a request even if Electron exits before it
@@ -88,7 +91,7 @@ func launch(_ target: URL, expecting version: String? = nil) throws {
     var environment = version == nil ? [:] : ["FOLIO_UPDATE_ID": token]
     if userOnly && env["FOLIO_TEST_HIDDEN"] == "1" {
         let home = files.homeDirectoryForCurrentUser.path
-        guard target == personal, env["CFFIXED_USER_HOME"] == home, env["HOME"] == home else {
+        guard locations.contains(target), env["CFFIXED_USER_HOME"] == home, env["HOME"] == home else {
             throw Failure("Expected an isolated test installation.")
         }
         config.activates = false
@@ -121,7 +124,7 @@ func launch(_ target: URL, expecting version: String? = nil) throws {
             }
         }
     } while Date() < deadline
-    throw Failure("Timed out waiting for Folio to open the library.")
+    throw Failure("Timed out waiting for Rillo to open the library.")
 }
 
 func install() throws {
@@ -131,8 +134,8 @@ func install() throws {
         throw Failure("Usage: npm run install:mac [-- --replace]")
     }
     let root = URL(fileURLWithPath: files.currentDirectoryPath)
-    let source = root.appendingPathComponent(handoff ? "Folio.app" : "release/.mac.noindex/Folio.app")
-    let version = try verify(source)
+    let source = root.appendingPathComponent(handoff ? "Folio.app" : "release/.mac.noindex/Rillo.app")
+    let version = try verify(source, newBuild: true)
     try checkLocalBuild(source)
     let target: URL
     if handoff {
@@ -141,7 +144,7 @@ func install() throws {
               let temp = env["TMPDIR"],
               root.deletingLastPathComponent().resolvingSymlinksInPath().path ==
                 URL(fileURLWithPath: temp).resolvingSymlinksInPath().path,
-              let location = (userOnly ? [personal] : [personal, shared]).first(where: { $0.path == args[2] }) else {
+              let location = locations.first(where: { $0.path == args[2] }) else {
             throw Failure("The installed application or update version has changed.")
         }
         target = location
@@ -152,11 +155,11 @@ func install() throws {
     try files.createDirectory(at: applications, withIntermediateDirectories: true)
     let existing = files.fileExists(atPath: target.path)
     if existing && args.isEmpty {
-        throw Failure("Folio is already installed. To update, quit Folio and run npm run install:mac -- --replace.")
+        throw Failure("\(target.lastPathComponent) is already installed. To update, quit the reader and run npm run install:mac -- --replace.")
     }
     let prior = existing ? try verify(target) : nil
     if let prior = prior, prior.compare(version, options: .numeric) == .orderedDescending {
-        throw Failure("Folio \(prior) is newer than \(version). Keeping the installed app.")
+        throw Failure("The installed version \(prior) is newer than \(version). Keeping the installed app.")
     }
     if handoff && (prior == nil || prior == version) {
         throw Failure("The new version must be newer than the installed app.")
@@ -167,14 +170,14 @@ func install() throws {
     try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     var keepBackup = false
     defer { if !keepBackup { try? files.removeItem(at: staging) } }
-    let copy = staging.appendingPathComponent("Folio.app")
+    let copy = staging.appendingPathComponent("Rillo.app")
     if handoff {
         // Move the private build out of the reader’s staging folder before cleanup.
         try files.moveItem(at: source, to: copy)
     } else {
         try run("/usr/bin/ditto", [source.path, copy.path])
     }
-    guard try verify(copy) == version else { throw Failure("The copied version changed.") }
+    guard try verify(copy, newBuild: true) == version else { throw Failure("The copied version changed.") }
     try checkLocalBuild(copy)
     if handoff {
         // The reader only closes after all copying and permission checks pass.
@@ -192,12 +195,12 @@ func install() throws {
     }
     if existing {
         guard NSRunningApplication.runningApplications(withBundleIdentifier: "app.folio.reader").isEmpty else {
-            throw Failure("Quit Folio before updating.")
+            throw Failure("Quit the reader before updating.")
         }
     }
     let mode = UInt32(existing ? RENAME_SWAP : RENAME_EXCL)
     guard renamex_np(copy.path, target.path, mode) == 0 else {
-        throw Failure("Could not install Folio: \(String(cString: strerror(errno))).")
+        throw Failure("Could not install Rillo: \(String(cString: strerror(errno))).")
     }
     if handoff {
         unsetenv("ELECTRON_RUN_AS_NODE")
@@ -216,8 +219,8 @@ func install() throws {
             throw error
         }
     } else {
-        print("Installed Folio \(version) at \(target.path)")
-        print("Open \(target == personal ? "~/Applications" : "/Applications") in Finder and double-click Folio.")
+        print("Installed Rillo \(version) at \(target.path)")
+        print("Open \(target.lastPathComponent) in Finder.")
     }
 }
 

@@ -4,21 +4,25 @@ set -euo pipefail
 [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
 export FOLIO_INSTALL_USER_ONLY=1
 mount="$RUNNER_TEMP/FolioMount"
-copy="$RUNNER_TEMP/Installed Apps/Folio.app"
+copy="$RUNNER_TEMP/Installed Apps/Rillo.app"
 download="$RUNNER_TEMP/Browser download"
-blocked="$download/release/.mac.noindex/Folio.app"
-installed="$HOME/Applications/Folio.app"
-[[ ! -e "$installed" && ! -L "$installed" ]]
+blocked="$download/release/.mac.noindex/Rillo.app"
+installed="$HOME/Applications/Rillo.app"
+[[ ! -e "$installed" && ! -L "$installed" && ! -e "$HOME/Applications/Folio.app" ]]
 mkdir -p "$mount" "$RUNNER_TEMP/Installed Apps" "$download/release/.mac.noindex"
 
 copy_from_disk() (
   hdiutil attach -nobrowse -readonly -noautoopen -mountpoint "$mount" "$1"
   trap 'hdiutil detach "$mount"' EXIT
   test "$(readlink "$mount/Applications")" = /Applications
-  cmp resources/packaging/install-mac.txt "$mount/Install Folio.txt"
-  codesign --verify --deep --strict "$mount/Folio.app"
-  test "$(lipo -archs "$mount/Folio.app/Contents/MacOS/Folio")" = arm64
-  ditto "$mount/Folio.app" "$2"
+  cmp resources/packaging/install-mac.txt "$mount/Install Rillo.txt"
+  codesign --verify --deep --strict "$mount/Rillo.app"
+  local info="$mount/Rillo.app/Contents/Info.plist"
+  test "$(plutil -extract CFBundleDisplayName raw "$info")" = Rillo
+  test "$(plutil -extract CFBundleIdentifier raw "$info")" = app.folio.reader
+  cmp dist/Rillo.icns "$mount/Rillo.app/Contents/Resources/$(plutil -extract CFBundleIconFile raw "$info")"
+  test "$(lipo -archs "$mount/Rillo.app/Contents/MacOS/Rillo")" = arm64
+  ditto "$mount/Rillo.app" "$2"
   codesign --verify --deep --strict "$2"
 )
 

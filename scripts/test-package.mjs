@@ -3,13 +3,14 @@ import { resolve } from 'node:path'
 
 const packaged =
   process.env.FOLIO_TEST_APP ||
-  resolve('release', process.platform === 'darwin' ? '.mac.noindex/Folio.app' : 'Folio')
+  resolve('release', process.platform === 'darwin' ? '.mac.noindex/Rillo.app' : 'Folio')
 execFileSync(
   process.execPath,
   [
     'node_modules/@playwright/test/cli.js',
     'test',
     'distribution.spec.ts',
+    'library-layout.spec.ts',
     'updates.spec.ts',
     'reference-folder.spec.ts',
     'full-access.spec.ts',

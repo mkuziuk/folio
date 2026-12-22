@@ -27,7 +27,7 @@ import {
 import type { Book, Chat, Clip, Location, Mark, Message } from '../../shared/model'
 import type { ReadingState, ViewPort } from '../reader/viewer'
 import { chatPanelWidth } from '../reader/viewer'
-import { Busy, Confirm, IconButton, Modal, Pop, cx, useCurrent } from '../components/UI'
+import { Busy, Confirm, IconButton, Logo, Modal, Pop, cx, useCurrent } from '../components/UI'
 import { useApp } from '../state'
 import { conversationMarkdown } from '../notes'
 import { Composer } from './Composer'
@@ -298,27 +298,7 @@ function Welcome({
   ]
   return (
     <section className="chat-welcome">
-      <svg
-        viewBox="0 0 64 58"
-        width="57"
-        height="51"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="companion-art"
-        aria-hidden="true"
-      >
-        <path d="M5 18Q18 17 30 25v25Q18 42 5 43Z" fill="currentColor" fillOpacity=".08" />
-        <path d="M30 50q11-8 25-7V25M13 18v-6q10 .5 17 9M30 49q6-10 18-12V27" />
-        <path
-          d="M43.5 3c1.4 8.6 3.2 10.8 11 12-7.8 1.4-9.6 3.5-11 12-1.6-8.5-3.1-10.6-11-12 7.9-1.2 9.4-3.4 11-12Z"
-          fill="currentColor"
-          fillOpacity=".17"
-        />
-        <path d="M57 4v6m-3-3h6" />
-      </svg>
+      <Logo blink />
       <h2>{focused ? 'Ask about your selection' : 'What are you curious about?'}</h2>
       <p>
         {focused

@@ -35,8 +35,9 @@ import type { MenuCommand, Folio } from '../shared/api'
 const hiddenTest = process.env.FOLIO_TEST_HIDDEN === '1' && !!process.env.FOLIO_USER_DATA
 if (hiddenTest && process.platform === 'darwin') app.setActivationPolicy('accessory')
 const isMac = process.platform === 'darwin'
-app.setName('Folio')
+app.setName('Rillo')
 if (process.platform === 'win32') app.setAppUserModelId('app.folio.reader')
+// Keep the original profile, database and renderer origin across the rename.
 const home = process.env.FOLIO_USER_DATA || join(app.getPath('appData'), 'Folio Reader')
 mkdirSync(home, { recursive: true, mode: 0o700 })
 app.setPath('userData', home)
@@ -174,7 +175,7 @@ function installMenus() {
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       {
-        label: 'Folio',
+        label: 'Rillo',
         submenu: [
           { role: 'about' },
           {
@@ -249,7 +250,7 @@ function installMenus() {
         ],
       },
       ...macOnly({ role: 'windowMenu' }),
-      { role: 'help', submenu: [item('Folio Guide & Shortcuts', 'help', 'CommandOrControl+/')] },
+      { role: 'help', submenu: [item('Rillo Guide & Shortcuts', 'help', 'CommandOrControl+/')] },
     ]),
   )
 }
@@ -277,14 +278,14 @@ function createWindow() {
     minHeight: 540,
     show: false,
     backgroundColor: '#faf9f7',
-    title: 'Folio',
+    title: 'Rillo',
     focusable: !hiddenTest,
     skipTaskbar: hiddenTest,
     paintWhenInitiallyHidden: true,
     titleBarStyle: isMac ? 'hiddenInset' : 'default',
     trafficLightPosition: isMac ? { x: 21, y: 21 } : undefined,
     autoHideMenuBar: !isMac,
-    icon: process.platform === 'linux' ? join(assets, 'Folio.png') : undefined,
+    icon: process.platform === 'linux' || !app.isPackaged ? join(assets, 'Rillo.png') : undefined,
     fullscreenable: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.cjs'),
@@ -678,6 +679,7 @@ if (!app.requestSingleInstanceLock()) {
     ingest()
   })
   app.whenReady().then(() => {
+    if (isMac && !app.isPackaged && !hiddenTest) app.dock?.setIcon(join(assets, 'Rillo.png'))
     storage = new Storage(home, join(assets, 'shelf'))
     codex = new Codex(
       join(home, 'Reading Room'),

@@ -130,7 +130,7 @@ async function parseEbook(
 function friendly(e: unknown, info: FileInfo) {
   const detail = errorMessage(e)
   if (/DRM|encrypted|encryption|protected|password/i.test(detail))
-    return new Error('This edition is protected. Import an unlocked copy to read it in Folio.')
+    return new Error('This edition is protected. Import an unlocked copy to read it in Rillo.')
   if (
     /Cannot read properties|is not a function|missing .*header|ZIP file|not a valid|XML parsing|Invalid PDF/i.test(
       detail,

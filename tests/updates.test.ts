@@ -7,6 +7,7 @@ import {
   candidate,
   fileName,
   isNewer,
+  releaseProject,
   updateKind,
   verifyRelease,
   type Release,
@@ -40,7 +41,14 @@ afterEach(async () => {
   await Promise.all(temp.splice(0).map((path) => rm(path, { recursive: true, force: true })))
 })
 
-describe('stable Folio updates', () => {
+describe('stable Rillo updates', () => {
+  it('pins the signed repository at the release that preceded the rename', () => {
+    expect(releaseProject('1.9.1')).toBe('https://github.com/mkuziuk/folio')
+    expect(releaseProject('1.9.2')).toBe('https://github.com/mkuziuk/rillo')
+    expect(releaseProject('1.10.0')).toBe('https://github.com/mkuziuk/rillo')
+    expect(releaseProject('2.0.0')).toBe('https://github.com/mkuziuk/rillo')
+    expect(() => releaseProject('1.9.1-preview')).toThrow()
+  })
   it('orders numeric components and excludes invalid tags, drafts and previews', () => {
     expect(isNewer('1.10.0', '1.9.9')).toBe(true)
     for (const v of [
@@ -101,11 +109,18 @@ describe('stable Folio updates', () => {
   })
   it('only updates an installed Mac bundle', () => {
     if (process.platform === 'win32') return
-    const binary = '/Folio.app/Contents/MacOS/Folio'
-    for (const path of ['/Applications', '/Users/me/Applications'])
-      expect(installedMac(path + binary, '/Users/me')).toBe(path + '/Folio.app')
-    for (const path of ['/Volumes/Folio', '/Users/me/Downloads', '/tmp', '/Applications/Sub'])
-      expect(installedMac(path + binary, '/Users/me')).toBeUndefined()
+    for (const [bundle, binary] of [
+      ['Rillo', 'Rillo'],
+      ['Folio', 'Folio'],
+      ['Folio', 'Rillo'],
+    ]) {
+      const suffix = '/' + bundle + '.app/Contents/MacOS/' + binary
+      for (const path of ['/Applications', '/Users/me/Applications'])
+        expect(installedMac(path + suffix, '/Users/me')).toBe(path + '/' + bundle + '.app')
+      for (const path of ['/Volumes/Rillo', '/Users/me/Downloads', '/tmp', '/Applications/Sub'])
+        expect(installedMac(path + suffix, '/Users/me')).toBeUndefined()
+    }
+    expect(installedMac('/Applications/Rillo.app/Contents/MacOS/Other')).toBeUndefined()
   })
   it('checks the real public Sigstore record and fails closed on tampering, replay or missing evidence', () => {
     expect(verifyRelease(release, proof).commit).toBe(commit)
@@ -138,8 +153,8 @@ describe('stable Folio updates', () => {
     vi.stubGlobal('fetch', fetcher)
     expect((await network.checkRelease('1.2.1', 'mac', 'arm64', signal))?.commit).toBe(commit)
     expect(fetcher.mock.calls.map((c) => c[0])).toEqual([
-      'https://api.github.com/repos/mkuziuk/folio/releases/latest',
-      'https://api.github.com/repos/mkuziuk/folio/attestations/sha256:' + release.hash,
+      'https://api.github.com/repos/mkuziuk/rillo/releases/latest',
+      'https://api.github.com/repos/mkuziuk/rillo/attestations/sha256:' + release.hash,
     ])
     fetcher.mockResolvedValueOnce(
       new Response(null, { status: 302, headers: { location: 'https://example.org/not-github' } }),

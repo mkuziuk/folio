@@ -55,7 +55,7 @@ jobs:
           FOLIO_STORE_IDENTITY: Folio.PackageTest
           FOLIO_STORE_PUBLISHER: CN=FolioTest
           FOLIO_STORE_PUBLISHER_NAME: Folio Test
-          FOLIO_STORE_DISPLAY_NAME: Folio Test
+          FOLIO_STORE_DISPLAY_NAME: Rillo Test
         run: node scripts/windows-store.mjs
       - name: Test Linux DEB and tar.gz with Chromium sandboxing
         if: runner.os == 'Linux'
@@ -125,4 +125,4 @@ jobs:
           sed -e "s|/releases/latest/download/|/releases/download/$GITHUB_REF_NAME/|g" \
             -e "s|/blob/main/|/blob/$GITHUB_REF_NAME/|g" docs/release.md > "$RUNNER_TEMP/notes.md"
           gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
-            --title "Folio ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" release/files/*
+            --title "Rillo ${GITHUB_REF_NAME#v}" --notes-file "$RUNNER_TEMP/notes.md" release/files/*

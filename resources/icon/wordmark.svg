@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780.48" height="352" viewBox="0 0 195.12 88" fill="currentColor">
+  <title>Rillo</title>
+  <g transform="translate(0 0) scale(0.965 1)">
+    <g transform="translate(0 0)">
+      <path fill-rule="evenodd" d="M0 16Q0 8 8 8H29C47 8 56 17 56 31.7Q56 47.7 41 53.4L56 68.4Q61 74.6 55.1 79Q48.9 84 43 77.3L25 55.4H16V72Q16 80.4 8 80.4Q0 80.4 0 72ZM16 21V42.3H28Q40.4 42.3 40.4 31.7Q40.4 21 28 21Z"/>
+    </g>
+    <g transform="translate(67.3 0)">
+      <path fill-rule="evenodd" d="M9.49 26h0.02q7.99 0 7.99 7.99v38.02q0 7.99 -7.99 7.99h-0.02q-7.99 0 -7.99 -7.99v-38.02q0 -7.99 7.99 -7.99Z"/>
+      <path fill-rule="evenodd" d="M0 11a9.5 9.5 0 1 1 19 0a9.5 9.5 0 1 1 -19 0Z"/>
+    </g>
+    <g transform="translate(95.7 0)">
+      <path fill-rule="evenodd" d="M0 12C0 1.4 16 1.4 16 12V72.5C16 83.1 0 83.1 0 72.5Z"/>
+    </g>
+    <g transform="translate(121.1 0)">
+      <path fill-rule="evenodd" d="M0 12C0 1.4 16 1.4 16 12V72.5C16 83.1 0 83.1 0 72.5Z"/>
+    </g>
+    <g transform="translate(145.2 0)">
+      <path fill-rule="evenodd" d="M0 52.8a28.5 28.4 0 1 1 57 0a28.5 28.4 0 1 1 -57 0ZM15.7 52.8a12.8 14.4 0 1 1 25.6 0a12.8 14.4 0 1 1 -25.6 0Z"/>
+    </g>
+  </g>
+</svg>

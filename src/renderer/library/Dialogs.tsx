@@ -246,8 +246,8 @@ export function Dialogs({
           }
           description={
             one
-              ? 'Folio will remove its copy, highlights, and conversations. The original file will stay in place.'
-              : 'Folio will remove its copies, highlights, and conversations. The original files will stay in place.'
+              ? 'Rillo will remove its copy, highlights, and conversations. The original file will stay in place.'
+              : 'Rillo will remove its copies, highlights, and conversations. The original files will stay in place.'
           }
           danger
           ok="Remove"

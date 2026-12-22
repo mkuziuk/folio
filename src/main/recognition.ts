@@ -66,7 +66,7 @@ export class Recognition {
           if (result.lines.length) task.preview(result.lines)
           return
         }
-        if (result.failed) task.reject(new Error('Folio couldn’t recognize this page.'))
+        if (result.failed) task.reject(new Error('Rillo couldn’t recognize this page.'))
         else task.resolve(result.lines)
         this.active = undefined
         this.run()

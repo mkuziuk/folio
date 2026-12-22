@@ -7,7 +7,7 @@ async function releases(r: ReaderApp, offlineFirst = false) {
     globalThis.fetch = async (url) => {
       if (String(url) === 'https://registry.npmjs.org/@openai%2Fcodex/latest')
         return Response.json({ name: '@openai/codex', version: '0.179.0' })
-      if (String(url) !== 'https://api.github.com/repos/mkuziuk/folio/releases/latest')
+      if (String(url) !== 'https://api.github.com/repos/mkuziuk/rillo/releases/latest')
         throw new Error('Unexpected request')
       if (++count === 1 && offline) throw new Error('offline')
       return Response.json({ tag_name: 'v' + current, draft: false, prerelease: false })
@@ -35,7 +35,7 @@ test('defaults to daily checks, keeps an opt-out across launches and can still c
   const auto = modal.getByRole('switch', { name: 'Check automatically' })
   await expect(auto).toBeChecked()
   await r.button('Try Again').click()
-  await expect(modal).toContainText('Folio is up to date')
+  await expect(modal).toContainText('Rillo is up to date')
   await auto.click()
   await expect(auto).not.toBeChecked()
   await r.button('Done').click()
@@ -57,7 +57,7 @@ test('defaults to daily checks, keeps an opt-out across launches and can still c
     const select = item.click as unknown as () => void
     select()
   })
-  await expect(r.page.locator('.software-update')).toContainText('Folio is up to date')
+  await expect(r.page.locator('.software-update')).toContainText('Rillo is up to date')
   const toggle = r.page.getByRole('switch', { name: 'Check automatically' })
   await expect(toggle).not.toBeChecked()
   await toggle.click()
@@ -107,7 +107,7 @@ test('announces a daily CLI update once, preserves the reminder and installs onl
   await r.page.locator('.shelf-update').click()
   const modal = r.page.locator('.software-update')
   await expect(modal).toContainText('Installed 0.178.0')
-  await expect(modal).toContainText('Folio is up to date')
+  await expect(modal).toContainText('Rillo is up to date')
   expect(
     await modal.evaluate(
       (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
@@ -168,7 +168,7 @@ test('combines app and CLI updates without covering the controls on a small scre
       codex: { phase: 'available', current: '0.178.0', latest: '0.179.0' },
     })
   })
-  await expect(r.page.locator('.toast')).toHaveText(/Folio and Codex CLI updates are available/)
+  await expect(r.page.locator('.toast')).toHaveText(/Rillo and Codex CLI updates are available/)
   await expect(r.page.locator('.shelf-update')).toHaveText('2 updates')
   await expect(r.button('Settings')).toBeInViewport({ ratio: 1 })
   await expect(r.button('Favorites')).toBeInViewport({ ratio: 1 })
@@ -192,7 +192,7 @@ test('starts a background check on a new profile and skips the registry without 
     process.env.FOLIO_CODEX = 'missing'
     const current = app.getVersion()
     globalThis.fetch = async (url) => {
-      if (String(url) !== 'https://api.github.com/repos/mkuziuk/folio/releases/latest')
+      if (String(url) !== 'https://api.github.com/repos/mkuziuk/rillo/releases/latest')
         throw new Error('Unexpected request')
       return Response.json({ tag_name: 'v' + current, draft: false, prerelease: false })
     }
@@ -210,7 +210,7 @@ test('starts a background check on a new profile and skips the registry without 
   await expect(r.page.locator('.shelf-update')).toHaveCount(0)
   await r.button('Settings').click()
   await r.button('Check for Updates').click()
-  await expect(r.page.locator('.software-update')).toContainText('Folio is up to date')
+  await expect(r.page.locator('.software-update')).toContainText('Rillo is up to date')
   await expect(r.button('Installation guide')).toBeVisible()
   await expect(r.button('Update Codex CLI')).toHaveCount(0)
 })

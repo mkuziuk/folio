@@ -39,7 +39,7 @@ async function installed(command: Command, signal: AbortSignal) {
   const version = /^codex-cli (\S+)$/.exec(output)?.[1]
   if (!version || !versionPattern.test(version))
     throw new UpdateError(
-      'Folio can only check stable Codex CLI versions. Use your installation manager.',
+      'Rillo can only check stable Codex CLI versions. Use your installation manager.',
     )
   return version
 }
@@ -96,7 +96,7 @@ export class CodexUpdates {
     if (action === 'install') {
       if (previous.phase !== 'available' || previous.manual || !previous.latest) return this.state
       if (this.options.busy()) {
-        this.set({ ...previous, detail: 'Finish the current reply or Folio installation first.' })
+        this.set({ ...previous, detail: 'Finish the current reply or Rillo installation first.' })
         return this.state
       }
     }
@@ -132,7 +132,7 @@ export class CodexUpdates {
           current = await installed(codexCommand(), signal)
           if (isNewer(latest, current))
             throw new UpdateError(
-              'Folio still finds Codex CLI ' + current + '. Check your installation and try again.',
+              'Rillo still finds Codex CLI ' + current + '. Check your installation and try again.',
             )
           this.set({ phase: 'updated', current, latest })
         }

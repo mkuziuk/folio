@@ -87,10 +87,16 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   // Search temporarily covers the book's navigation. Keep the last reading
   // tab and its visibility independently of a search query.
   const [searching, setSearching] = useState(false)
+  const navigationButton = useRef<HTMLButtonElement>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
   const navigation = (opened?.id === book.id ? opened : book).navigation
   const lastTab = navigation?.tab ?? 'contents'
   const panel: Panel | undefined = searching ? 'search' : navigation?.open ? lastTab : undefined
   const setPanel = (next?: Panel) => {
+    if (!next && document.activeElement?.closest('.book-panel')) {
+      const trigger = searching ? searchButton : navigationButton
+      trigger.current?.focus({ preventScroll: true })
+    }
     setSearching(next === 'search')
     if (next === 'search') return
     const tab = next ?? lastTab
@@ -193,6 +199,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const turn = (d: number) => {
     if (!picking) {
+      if (panel) setPanel(undefined)
       if (find.index !== undefined) find.close()
       closeSelection()
       port.current?.turn(d)
@@ -344,6 +351,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         turn(-1)
         break
       case 'readerSettings':
+        setPanel(undefined)
         setAppearance(true)
         setHideUI(false)
         break
@@ -384,6 +392,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       return
     if (e.metaKey || e.ctrlKey) {
       if (e.key.toLowerCase() === 'g') {
+        setPanel(undefined)
         setPager(true)
         e.preventDefault()
       }
@@ -585,6 +594,11 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       <div
         className="reading-pane"
         ref={pane}
+        onFocusCapture={(event) => {
+          // Reveal the book if Tab reaches it. Toggling inert on the whole
+          // book would force Chromium to restyle every chapter on each open.
+          if (panel && event.target.closest('.reader-stage,.reader-bottom')) setPanel(undefined)
+        }}
         onPointerMove={(e) => {
           if (hidden && (e.clientY < 44 || innerHeight - e.clientY < 36)) setHideUI(false)
         }}
@@ -604,18 +618,22 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             </Tip>
             <div className="reader-line" />
             <IconButton
+              ref={navigationButton}
               label="Table of contents"
               shortcut="⇧⌘T"
               side="bottom"
+              aria-expanded={!!panel && panel !== 'search'}
               active={!!panel && panel !== 'search'}
               onClick={() => showPanel(lastTab)}
             >
               <PanelLeft size={18} />
             </IconButton>
             <IconButton
+              ref={searchButton}
               label="Search book"
               side="bottom"
               shortcut="⌘F"
+              aria-expanded={panel === 'search'}
               active={panel === 'search'}
               onClick={() => showPanel('search')}
             >
@@ -688,6 +706,27 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
           </div>
         </header>
         <FindBar find={find} step={step} open={() => showPanel('search')} />
+        {panel && reading && port.current && (
+          <BookPanel
+            addNote={addNote}
+            scan={scan}
+            book={book}
+            port={port.current}
+            source={source}
+            reading={reading}
+            annotations={annotations}
+            tab={panel}
+            lastTab={lastTab}
+            change={setPanel}
+            close={() => setPanel(undefined)}
+            go={go}
+            ask={ask}
+            edit={edit}
+            zoom={showImage}
+            find={find}
+            pick={pick}
+          />
+        )}
         <section
           className="reader-stage"
           style={{
@@ -800,27 +839,6 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             )
           )}
         </footer>
-        {panel && reading && port.current && (
-          <BookPanel
-            addNote={addNote}
-            scan={scan}
-            book={book}
-            port={port.current}
-            source={source}
-            reading={reading}
-            annotations={annotations}
-            tab={panel}
-            lastTab={lastTab}
-            change={setPanel}
-            close={() => setPanel(undefined)}
-            go={go}
-            ask={ask}
-            edit={edit}
-            zoom={showImage}
-            find={find}
-            pick={pick}
-          />
-        )}
         {selection && (
           <SelectionMenu
             go={go}

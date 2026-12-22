@@ -32,7 +32,7 @@ async function request(url: string, signal: AbortSignal, asset: boolean) {
       redirect: 'manual',
       credentials: 'omit',
       headers: {
-        'User-Agent': 'Folio-Reader',
+        'User-Agent': 'Rillo-Reader',
         Accept: asset ? 'application/octet-stream' : 'application/vnd.github+json',
       },
     })
@@ -46,7 +46,7 @@ async function request(url: string, signal: AbortSignal, asset: boolean) {
       throw new UpdateError('GitHub is limiting update checks. Please try again later.')
     throw new UpdateError('The release is temporarily unavailable. Try again later.')
   }
-  throw new UpdateError('Folio refused an unexpected update address.')
+  throw new UpdateError('Rillo refused an unexpected update address.')
 }
 
 async function metadata(path: string, signal: AbortSignal): Promise<unknown> {
@@ -97,7 +97,7 @@ export async function download(
   report: Report,
 ) {
   await mkdir(downloads, { recursive: true })
-  const folder = await mkdtemp(join(downloads, 'Folio ' + release.version + '-'))
+  const folder = await mkdtemp(join(downloads, 'Rillo ' + release.version + '-'))
   const file = join(folder, release.name)
   const partial = file + '.part'
   const url = project + '/releases/download/v' + release.version + '/' + release.name
@@ -117,7 +117,7 @@ export async function download(
           throw new UpdateError('The update is larger than expected. Download stopped.')
         hash.update(chunk)
         const percent = Math.floor((received * 100) / release.size)
-        if (percent !== last) report('Downloading Folio ' + release.version, percent)
+        if (percent !== last) report('Downloading Rillo ' + release.version, percent)
         last = percent
         yield chunk
       }

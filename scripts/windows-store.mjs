@@ -1,6 +1,6 @@
 // Produce a Microsoft Store submission, separate from direct-download builds.
 // The Store supplies the trusted signature after certification.
-import { Resvg } from '@resvg/resvg-js'
+import { iconPng } from './icon-art.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -81,14 +81,12 @@ const stage = join(scratch, 'package')
 const output = resolve('release/store', 'Folio-' + version + '-' + arch + '.msix')
 try {
   await mkdir(join(stage, 'Assets'), { recursive: true })
-  const svg = await readFile('resources/icon/Folio.svg', 'utf8')
   for (const [label, size] of [
     ['Store', 50],
     ['Tile', 150],
     ['Small', 44],
   ]) {
-    const icon = new Resvg(svg, { fitTo: { mode: 'width', value: size } }).render()
-    await writeFile(join(stage, 'Assets', label + '.png'), icon.asPng())
+    await writeFile(join(stage, 'Assets', label + '.png'), iconPng(size))
   }
   await writeFile(join(stage, 'AppxManifest.xml'), manifest)
   await cp('release/Folio', join(stage, 'Folio'), {

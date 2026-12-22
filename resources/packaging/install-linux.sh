@@ -65,4 +65,4 @@ ln -sT "$target/folio-reader.desktop" "$desktop"
 made_desktop=yes
 mv -nT -- "$stage/app" "$target"
 [ ! -d "$stage/app" ] || fail "Destination changed during installation."
-echo 'Installed Folio. Open it from the applications menu or run folio-reader as a normal user.'
+echo 'Installed Rillo. Open it from the applications menu or run folio-reader as a normal user.'

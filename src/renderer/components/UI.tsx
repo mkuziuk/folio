@@ -1,3 +1,4 @@
+import rest from '../../../resources/icon/Rillo.png'
 import { shortcutLabel } from '../platform'
 import { forwardRef, useEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, ReactElement, ReactNode, Ref } from 'react'
@@ -417,27 +418,13 @@ export function Row({
     </div>
   )
 }
-export function Logo({ size = 25 }: { size?: number }) {
+export function Logo({ blink = false }: { blink?: boolean }) {
   return (
-    <svg
-      className="brand-icon"
-      width={size}
-      height={size}
-      viewBox="0 0 32 32"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path d="M2.4 7.5c4.3.2 9.2 1.8 12.1 5.3v14C11 24.3 7 23 2.4 22.7Z" fill="currentColor" />
-      <path
-        d="M29.6 7.5c-4.3.2-9.2 1.8-12.1 5.3v14c3.5-2.5 7.5-3.8 12.1-4.1Z"
-        fill="currentColor"
-      />
-      <path
-        d="M15.9 10.1C13.7 7.7 11 6.6 8.6 6V3.3c3.3.6 5.8 2.3 7.4 4.1 1.6-1.8 4.1-3.5 7.4-4.1V6c-2.4.6-5.1 1.7-7.3 4.1Z"
-        fill="currentColor"
-        opacity=".8"
-      />
-    </svg>
+    <span className="rillo" aria-hidden="true">
+      <span className={cx('rillo-art', blink && 'sleepy')}>
+        <img src={rest} alt="" draggable={false} />
+      </span>
+    </span>
   )
 }
 export function FolderIcon({ color = 'slate', size = 19 }: { color?: string; size?: number }) {

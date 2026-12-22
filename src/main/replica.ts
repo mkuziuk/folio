@@ -54,7 +54,7 @@ export async function kindleDocument(
     const header = await read(input, start, Math.min(248, size - start))
     if (header.readUInt16BE(12) !== 0)
       throw new Error(
-        'This Kindle book is protected. Import an unlocked edition to read it in Folio.',
+        'This Kindle book is protected. Import an unlocked edition to read it in Rillo.',
       )
     if (!replica) return
     if (header.toString('ascii', 16, 20) !== 'MOBI') invalid()

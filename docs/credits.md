@@ -1,16 +1,20 @@
-# Folio credits
+# Rillo credits
 
 ## README demos
 
-The [Folio demos](../README.md) and still images adapt the following works with cropped pages, annotations, plots and calculations. These demo images are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The [Rillo demos](../README.md) and still images adapt the following works with cropped pages, annotations, plots and calculations. These demo images are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 - **Pendulum graph.** Jiří Lebl, [*Notes on Diffy Qs: Differential Equations for Engineers*](https://www.jirka.org/diffyqs/), [version 6.12](https://github.com/jirilebl/diffyqs/releases/download/v6.12/diffyqs.pdf), pp. 366–367, Figures 8.7 and [8.8](https://www.jirka.org/diffyqs/html/nlinapps_section.html#fig_TvsT0). © 2008–2026 Jiří Lebl. Adapted under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - **Sine and its tangent.** Matthew Boelkins, with David Austin, Christina Safranski and Steven Schlicker, [*Active Calculus*, second edition](https://activecalculus.org/wp-content/uploads/2025/08/acs2e-8-7-25.pdf#page=522), p. 504 (PDF page 522), Figure 8.2.2. © 2012–2025 Matthew Boelkins. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - **Bernoulli’s approximation.** Marthe Schut, Paul Schut and André Heck, [*Kissing the cheeks of Huygens*](https://doi.org/10.1088/1361-6552/acd612), *Physics Education* **58** (2023) 045006, [p. 9, section 5.2](https://pure.uva.nl/ws/files/177958750/Kissing_the_cheeks_of_Huygens.pdf#page=10). DOI 10.1088/1361-6552/acd612. © 2023 The Authors. Published by IOP Publishing Ltd under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-The demos use Folio 1.8.2 with scripted Codex replies. Folio reads the source pages, follows the citation and saves the notes in a temporary library.
+The screenshots show Rillo running offscreen with a temporary library. The linked animations and comparison were recorded in Folio 1.8.2 before the rename. The books, equations and annotations are real. The Codex replies are scripted.
 
 Both percentages compare the period at a 60° release with the small-angle prediction. Evaluating Lebl’s integral gives a 7.32% increase. The leading correction in the paper gives (π/3)² / 16 ≈ 6.85%. Adding the next term, 11(π/3)⁴ / 3072, brings the estimate to 7.28%.
+
+## Rillo artwork
+
+The [Rest icon](../resources/icon/Rest.png) is an original illustration of a sleeping armadillo generated with the built-in image tool. Its curved bands echo a stack of pages. The [wordmark](../resources/icon/wordmark.svg) uses custom lettering. The [dark appearance](../resources/icon/rest-mask.svg) uses a mask over the same artwork. The README captures the brief blink from the empty shelf and Codex chat. It shows a still image when reduced motion is enabled.
 
 ## Included reading
 
@@ -31,10 +35,10 @@ The starter shelf includes complete editions from [Standard Ebooks](https://stan
 
 These editions include Standard Ebooks’ [CC0 dedication](https://creativecommons.org/publicdomain/zero/1.0/). The public-domain statements in the editions refer to the United States. Copyright terms elsewhere may differ.
 
-Nine custom shelf jackets were generated for Folio. _Pride and Prejudice_ displays the original Standard Ebooks jacket. The artwork appears on the shelf only. It does not replace the artwork in the books. See the [artwork and prompts](cover-art.md).
+Nine custom shelf jackets were generated for Rillo. _Pride and Prejudice_ displays the original Standard Ebooks jacket. The artwork appears on the shelf only. It does not replace the artwork in the books. See the [artwork and prompts](cover-art.md).
 
 ## Software
 
-Folio uses Electron, React, Radix UI, and Lucide. Thanks to the maintainers of [foliate-js](https://github.com/johnfactotum/foliate-js), [PDF.js](https://github.com/mozilla/pdf.js), [djvu-rs](https://github.com/matyushkin/djvu-rs), [Mammoth](https://github.com/mwilliamson/mammoth.js), zip.js, libarchive.js, fflate, DOMPurify, unified, remark, rehype, highlight.js, CodeMirror, KaTeX, and their dependencies. Apple Vision performs text recognition on macOS. Windows and Linux include [Tesseract.js Core](https://github.com/naptha/tesseract.js-core) and [English and Russian language data](https://github.com/naptha/tessdata) for offline recognition. Folio also uses [UTIF](https://github.com/photopea/UTIF.js) for TIFF images. The optional reading companion uses your own installation of Codex CLI.
+Rillo uses Electron, React, Radix UI, and Lucide. Thanks to the maintainers of [foliate-js](https://github.com/johnfactotum/foliate-js), [PDF.js](https://github.com/mozilla/pdf.js), [djvu-rs](https://github.com/matyushkin/djvu-rs), [Mammoth](https://github.com/mwilliamson/mammoth.js), zip.js, libarchive.js, fflate, DOMPurify, unified, remark, rehype, highlight.js, CodeMirror, KaTeX, and their dependencies. Apple Vision performs text recognition on macOS. Windows and Linux include [Tesseract.js Core](https://github.com/naptha/tesseract.js-core) and [English and Russian language data](https://github.com/naptha/tessdata) for offline recognition. Rillo also uses [UTIF](https://github.com/photopea/UTIF.js) for TIFF images. The optional reading companion uses your own installation of Codex CLI.
 
 The packaged application includes `Notices.txt` and `LICENSES.chromium.html` under `Contents/Resources` on macOS and `resources` on Windows and Linux.
