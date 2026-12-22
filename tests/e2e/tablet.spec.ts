@@ -73,6 +73,30 @@ async function enable(r: ReaderApp) {
   return (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!.id
 }
 
+// Hold the tablet offline until the desktop edit is durable. A simulated
+// offline event alone lets the reconnect timer race the test on slower PCs.
+async function disconnect(pad: Page) {
+  const network = await pad.context().newCDPSession(pad)
+  async function setOffline(offline: boolean) {
+    await network.send('Network.emulateNetworkConditions', {
+      offline,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    })
+    await pad.evaluate(
+      (event) => window.dispatchEvent(new Event(event)),
+      offline ? 'offline' : 'online',
+    )
+  }
+  await setOffline(true)
+  await expect(pad.locator('header [role=status]')).toContainText('Reconnecting')
+  return async () => {
+    await setOffline(false)
+    await network.detach()
+  }
+}
+
 async function draw(pad: Page, x: number) {
   await pad.mouse.move(x, 300)
   await pad.mouse.down()
@@ -333,23 +357,14 @@ test('a cancelled palm leaves the pen intact and offline ink catches up once', a
   const [first] = await r.marks(id)
   expect(first.canvas).toBeDefined()
 
-  const network = (offline: boolean) =>
-    input.send('Network.emulateNetworkConditions', {
-      offline,
-      latency: 0,
-      downloadThroughput: -1,
-      uploadThroughput: -1,
-    })
-  await network(true)
-  await pad.evaluate(() => window.dispatchEvent(new Event('offline')))
+  const reconnect = await disconnect(pad)
   await draw(pad, 420)
   await draw(pad, 580)
   await expect(pad.locator('header [role=status]')).toContainText('2 waiting')
   await expect(pad.getByRole('button', { name: 'Choose canvas note' })).toBeDisabled()
   await expect(pad.getByRole('button', { name: 'Save a picture' })).toBeVisible()
   expect((await r.marks(id))[0].canvas?.key).toBe(first.canvas?.key)
-  await network(false)
-  await pad.evaluate(() => window.dispatchEvent(new Event('online')))
+  await reconnect()
   await expect(pad.locator('header [role=status]')).toContainText('Saved to computer')
   const [updated] = await r.marks(id)
   const items = await r.page.evaluate(
@@ -407,7 +422,16 @@ async function itemsFor(r: ReaderApp, book: string, id?: string) {
     async ({ book, id }) => {
       const mark = (await window.folio.getMarks(book)).find((m) => (id ? m.id === id : m.canvas))
       if (!mark?.canvas) return []
-      return window.folio.getCanvas(book, mark.id, mark.canvas.key)
+      try {
+        return await window.folio.getCanvas(book, mark.id, mark.canvas.key)
+      } catch (error) {
+        // A save can finish between these two IPC calls while an assertion
+        // is polling. Retry only a newer revision of that very same note.
+        if (!String(error).includes('This canvas changed or was removed')) throw error
+        const current = (await window.folio.getMarks(book)).find((m) => m.id === mark.id)
+        if (!current?.canvas || current.canvas.key === mark.canvas.key) throw error
+        return window.folio.getCanvas(book, current.id, current.canvas.key)
+      }
     },
     { book, id },
   )
@@ -453,13 +477,12 @@ test('the same note accepts overlapping edits on both screens, including a chang
   await expect(r.button('Choose canvas note')).toContainText('p. 1')
   await addLabel(r.page, 'x = 2')
   await expect.poll(() => itemsFor(r, id)).toHaveLength(3)
-  await pad.evaluate(() => window.dispatchEvent(new Event('offline')))
-  await expect(pad.locator('header [role=status]')).toContainText('Reconnecting')
+  const reconnect = await disconnect(pad)
   await draw(pad, 470)
   await r.button('Line').click()
   await gesture(r.page, 180, 180, 240, 180)
   await expect.poll(() => itemsFor(r, id)).toHaveLength(4)
-  await pad.evaluate(() => window.dispatchEvent(new Event('online')))
+  await reconnect()
   await saved(pad)
   expect((await itemsFor(r, id)).map((i) => i.type)).toEqual([
     'arrow',
@@ -563,6 +586,50 @@ test('shares stroke thickness and undo while keeping separate desktop and tablet
   await tool(again, 'Choose canvas note').click()
   await tool(again, 'End session').click()
   await expect(r.button('Show tablet canvas')).toBeHidden()
+})
+
+test('reconnect merges offline thickness with a desktop color change on the same line', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await r.button('Show tablet canvas').click()
+  // Start with both boards open and centered on the same blank canvas.
+  await expect(r.page.locator('.tablet-mirror .drawing-board')).toBeVisible()
+  const box = (await pad.locator('.drawing-board').boundingBox())!
+  const x = box.width / 2,
+    y = box.height / 2
+  await tool(pad, 'Line').click()
+  await gesture(pad, x - 80, y, x + 80, y)
+  await saved(pad)
+  const [original] = await r.marks(id)
+  const reconnect = await disconnect(pad)
+  for (const page of [pad, r.page]) {
+    await tool(page, 'Select and move').click()
+    await page.locator('.drawing-board').click()
+    await expect(tool(page, 'Stroke thickness')).toBeEnabled()
+  }
+  await tool(pad, 'Stroke thickness').click()
+  await tool(pad, '1 px').click()
+  await tool(pad, 'Arrow').click()
+  await tool(pad, 'Stroke thickness').click()
+  await tool(pad, '5 px').click()
+  await r.button('Ink color').click()
+  await r.button('Use blue').click()
+  const line = { type: 'line', color: 'blue', size: 3 }
+  await expect.poll(() => itemsFor(r, id)).toMatchObject([line])
+  await reconnect()
+  await saved(pad)
+  await expect.poll(() => itemsFor(r, id)).toMatchObject([{ ...line, size: 1 }])
+  await expect
+    .poll(async () => (await r.shelf()).books.find((b) => b.id === id)?.tabletTools?.widths?.arrow)
+    .toBe(5)
+  await r.button('Undo drawing').click()
+  await expect.poll(() => itemsFor(r, id)).toMatchObject([line])
+  expect(await r.marks(id)).toMatchObject([{ id: original.id }])
+  await r.button('End session').click()
+  await expect(pad.locator('canvas')).toHaveCount(0)
 })
 
 test('the tablet can select, move, recolor, label, plot and insert a picture into the desktop canvas', async ({
