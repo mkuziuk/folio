@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   isSegment,
   maxStroke,
@@ -7,6 +7,7 @@ import {
   type Point,
   type Segment,
   type Stroke,
+  type ToolWidths,
 } from '../../shared/canvas'
 import { clamp } from '../../shared/model'
 import {
@@ -33,7 +34,7 @@ type Gesture = {
 } & (
   | { kind: 'draw'; stroke: Stroke }
   | { kind: 'segment'; index: number; end: 0 | 1; shape: Segment; last: Point }
-  | { kind: 'erase'; last: Point }
+  | { kind: 'erase'; last: Point; radius: number }
   | { kind: 'pan'; view: View }
   | { kind: 'move' | 'resize'; index: number }
 )
@@ -44,8 +45,22 @@ export function localPoint(element: HTMLElement, point: { clientX: number; clien
   return { x: point.clientX - box.left, y: point.clientY - box.top }
 }
 
+// The eraser works in screen pixels at every zoom level. Outline its reach
+// against both light paper and dark images without painting over the note.
+function eraserCursor(size: number) {
+  if (size < 4) return 'crosshair'
+  const center = Math.ceil(size / 2) + 2
+  const side = center * 2
+  const ring = `cx="${center}" cy="${center}" r="${size / 2}"`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}" fill="none">
+    <circle ${ring} stroke="white" stroke-width="3"/><circle ${ring} stroke="#333"/>
+  </svg>`
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${center} ${center}, crosshair`
+}
+
 export function useGestures({
   tool,
+  widths,
   color,
   view,
   items,
@@ -58,6 +73,7 @@ export function useGestures({
   tablet,
 }: {
   tool: Instrument
+  widths: ToolWidths
   color: Ink
   view: View
   items: CanvasItem[]
@@ -83,6 +99,7 @@ export function useGestures({
   }
   const [preview, setPreview] = useState<CanvasItem[]>()
   const [cursor, setCursor] = useState('')
+  const eraser = useMemo(() => eraserCursor(widths.eraser), [widths.eraser])
   const handle = (point: Point): 'corner' | 0 | 1 | undefined => {
     const active = items[selected]
     if (!active) return
@@ -142,7 +159,12 @@ export function useGestures({
       gesture.current = { ...base, kind: 'pan', view, start: screen }
       setCursor('grabbing')
     } else if (erasing || tool === 'eraser') {
-      gesture.current = { ...base, kind: 'erase', last: start }
+      gesture.current = {
+        ...base,
+        kind: 'erase',
+        last: start,
+        radius: widths.eraser / (2 * view.zoom),
+      }
       pointerMove(e)
     } else if (tool === 'text') {
       write(start)
@@ -150,7 +172,7 @@ export function useGestures({
     } else if (tool === 'line' || tool === 'arrow') {
       const x = rounded(start.x),
         y = rounded(start.y)
-      const shape: Segment = { type: tool, size: 3, color, points: [x, y, x, y] }
+      const shape: Segment = { type: tool, size: widths[tool], color, points: [x, y, x, y] }
       gesture.current = {
         ...base,
         kind: 'segment',
@@ -163,7 +185,7 @@ export function useGestures({
       const stroke: Stroke = {
         type: tool,
         points: [rounded(start.x), rounded(start.y)],
-        size: tool === 'pen' ? 3.2 : 24,
+        size: widths[tool],
         color,
       }
       gesture.current = { ...base, kind: 'draw', stroke, result: [...items, stroke] }
@@ -288,9 +310,8 @@ export function useGestures({
       }
       g.result = [...g.original, { ...g.stroke }]
     } else if (g.kind === 'erase') {
-      const count =
-        Math.ceil(Math.min(100, (Math.hypot(at.x - g.last.x, at.y - g.last.y) * view.zoom) / 5)) ||
-        1
+      const distance = Math.hypot(at.x - g.last.x, at.y - g.last.y)
+      const count = clamp(Math.ceil(distance / g.radius), 1, 200)
       for (let i = 1; i <= count; i++) {
         const p = {
           x: g.last.x + ((at.x - g.last.x) * i) / count,
@@ -298,9 +319,7 @@ export function useGestures({
         }
         // A sweep over a diagram should remove ink without lifting the picture
         // or the labels underneath it. Other objects use Select + Delete.
-        const index = g.result.findLastIndex(
-          (item) => 'points' in item && hit(item, p, 6 / view.zoom),
-        )
+        const index = g.result.findLastIndex((item) => 'points' in item && hit(item, p, g.radius))
         if (index < 0) continue
         g.result = g.result.filter((_, i) => i !== index)
       }
@@ -351,11 +370,13 @@ export function useGestures({
         ? 'grabbing'
         : space
           ? 'grab'
-          : tool === 'select'
-            ? cursor
-            : tool === 'text'
-              ? 'text'
-              : 'crosshair',
+          : tool === 'eraser' || gesture.current?.kind === 'erase'
+            ? eraser
+            : tool === 'select'
+              ? cursor
+              : tool === 'text'
+                ? 'text'
+                : 'crosshair',
     handlers: {
       onPointerDown: pointerDown,
       onPointerMove: pointerMove,

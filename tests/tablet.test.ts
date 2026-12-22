@@ -3,7 +3,7 @@ import type { NetworkInterfaceInfo } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { tabletAddresses, TabletSession } from '../src/main/tablet'
-import { maxStroke } from '../src/shared/canvas'
+import { defaultWidths, maxStroke } from '../src/shared/canvas'
 import { readEdits, readTools, TabletDrawing, type TabletEvent } from '../src/shared/tablet'
 import { keyString, newKey, readKey, seal, unseal } from '../src/shared/tabletWire'
 
@@ -21,15 +21,24 @@ const picture = {
 const page = { page: 522, pdf: true, items: [picture], keepInk: false }
 
 describe('tablet ink', () => {
-  it('only remembers the two ink colors and the choice to draw with a finger', () => {
+  it('accepts earlier tool preferences and validates each saved width', () => {
     const tools = { pen: 'blue', highlighter: 'yellow', touch: false }
     expect(readTools(tools)).toEqual(tools)
+    const sized = { ...tools, widths: { ...defaultWidths, pen: 1.5, eraser: 36 } }
+    expect(readTools(sized)).toEqual(sized)
     for (const invalid of [
       null,
       {},
       { ...tools, page: 4 },
       { ...tools, pen: 'navy' },
       { ...tools, touch: 'true' },
+      { ...tools, widths: null },
+      { ...tools, widths: { pen: 3 } },
+      { ...tools, widths: { ...defaultWidths, arrow: 0 } },
+      { ...tools, widths: { ...defaultWidths, pen: '2' } },
+      { ...tools, widths: { ...defaultWidths, highlighter: 101 } },
+      { ...tools, widths: { ...defaultWidths, eraser: Number.NaN } },
+      { ...tools, widths: { ...defaultWidths, other: 2 } },
     ])
       expect(() => readTools(invalid)).toThrow()
   })
@@ -113,6 +122,34 @@ describe('tablet ink', () => {
       /delete the note/,
     )
     expect(existing.items).toHaveLength(1)
+  })
+
+  it('merges width changes with a simultaneous move and color change in either order', () => {
+    const original = { ...ink, points: [...ink.points] }
+    const desktop = new TabletDrawing([original], true)
+    const tablet = desktop.fork()
+    const width = tablet.edit(tablet.scene, [{ ...original, size: 7.5 }], true)
+    expect(width).toEqual({ type: 'stroke', id: -2, target: 1, changes: { size: 7.5 } })
+    const moved = { ...original, points: [10, 20, 12, 24], color: 'rose' as const }
+    const move = desktop.edit(desktop.scene, [moved], false)
+    desktop.apply(move)
+    desktop.apply(readEdits([width])[0])
+    tablet.apply(width)
+    tablet.apply(move)
+    expect(desktop.scene).toEqual(tablet.scene)
+    expect(desktop.items).toEqual([{ ...moved, size: 7.5 }])
+    desktop.apply(desktop.history(false)!)
+    expect(desktop.items).toEqual([moved])
+    for (const changes of [
+      {},
+      { size: 0 },
+      { size: Infinity },
+      { color: 'purple' },
+      { points: [0] },
+      { size: 4, type: 'text' },
+    ])
+      expect(() => readEdits([{ ...width, changes }])).toThrow()
+    expect(() => new TabletDrawing([picture], true).apply(width)).toThrow()
   })
 
   it('keeps object identity across a simultaneous deletion, move and new stroke', () => {

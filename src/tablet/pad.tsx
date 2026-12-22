@@ -37,6 +37,7 @@ import { picturesFor, previewOf } from '../renderer/canvas/document'
 import { inkColor } from '../renderer/canvas/paint'
 import { CanvasBoard, tools, type CanvasControls } from '../renderer/canvas/CanvasBoard'
 import { CanvasList } from '../renderer/canvas/CanvasList'
+import { Thickness, ThicknessIcon } from '../renderer/canvas/Thickness'
 import { TabletConnection } from './connection'
 import './pad.css'
 
@@ -144,6 +145,9 @@ function PadControls({
   plotForm,
   palette,
   setPalette,
+  thickness,
+  sizing,
+  setSizing,
   color,
   dark,
   highlighting,
@@ -177,7 +181,6 @@ function PadControls({
       onClick={() => {
         choose(id)
         setMore(false)
-        setPalette(false)
       }}
     >
       <Icon size={id === 'line' ? 19 : 22} />
@@ -196,7 +199,6 @@ function PadControls({
             label="Insert image"
             onClick={() => {
               setMore(false)
-              setPalette(false)
               insertImage()
             }}
           >
@@ -207,7 +209,6 @@ function PadControls({
             pressed={plotOpen}
             onClick={() => {
               setMore(false)
-              setPalette(false)
               togglePlot(true)
             }}
           >
@@ -221,12 +222,29 @@ function PadControls({
             onClick={() => {
               setMore(!more)
               setPalette(false)
+              setSizing(false)
             }}
           >
             <Other size={22} />
           </Tool>
         </span>
         <hr />
+        <Tool
+          label={tool === 'eraser' ? 'Eraser size' : 'Stroke thickness'}
+          pressed={sizing}
+          disabled={!thickness}
+          onClick={() => {
+            setMore(false)
+            setSizing(!sizing)
+          }}
+        >
+          <ThicknessIcon />
+        </Tool>
+        {sizing && thickness && (
+          <div className="width-pop">
+            <Thickness {...thickness} />
+          </div>
+        )}
         <Tool
           label="Ink color"
           pressed={palette}
@@ -417,15 +435,13 @@ function Board({ drawing }: { drawing: TabletDrawing }) {
             drawing,
             paused: !!ended || closing || paused || switching || picking,
             tablet: connection.tools,
-            settings: (tools) => {
-              connection.tools = tools
-            },
+            settings: (tools) => connection.setTools(tools),
             writing: (active) => {
               connection.writing(active)
               setWriting(active)
             },
-            edit: (edit, tools) => {
-              connection.edit(edit, tools)
+            edit: (edit) => {
+              connection.edit(edit)
               return connection.drawing!.scene
             },
           }}

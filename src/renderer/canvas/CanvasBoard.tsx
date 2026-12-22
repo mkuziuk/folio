@@ -12,14 +12,17 @@ import {
 import { Eraser, Highlighter, MousePointer2, MoveUpRight, Pencil, Slash, Type } from 'lucide-react'
 import {
   checkCanvas,
+  defaultWidths,
   inks,
   isSegment,
   maxText,
+  validWidths,
   type CanvasItem,
   type Ink,
   type Label,
   type Point,
   type Plot,
+  type ToolWidths,
 } from '../../shared/canvas'
 import { errorMessage, type TabletTools } from '../../shared/model'
 import type { TabletDrawing, DrawingEdit, Scene } from '../../shared/tablet'
@@ -40,7 +43,8 @@ import {
   zoomAt,
   type View,
 } from './geometry'
-import { darkPaper, paintBoard, paperInk, type Pictures } from './paint'
+import { darkPaper, inkColor, paintBoard, paperInk, type Pictures } from './paint'
+import type { ThicknessControl } from './Thickness'
 import { PlotForm } from './PlotForm'
 import { localPoint, useGestures, type Instrument } from './useGestures'
 import './canvas.css'
@@ -53,7 +57,7 @@ export type CanvasHandle = {
 export type LiveCanvas = {
   drawing: TabletDrawing
   paused: boolean
-  edit: (edit: DrawingEdit, tools: TabletTools) => Scene
+  edit: (edit: DrawingEdit) => Scene
   writing: (active: boolean) => void
   // Only the tablet uses the touch-specific controls and preferences.
   tablet?: TabletTools
@@ -70,6 +74,9 @@ export type CanvasControls = {
   plotForm: ReactNode
   palette: boolean
   setPalette: (open: boolean) => void
+  thickness?: ThicknessControl
+  sizing: boolean
+  setSizing: (open: boolean) => void
   color: Ink
   dark: boolean
   highlighting: boolean
@@ -126,6 +133,8 @@ export function CanvasBoard({
   initialImages,
   image,
   live,
+  initialWidths,
+  onWidths,
   controls: Controls,
 }: {
   visible: boolean
@@ -136,6 +145,8 @@ export function CanvasBoard({
   initialImages?: Pictures
   image?: string
   live?: LiveCanvas
+  initialWidths?: ToolWidths
+  onWidths?: (widths: ToolWidths) => void
   controls: ComponentType<CanvasControls>
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -162,7 +173,24 @@ export function CanvasBoard({
   const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 })
   const [pen, setPen] = useState<Ink>(live?.tablet?.pen ?? 'ink')
   const [marker, setMarker] = useState<Ink>(live?.tablet?.highlighter ?? 'yellow')
-  const [palette, setPalette] = useState(false)
+  const [widths, setWidths] = useState(() => {
+    const saved = live?.tablet?.widths ?? initialWidths
+    return validWidths(saved) ? saved : defaultWidths
+  })
+  const [previewWidth, setPreviewWidth] = useState<number>()
+  const [popup, setPopup] = useState<'colors' | 'width'>()
+  function closePopup() {
+    setPopup(undefined)
+    setPreviewWidth(undefined)
+  }
+  function setPalette(open: boolean) {
+    if (open) setPreviewWidth(undefined)
+    setPopup((current) => (open ? 'colors' : current === 'colors' ? undefined : current))
+  }
+  function setSizing(open: boolean) {
+    setPopup((current) => (open ? 'width' : current === 'width' ? undefined : current))
+    if (!open) setPreviewWidth(undefined)
+  }
   const [plot, setPlot] = useState<number>()
   const [typing, setTyping] = useState<{ index: number; label: Label }>()
   const [error, setError] = useState('')
@@ -170,6 +198,8 @@ export function CanvasBoard({
   const [importing, setImporting] = useState(false)
   const [dark, setDark] = useState(darkPaper)
   const active = items[selected]
+  const selectedStroke = active && 'points' in active ? active : undefined
+  const previewSize = selectedStroke ? previewWidth : undefined
   const guidance = hint(tool, active, !items.length)
   const highlighting = tool === 'highlighter' || active?.type === 'highlighter'
   const ink = active && 'color' in active ? active.color : highlighting ? marker : pen
@@ -190,8 +220,14 @@ export function CanvasBoard({
   const editingPlot = plot === undefined ? undefined : items[plot]
   const focus = () => canvas.current?.focus({ preventScroll: true })
   const now = useCurrent({ items, view })
-  const settings = { pen, highlighter: marker, touch }
-  useEffect(() => live?.settings?.(settings), [pen, marker, touch])
+  useEffect(() => {
+    live?.settings?.({
+      pen,
+      highlighter: marker,
+      touch,
+      widths: widths === defaultWidths ? undefined : widths,
+    })
+  }, [pen, marker, touch, widths])
   const result = (next: CanvasItem[]) => onChange?.(next === start ? undefined : next)
   function change(next: CanvasItem[]) {
     now.current.items = next
@@ -203,7 +239,9 @@ export function CanvasBoard({
     try {
       if (live && base.current) {
         const edit = live.drawing.edit(base.current, next, !!live.tablet)
-        const scene = live.edit(edit, settings)
+        const selection = base.current.ids[selected]
+        const scene = live.edit(edit)
+        if (selection !== undefined) select(scene.ids.indexOf(selection))
         base.current = scene
         change(scene.items)
         return true
@@ -222,11 +260,13 @@ export function CanvasBoard({
     return true
   }
   function history(forward: boolean) {
+    if (previewWidth !== undefined) return
+    if (popup) closePopup()
     if (live) {
       const edit = live.drawing.history(forward)
       if (!edit || live.paused) return
       try {
-        const scene = live.edit(edit, settings)
+        const scene = live.edit(edit)
         base.current = scene
         change(scene.items)
         select(-1)
@@ -246,6 +286,7 @@ export function CanvasBoard({
     focus()
   }
   function choose(next: Instrument) {
+    closePopup()
     setTool(next)
     select(-1)
     setError('')
@@ -281,6 +322,7 @@ export function CanvasBoard({
   }
   const pointer = useGestures({
     tool,
+    widths,
     color,
     view,
     items,
@@ -293,7 +335,8 @@ export function CanvasBoard({
     tablet: live?.tablet ? { touch, hint: setHint } : undefined,
   })
 
-  const interacting = pointer.active || !!typing || importing || plot !== undefined
+  const interacting =
+    pointer.active || !!typing || importing || plot !== undefined || previewWidth !== undefined
   const channel = useCurrent(live)
   useLayoutEffect(() => {
     channel.current?.writing(interacting)
@@ -426,7 +469,10 @@ export function CanvasBoard({
   }, [visible])
   useLayoutEffect(() => {
     if (!visible || !canvas.current) return
-    const scene = pointer.preview ?? items
+    const scene =
+      previewSize !== undefined && selectedStroke
+        ? replaceAt(items, selected, { ...selectedStroke, size: previewSize })
+        : (pointer.preview ?? items)
     const current = typing && typing.index >= 0 ? scene.filter((_, i) => i !== typing.index) : scene
     paintBoard(
       canvas.current,
@@ -437,7 +483,22 @@ export function CanvasBoard({
       scene[selected],
       scene.length > items.length ? items : undefined,
     )
-  }, [visible, items, view, selected, pointer.preview, typing, dark, imagesReady])
+  }, [visible, items, view, selected, pointer.preview, previewSize, typing, dark, imagesReady])
+
+  const widthTool = tool === 'select' || tool === 'text' ? selectedStroke?.type : tool
+  function changeWidth(size: number) {
+    setPreviewWidth(undefined)
+    if (!widthTool) return
+    if (selectedStroke) {
+      // Editing an existing object leaves the next stroke's default alone.
+      if (selectedStroke.size !== size)
+        commit(replaceAt(items, selected, { ...selectedStroke, size }))
+    } else if (widths[widthTool] !== size) {
+      const next = { ...widths, [widthTool]: size }
+      setWidths(next)
+      onWidths?.(next)
+    }
+  }
 
   function setColor(next: Ink) {
     if (active && 'color' in active) commit(replaceAt(items, selected, { ...active, color: next }))
@@ -493,11 +554,18 @@ export function CanvasBoard({
   }
   function keys(e: KeyboardEvent) {
     if (live?.paused && !interacting) return
+    if (popup && e.key === 'Escape') {
+      e.stopPropagation()
+      e.preventDefault()
+      closePopup()
+      focus()
+      return
+    }
     if (e.key === 'Shift' && !e.repeat) pointer.previewSegment(true)
     // Saving during a pointer gesture or from the graph popover can only
     // capture the *previous* state. Finish that interaction first.
     if (
-      (pointer.gesture.current || plot !== undefined) &&
+      (pointer.gesture.current || plot !== undefined || previewWidth !== undefined) &&
       (e.ctrlKey || e.metaKey) &&
       ['s', 'enter', 'e'].includes(e.key.toLowerCase())
     ) {
@@ -616,7 +684,8 @@ export function CanvasBoard({
         {...pointer.handlers}
         onContextMenu={live?.tablet ? (e) => e.preventDefault() : undefined}
         onPointerDown={(e) => {
-          if (palette) setPalette(false)
+          if (previewWidth !== undefined) return
+          if (popup) closePopup()
           if (typing) {
             focus()
             return
@@ -695,9 +764,13 @@ export function CanvasBoard({
           importing,
           tool,
           choose,
-          insertImage: () => file.current?.click(),
+          insertImage: () => {
+            closePopup()
+            file.current?.click()
+          },
           plotOpen: plot !== undefined,
           togglePlot: (open) => {
+            if (open) closePopup()
             setPlot(open ? -1 : undefined)
             if (!open) focus()
           },
@@ -710,8 +783,24 @@ export function CanvasBoard({
                 onPlot={placePlot}
               />
             ),
-          palette,
+          palette: popup === 'colors',
           setPalette,
+          sizing: popup === 'width' && !!widthTool,
+          setSizing,
+          thickness: widthTool
+            ? {
+                tool: widthTool,
+                size: selectedStroke?.size ?? widths[widthTool],
+                color: inkColor(color, dark, highlighting),
+                preview: setPreviewWidth,
+                draft: previewWidth,
+                apply: changeWidth,
+                close: () => {
+                  setSizing(false)
+                  focus()
+                },
+              }
+            : undefined,
           color,
           dark,
           highlighting,

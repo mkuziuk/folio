@@ -484,6 +484,87 @@ test('the same note accepts overlapping edits on both screens, including a chang
   await expect(pad.locator('canvas')).toHaveCount(0)
 })
 
+test('shares stroke thickness and undo while keeping separate desktop and tablet tool sizes', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await r.button('Stroke thickness').click()
+  await r.button('2 px').click()
+  await pair(r, pad)
+  await r.button('Show tablet canvas').click()
+  const width = tool(pad, 'Stroke thickness')
+  const pen = tool(pad, 'Pen')
+  await width.click()
+  await expect(tool(pad, '3.2 px')).toHaveAttribute('aria-pressed', 'true')
+  await tool(pad, '8 px').click()
+  await expect
+    .poll(async () => (await r.shelf()).books.find((b) => b.id === id)?.tabletTools?.widths?.pen)
+    .toEqual(8)
+  expect(await r.marks(id)).toHaveLength(0)
+  await gesture(pad, 160, 240, 310, 240)
+  await saved(pad)
+  await r.button('Pen').click()
+  await gesture(r.page, 180, 370, 310, 370)
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([
+      { type: 'pen', size: 8 },
+      { type: 'pen', size: 2 },
+    ])
+  await tool(pad, 'Select and move').click()
+  await pad.locator('.drawing-board').click({ position: { x: 215, y: 240 } })
+  await width.click()
+  await expect(tool(pad, '8 px')).toHaveAttribute('aria-pressed', 'true')
+  await tool(pad, '1 px').click()
+  await saved(pad)
+  await expect.poll(() => itemsFor(r, id)).toMatchObject([{ size: 1 }, { size: 2 }])
+  await r.button('Undo drawing').click()
+  await expect(tool(pad, 'Redo drawing')).toBeEnabled()
+  expect(await itemsFor(r, id)).toMatchObject([{ size: 8 }, { size: 2 }])
+  await tool(pad, 'Redo drawing').click()
+  await saved(pad)
+  await tool(pad, 'Highlighter').click()
+  await width.click()
+  await tool(pad, '52 px').click()
+  await gesture(pad, 160, 390, 310, 390)
+  await saved(pad)
+  await pen.click()
+  await gesture(pad, 160, 475, 310, 475)
+  await saved(pad)
+  expect(await itemsFor(r, id)).toMatchObject([
+    { size: 1 },
+    { size: 2 },
+    { type: 'highlighter', size: 52 },
+    { type: 'pen', size: 8 },
+  ])
+  await tool(pad, 'Eraser').click()
+  await tool(pad, 'Eraser size').click()
+  await tool(pad, '22 px').click()
+  await r.button('End session').click()
+  await expect(pad.locator('canvas')).toHaveCount(0)
+  await r.restart()
+  const book = (await r.shelf()).books.find((b) => b.id === id)!
+  expect(book.tabletTools?.widths).toMatchObject({ pen: 8, highlighter: 52, eraser: 22 })
+  expect(book.canvasWidths).toMatchObject({ pen: 2, highlighter: 24, eraser: 12 })
+  await r.open('Harbor Almanac')
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Add canvas note').click()
+  const again = await tablet(r)
+  await pair(r, again)
+  await tool(again, 'Stroke thickness').click()
+  await expect(tool(again, '8 px')).toHaveAttribute('aria-pressed', 'true')
+  await tool(again, '8 px').click()
+  await tool(again, 'Highlighter').click()
+  await tool(again, 'Stroke thickness').click()
+  await expect(tool(again, '52 px')).toHaveAttribute('aria-pressed', 'true')
+  await tool(again, '52 px').click()
+  await tool(again, 'Choose canvas note').click()
+  await tool(again, 'End session').click()
+  await expect(r.button('Show tablet canvas')).toBeHidden()
+})
+
 test('the tablet can select, move, recolor, label, plot and insert a picture into the desktop canvas', async ({
   reader: r,
 }) => {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type Ref } from 'react'
+import { useEffect, useState, type ComponentProps, type Ref } from 'react'
 import {
   ChartSpline,
   Check,
@@ -13,8 +13,10 @@ import {
 import type { CanvasItem } from '../../shared/canvas'
 import { errorMessage, type Mark } from '../../shared/model'
 import { Busy, cx, IconButton, Pop, Tip } from '../components/UI'
+import { useApp } from '../state'
 import { picturesFor, readCanvas } from './document'
 import { inkColor, type Pictures } from './paint'
+import { Thickness, ThicknessIcon } from './Thickness'
 import {
   CanvasBoard,
   tools,
@@ -59,9 +61,8 @@ export default function CanvasEditor(props: CanvasProps) {
       </div>
     )
   return (
-    <CanvasBoard
+    <DesktopBoard
       {...props}
-      controls={DesktopControls}
       image={props.initial.image}
       start={loaded.items}
       initialImages={loaded.pictures}
@@ -78,14 +79,19 @@ export function SharedCanvas({
   image?: string
   ref?: Ref<CanvasHandle>
 }) {
+  return <DesktopBoard live={live} image={image} ref={ref} visible start={live.drawing.items} />
+}
+
+function DesktopBoard(props: Omit<ComponentProps<typeof CanvasBoard>, 'controls'>) {
+  const { opened, update } = useApp()
   return (
     <CanvasBoard
-      live={live}
-      image={image}
+      {...props}
       controls={DesktopControls}
-      ref={ref}
-      visible
-      start={live.drawing.items}
+      initialWidths={opened?.canvasWidths}
+      onWidths={(canvasWidths) => {
+        if (opened) void update({ type: 'edit', ids: [opened.id], changes: { canvasWidths } })
+      }}
     />
   )
 }
@@ -100,6 +106,9 @@ function DesktopControls({
   plotForm,
   palette,
   setPalette,
+  thickness,
+  sizing,
+  setSizing,
   color,
   dark,
   highlighting,
@@ -164,6 +173,25 @@ function DesktopControls({
           {plotForm}{' '}
         </Pop>
         <span className="canvas-divider" />
+        <Pop
+          label="Canvas thickness"
+          className="width-pop"
+          align="center"
+          open={sizing}
+          onOpenChange={setSizing}
+          trigger={
+            <IconButton
+              label={tool === 'eraser' ? 'Eraser size' : 'Stroke thickness'}
+              side="bottom"
+              active={sizing}
+              disabled={!thickness}
+            >
+              <ThicknessIcon />
+            </IconButton>
+          }
+        >
+          {thickness && <Thickness {...thickness} />}
+        </Pop>
         <Pop
           label="Canvas colors"
           className="canvas-colors"

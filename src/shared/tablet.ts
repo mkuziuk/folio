@@ -4,6 +4,10 @@ import {
   inks,
   maxImageLength,
   maxItems,
+  validStrokePoints,
+  validStrokeSize,
+  validWidths,
+  type Stroke,
   type CanvasItem,
   type CanvasNote,
 } from './canvas'
@@ -69,7 +73,8 @@ export type TabletEvent = { id: string } & (
   | { type: 'request'; code: string }
   | { type: 'connected' | 'disconnected' }
   | { type: 'done' | 'checkpoint' }
-  | { type: 'edit'; seq: number; actions: DrawingEdit[]; tools?: TabletTools }
+  | { type: 'edit'; seq: number; actions: DrawingEdit[] }
+  | { type: 'tools'; tools: TabletTools }
   | PickerRequest
   | { type: 'ended'; reason: 'closed' | 'expired' | 'failed' }
 )
@@ -91,21 +96,24 @@ export const maxPacket = maxImageLength + 8192
 export const pageSize = 24
 
 export function readTools(value: unknown): TabletTools {
-  const { pen, highlighter, touch } = (value ?? {}) as TabletTools
+  const { pen, highlighter, touch, widths } = (value ?? {}) as TabletTools
   if (
     !inks.includes(pen) ||
     !inks.includes(highlighter) ||
     typeof touch !== 'boolean' ||
-    Object.keys(value as object).length !== 3
+    (widths !== undefined && !validWidths(widths)) ||
+    Object.keys(value as object).length !== (widths === undefined ? 3 : 4)
   )
     throw new Error('Invalid tablet tools.')
-  return { pen, highlighter, touch }
+  return widths ? { pen, highlighter, touch, widths } : { pen, highlighter, touch }
 }
 
 // Both devices can finish a gesture against an older frame. Array indices
 // would then target the wrong object. Session-local IDs stay with each item
 // when other items are inserted, removed or moved. Never store these in a book.
+type StrokeChanges = Partial<Pick<Stroke, 'points' | 'size' | 'color'>>
 export type DrawingEdit =
+  | { type: 'stroke'; id: number; target: number; changes: StrokeChanges }
   | { type: 'add'; id: number; item: CanvasItem }
   | { type: 'replace'; id: number; target: number; item: CanvasItem }
   | { type: 'remove'; id: number; targets: number[] }
@@ -141,12 +149,27 @@ export function readEdits(value: unknown): DrawingEdit[] {
   if (!Array.isArray(value) || !value.length || value.length > maxActions) return invalid()
   return value.map((raw): DrawingEdit => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return invalid()
-    const { type, id, item, target, targets } = raw
+    const { type, id, item, target, targets, changes } = raw
     const keys = Object.keys(raw).length
     if ((type === 'undo' || type === 'redo') && keys === 2 && validId(target))
       return { type, target }
     if (!validId(id) || id > 0) return invalid()
     if (type === 'add' && keys === 3) return { type, id, item: readItem(item) }
+    if (type === 'stroke' && keys === 4 && validId(target)) {
+      if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return invalid()
+      const fields = Object.keys(changes)
+      if (
+        !fields.length ||
+        !fields.every(
+          (field) =>
+            (field === 'size' && validStrokeSize(changes.size)) ||
+            (field === 'color' && inks.includes(changes.color)) ||
+            (field === 'points' && validStrokePoints(changes.points)),
+        )
+      )
+        return invalid()
+      return { type, id, target, changes }
+    }
     if (type === 'replace' && keys === 4 && validId(target))
       return { type, id, target, item: readItem(item) }
     if (
@@ -202,7 +225,18 @@ export class TabletDrawing {
     }
     const i = next.findIndex((item, i) => item !== items[i])
     if (i < 0) return invalid()
-    return { type: 'replace', id, target: ids[i], item: next[i] }
+    const before = items[i],
+      after = next[i]
+    // A stroke can move on one screen while its width changes on the other.
+    // Send only changed fields so the later edit preserves the earlier one.
+    if ('points' in before && 'points' in after && before.type === after.type) {
+      const changes: StrokeChanges = {}
+      if (before.points !== after.points) changes.points = after.points
+      if (before.size !== after.size) changes.size = after.size
+      if (before.color !== after.color) changes.color = after.color
+      if (Object.keys(changes).length) return { type: 'stroke', id, target: ids[i], changes }
+    }
+    return { type: 'replace', id, target: ids[i], item: after }
   }
 
   checkpoint() {
@@ -231,11 +265,15 @@ export class TabletDrawing {
     if (edit.type === 'add') {
       if (ids.includes(edit.id)) return invalid()
       next = { items: [...items, edit.item], ids: [...ids, edit.id] }
-    } else if (edit.type === 'replace') {
+    } else if (edit.type === 'replace' || edit.type === 'stroke') {
       const index = ids.indexOf(edit.target)
       if (index === -1) return
       const changed = items.slice()
-      changed[index] = edit.item
+      const current = items[index]
+      if (edit.type === 'stroke') {
+        if (!('points' in current)) return invalid()
+        changed[index] = { ...current, ...edit.changes }
+      } else changed[index] = edit.item
       next = { items: changed, ids }
     } else if (edit.type === 'remove') {
       const removed = new Set(edit.targets)

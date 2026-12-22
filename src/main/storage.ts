@@ -5,7 +5,7 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSy
 import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { checkCanvas, rasterImage, type CanvasItem } from '../shared/canvas'
+import { checkCanvas, rasterImage, validWidths, type CanvasItem } from '../shared/canvas'
 import { readTools } from '../shared/tablet'
 import {
   clean,
@@ -96,6 +96,7 @@ const allowedChanges = new Set([
   'chatOpen',
   'chatId',
   'navigation',
+  'canvasWidths',
   'tabletTools',
 ])
 
@@ -203,6 +204,8 @@ export class Storage {
       if (action.changes.chatOpen !== undefined && typeof action.changes.chatOpen !== 'boolean')
         throw new Error('Invalid chat visibility.')
       if (action.changes.tabletTools !== undefined) readTools(action.changes.tabletTools)
+      if (action.changes.canvasWidths !== undefined && !validWidths(action.changes.canvasWidths))
+        throw new Error('Invalid canvas widths.')
       const nav = action.changes.navigation
       if (
         nav !== undefined &&

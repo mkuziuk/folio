@@ -143,25 +143,20 @@ export function useTablet(
         }
         return
       }
-      if (event.type !== 'edit') return
-      try {
-        current.edit(event.actions, event.seq)
-        const { tools } = event
+      if (event.type === 'tools') {
         const book = callbacks.current.opened
-        const previous = book?.tabletTools
-        if (
-          tools &&
-          book?.id === current.mark.bookId &&
-          (tools.pen !== previous?.pen ||
-            tools.highlighter !== previous.highlighter ||
-            tools.touch !== previous.touch)
-        ) {
+        if (book?.id === current.mark.bookId) {
           void callbacks.current.update({
             type: 'edit',
             ids: [book.id],
-            changes: { tabletTools: tools },
+            changes: { tabletTools: event.tools },
           })
         }
+        return
+      }
+      if (event.type !== 'edit') return
+      try {
+        current.edit(event.actions, event.seq)
       } catch (e) {
         if (live.current !== current) return
         callbacks.current.error(e)

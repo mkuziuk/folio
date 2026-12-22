@@ -257,6 +257,10 @@ export class TabletSession {
           this.loaded = true
           return
         }
+        if (message.type === 'tools') {
+          this.notify({ type: 'tools', id: this.id, tools: readTools(message.tools) })
+          return
+        }
         if (message.type === 'seen') {
           const { revision } = message
           if (
@@ -304,10 +308,9 @@ export class TabletSession {
         if (seq !== this.saved + 1) throw new Error()
         if (this.writing) return
         const actions = readEdits(message.actions)
-        const tools = message.tools === undefined ? undefined : readTools(message.tools)
         this.writing = true
         this.expires = Date.now() + 2 * 3600_000
-        this.notify({ type: 'edit', id: this.id, seq, actions, tools })
+        this.notify({ type: 'edit', id: this.id, seq, actions })
       } catch {
         ws.close(4003)
       }

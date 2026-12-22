@@ -157,7 +157,8 @@ export function Guide({ onClose }: { onClose: () => void }) {
       </p>
       <p>
         Choose Canvas in a note to draw, highlight, add text, paste an image or plot a function like
-        sin(x). Select an object to move or resize it. Double-click text or a plot to edit it. Hold
+        sin(x). Use the three lines beside the color dot to set the width of a tool or a selected
+        stroke. Select an object to move or resize it. Double-click text or a plot to edit it. Hold
         Space and drag to pan. Press 0 to fit the drawing. With Full access on, Codex can create or
         edit a canvas note too.
       </p>

@@ -165,6 +165,7 @@ header i {
 }
 .pad-picker,
 .bar,
+.bar .width-pop,
 .palette,
 .pad-zoom,
 .pad-selection,
@@ -179,6 +180,7 @@ header i {
   padding: 5px;
 }
 .bar,
+.bar .width-pop,
 .palette,
 .hint,
 .recover,
@@ -268,6 +270,21 @@ hr {
 }
 .palette {
   top: calc(100% + 6px);
+}
+.bar .width-pop {
+  top: calc(100% + 6px);
+  padding: 13px 10px 5px;
+  max-width: calc(100vw - 12px);
+}
+.bar .canvas-thickness {
+  width: min(250px, 100vw - 36px);
+}
+.bar .width-label {
+  font-size: 14px;
+}
+.bar .width-presets button,
+.bar .canvas-thickness input[type='range'] {
+  min-height: 44px;
 }
 .palette .swatch {
   width: 28px;
@@ -498,7 +515,7 @@ dialog::backdrop {
     width: 39px;
   }
 }
-@media (max-width: 499px) {
+@media (max-width: 553px) {
   .more-tools {
     display: block;
   }
@@ -512,7 +529,7 @@ dialog::backdrop {
     right: 0;
   }
   .bar button {
-    width: clamp(42px, 14.4vw, 48px);
+    width: clamp(38px, 13.8vw - 7px, 48px);
   }
   .bar .palette button {
     width: min(11vw, 44px);

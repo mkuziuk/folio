@@ -29,6 +29,7 @@ export class TabletConnection {
   switching = false
   issue = ''
   private penDown = false
+  private toolsChanged = false
   private pauseRequest?: string
   private changed = () => {}
   connected = false
@@ -161,6 +162,7 @@ export class TabletConnection {
           this.flush()
           this.pauseWhenIdle()
         } else throw new Error()
+        if (this.toolsChanged && this.drawing) this.sendTools()
         if (this.sent || this.paused || this.switching || (this.picking && !this.choices))
           this.waitForReply()
         this.changed()
@@ -253,12 +255,33 @@ export class TabletConnection {
     this.changed()
   }
 
-  edit(action: DrawingEdit, tools: TabletTools) {
+  // Preferences belong to this book, independent of the current canvas.
+  // Changing a tool alone must never create a note or an undo entry.
+  setTools(tools: TabletTools) {
+    const { pen, highlighter, touch, widths } = this.tools
+    if (
+      tools.pen === pen &&
+      tools.highlighter === highlighter &&
+      tools.touch === touch &&
+      tools.widths === widths
+    )
+      return
+    this.tools = tools
+    this.toolsChanged = true
+    this.sendTools()
+  }
+
+  private sendTools() {
+    if (!this.connected || this.socket?.readyState !== WebSocket.OPEN) return
+    this.socket.send(seal(this.key, { type: 'tools', version: this.version, tools: this.tools }))
+    this.toolsChanged = false
+  }
+
+  edit(action: DrawingEdit) {
     if (this.ended || this.closing || !this.drawing) return
     if (this.pending >= 500)
       throw new Error('Reconnect to save the waiting edits before drawing more.')
     this.drawing.apply(action)
-    this.tools = tools
     this.queue.push(action)
     if (!this.sent) this.flush()
     this.changed()
@@ -299,7 +322,6 @@ export class TabletConnection {
       seal(this.key, {
         type: 'edit',
         version: this.version,
-        tools: this.tools,
         seq: this.saved + 1,
         actions: this.queue.slice(0, this.sent),
       }),

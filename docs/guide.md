@@ -46,6 +46,7 @@ Open **Notes → Add canvas note** or press **⌘N** and choose **Canvas**. You 
 [Watch the canvas demo](canvas-notes.webp) · [Figure source and license](credits.md#readme-demos)
 
 - **Pen** (P) and **Highlighter** (H) draw freehand. Hold **Shift** for a straight line. Choose a color from the dot at the end of the toolbar. **Eraser** (E) removes strokes while leaving labels, images and plots in place.
+- **Stroke thickness** is the three-line button beside the color dot. Choose a preset or drag the slider. Rillo remembers separate pen, highlighter, line, arrow and eraser sizes for each book on the computer and on the tablet. To change one existing stroke, select it first. Your tool’s usual width stays the same.
 - **Line** (L) and **Arrow** (A) draw straight segments. The arrowhead lands where you release. Hold **Shift** to snap to horizontal, vertical or 45° diagonals. Press **V** and select the line or arrow. Drag an end to redirect it, or drag the middle to move it.
 - **Text box** (T) places a label where you click. Press **Shift-Return** for a new line and **Return** to finish. **Escape** cancels the text edit.
 - **Insert image** (I) opens the file picker. You can also paste a screenshot or drop an image onto the canvas. For a diagram in a book, use **Select area → Add note → Canvas → Draw on clipping**. The original clipping stays available under **Show clipping** in Read.
@@ -66,6 +67,8 @@ Turn on **Settings → Tablet writing** and put both devices on the same trusted
 **Keep reading while you write.** Choose **Shared canvas** on the computer to edit the same objects as the tablet. **Back to book** returns to the textbook. Turning pages, switching focus and closing the canvas leave the same note on the tablet. **Select area → Add to p. …** sends a clipping to that note.
 
 **Change notes on either screen.** Tap the page label on the tablet or the arrow beside **Shared canvas** on the computer. Choose a thumbnail or **New canvas on p. …**. You can also open a canvas from the book’s Notes panel. Both screens switch after the current edit finishes. The book stays on your reading page. A new blank canvas becomes a saved note with its first edit.
+
+[Tablet drawing tools](tablet-ink.png) · [Canvas note picker](tablet-notes.png) · [Figure source and license](credits.md#readme-demos)
 
 **Finish or reconnect.** Wait for **Saved to computer**. Choose **End session** in the tablet’s note picker or the computer’s shared canvas. Leaving the book or turning off tablet writing also ends access. During a brief disconnect, waiting edits stay in the open tab. Reconnect within five minutes or tap the download icon to save a picture. Reloading or closing the tab can lose waiting edits.
 
