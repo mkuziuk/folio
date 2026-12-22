@@ -22,8 +22,10 @@
 </p>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/library-dark.png">
-  <img src="docs/library.png" alt="Rillo’s library with ten illustrated covers, folders on the left and Recently opened in the toolbar.">
+  <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="docs/library-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/library.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/library-dark.webp">
+  <img src="docs/library.webp" alt="Dragging Moby Dick into the Adventure folder in Rillo’s sidebar, then opening the folder to find the book.">
 </picture>
 
 Start with your own books or choose **Settings → Starter books → Add** for ten classics. Drag a cover into a folder or choose **Recently opened** in the toolbar. Pick a book from **Reading** to return to the page, notes and conversation you left open.
@@ -33,8 +35,10 @@ Start with your own books or choose **Settings → Starter books → Add** for t
 Use **Select area** on the left plot in [*Notes on Diffy Qs*, Figure 8.8](https://www.jirka.org/diffyqs/diffyqs.pdf#page=367). At 60°, the pendulum takes **7.32% longer** to complete a cycle than the small-angle model predicts. Click **p. 366** in the reply to see the integral.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pendulum-dark.png">
-  <img src="docs/pendulum.png" alt="A selected textbook plot in Codex chat, with an equation for the period ratio and links to pages 366 and 367.">
+  <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="docs/pendulum-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/pendulum.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pendulum-dark.webp">
+  <img src="docs/pendulum.webp" alt="Selecting the pendulum graph, asking Codex about the blue curve and following its citation to the integral on page 366.">
 </picture>
 
 ## Check the approximation
@@ -42,8 +46,10 @@ Use **Select area** on the left plot in [*Notes on Diffy Qs*, Figure 8.8](https:
 Bernoulli’s formula in [*Kissing the cheeks of Huygens*, §5.2](https://pure.uva.nl/ws/files/177958750/Kissing_the_cheeks_of_Huygens.pdf#page=10) gives **6.85%**. Save the calculation as a page note and ask about the missing term. The next term brings the estimate to **7.28%**. Open **Notes** over the page to compare your work with the reply. Click the page to dismiss the panel. Your zoom stays the same.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/study-dark.png">
-  <img src="docs/study.png" alt="A saved LaTeX note on the left, the paper in the middle and a Codex reply showing the next term on the right.">
+  <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="docs/study-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/study.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/study-dark.webp">
+  <img src="docs/study.webp" alt="Saving a LaTeX page note with the 6.85% estimate, then comparing it with the 7.28% estimate in the Codex reply.">
 </picture>
 
 [Select a figure](docs/select-area.gif) · [Sketch the error in *Active Calculus*](docs/canvas-notes.gif) · [Write a formula](docs/math-notes.gif) · [Compare sources](docs/compare-sources.png)
