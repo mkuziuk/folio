@@ -220,6 +220,9 @@ export async function verify(page, before, version, kind) {
   assert.equal(state.current, version)
   assert.equal(state.kind, kind)
   assert.deepEqual(await snapshot(page), before)
+  const { settings } = await page.evaluate(() => window.folio.library())
+  assert.equal(settings.tabletWriting, false)
+  assert.equal(await page.evaluate(async () => (await window.folio.syncStatus()).phase), 'off')
   console.log('Restored the original canvas preview and editable stroke.')
   await button(page, 'Open Update log').first().click()
   await page
@@ -229,6 +232,11 @@ export async function verify(page, before, version, kind) {
   const access = page.locator('button[aria-label="Full access"][aria-pressed="true"]')
   const question = page.getByLabel('Question for Codex')
   await access.waitFor()
+  await button(page, 'Book access').click()
+  const spoilers = page.getByRole('switch', { name: 'Avoid spoilers' })
+  assert.equal(await spoilers.getAttribute('aria-checked'), 'true')
+  await page.keyboard.press('Escape')
+  console.log('Verified spoiler protection, tablet writing and sync defaults after upgrade.')
   assert.equal(await question.inputValue(), before.workspace.draft.text)
   await button(page, 'New chat').click()
   await page.waitForFunction(

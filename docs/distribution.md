@@ -44,11 +44,11 @@ The release tests exercise a successful restart and a signed test process that e
 
 ### Testing a public upgrade
 
-[Checks](../.github/workflows/checks.yml) installs the pinned Rillo 1.10.0 baseline and seeds a disposable library. Each runner checks the PDF, page number, notes, editable canvas, chat and draft after installation.
+[Checks](../.github/workflows/checks.yml) installs the pinned Rillo 1.10.2 baseline and seeds a disposable library. Each runner checks the PDF, page number, notes, editable canvas, chat and draft after installation. It also checks that spoiler protection starts on and that tablet writing and sync stay off.
 
 - Before publishing, run `gh workflow run checks.yml --ref <release-branch> -f updates=true -f baseline=previous-to-checkout`. This replaces Rillo with the checkout’s packages. The Mac uses `scripts/install-mac.sh --replace`.
-- After publishing, run `gh workflow run checks.yml --ref v1.10.2 -f updates=true -f baseline=published`. Each runner verifies the new release against the exact tagged commit, upgrades the existing installation and checks that Rillo reports the current version.
-- To test the in-app updater, run `gh workflow run checks.yml --ref v1.10.2 -f updates=true -f baseline=candidate`. The runners give a disposable Rillo build an older version number so it can discover the signed public release and perform the normal update. The Mac also checks the automatic restart through Launch Services.
+- After publishing, run `gh workflow run checks.yml --ref v1.11.0 -f updates=true -f baseline=published`. Each runner verifies the new release against the exact tagged commit, upgrades the existing installation and checks that Rillo reports the current version.
+- To test the in-app updater, run `gh workflow run checks.yml --ref v1.11.0 -f updates=true -f baseline=candidate`. The runners give a disposable Rillo build an older version number so it can discover the signed public release and perform the normal update. The Mac also checks the automatic restart through Launch Services.
 
 For the next release, pin the previous release tag and commit as the baseline.
 

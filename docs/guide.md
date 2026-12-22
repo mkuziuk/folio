@@ -68,7 +68,7 @@ Turn on **Settings → Tablet writing** and put both devices on the same trusted
 
 **Change notes on either screen.** Tap the page label on the tablet or the arrow beside **Shared canvas** on the computer. Choose a thumbnail or **New canvas on p. …**. You can also open a canvas from the book’s Notes panel. Both screens switch after the current edit finishes. The book stays on your reading page. A new blank canvas becomes a saved note with its first edit.
 
-[Tablet drawing tools](tablet-ink.png) · [Canvas note picker](tablet-notes.png) · [Figure source and license](credits.md#readme-demos)
+[Watch pairing and handwriting](tablet-writing.webp) · [Tablet drawing tools](tablet-ink.png) · [Canvas note picker](tablet-notes.png) · [Figure source and license](credits.md#readme-demos)
 
 **Finish or reconnect.** Wait for **Saved to computer**. Choose **End session** in the tablet’s note picker or the computer’s shared canvas. Leaving the book or turning off tablet writing also ends access. During a brief disconnect, waiting edits stay in the open tab. Reconnect within five minutes or tap the download icon to save a picture. Reloading or closing the tab can lose waiting edits.
 
@@ -100,7 +100,7 @@ Open the **Settings** gear beside **Aa**, then use **Reading companion → Chat 
 - **Attach a screenshot or document.** Paste an image with **⌘V** in the message box, drop files over the chat, or use **+ → Attach files…**. This works with Full access off. Click the attached name to preview it. Pin it for follow-ups or reuse it from an earlier question. To include a book page too, use **+ → Current page**.
 - **Compare a book with course notes.** Choose **+ → Connect folder… → Choose folder…** and select a course folder. Try “Compare the definition on this page with the lecture on Brownian motion in CU.” Below the reply, Rillo lists the files and PDF pages or text sections that Codex consulted. Click **×** beside the folder to disconnect.
 - **Compare pages.** Choose **+ → Add pages…** and enter a number or range such as `12–14`. You can attach up to eight references, including saved notes and bookmarks.
-- **Inspect a figure.** [Zoom in on an illustration](#zoom-in-on-an-illustration) or use **⇧⌘X** to draw a box over a diagram or scan. For a whole page, choose **+ → Add pages…** and turn on **Include page images**. Choose a model with image support.
+- **Inspect a figure.** [Zoom in on an illustration](#zoom-in-on-an-illustration) or use **⇧⌘X** to [draw a box over a diagram or scan](select-area.webp). For a whole page, choose **+ → Add pages…** and turn on **Include page images**. Choose a model with image support.
 - **Check the answer.** Click a page reference to return to the supporting passage. The book lookup menu under an answer shows which searches or pages were used. The bookmark button saves the answer as an editable note.
 - **Follow up.** Pin references to keep them in view, or open a past reference and choose **Use in next question**. Conversations are grouped by book. Use the history button to switch, rename, export or delete them.
 
@@ -221,9 +221,9 @@ Rillo merges any books already on the new computer. You can continue reading off
 
 **Automatic** groups edits after about ten quiet seconds and checks for changes every five minutes while Rillo runs. It also checks on launch, on returning to the app and when leaving a book. **Manage Sync** offers five, fifteen or sixty minutes, **Manual**, **Sync Now** and **Pause Sync**. Rillo briefly tries to send pending automatic changes on quit. Before switching computers, choose **Sync Now** and wait for completion. If a computer goes offline or quits early, reopen Rillo and let it catch up.
 
-Rillo encrypts files on your computer before sending them. The provider can see file sizes and timing. Rillo uses the operating system’s secure storage to protect the connection and recovery key. Without a secure keychain, save the key before starting and reconnect after each restart. Codex sign-in, Full access, connected folders, book access controls, update preferences and recognition caches stay on each computer. Text and pictures already saved in a chat travel with it.
+Rillo encrypts files on your computer before sending them. The provider can see file sizes and timing. Rillo uses the operating system’s secure storage to protect the connection and recovery key. Without a secure keychain, save the key before starting and reconnect after each restart. Codex sign-in, Full access, connected folders, book access controls, update preferences and recognition caches stay on each computer. Text, pictures and interactive visuals saved in a chat travel with it. Tablet writing and drawing tool preferences stay on each computer.
 
-**Disconnect** removes this computer’s connection and keeps both its local library and the shared copy. To remove an old computer’s access, also revoke its app password or cloud session with the provider. A device that already has the files and key can still read them.
+**Disconnect** removes this computer’s connection and keeps both its local library and the shared copy. Rillo keeps an encrypted history on this computer so it can merge offline edits if you reconnect. To remove an old computer’s access, also revoke its app password or cloud session with the provider. A device that already has the files and key can still read them.
 
 Synced deletions propagate to other computers. Encrypted history, including earlier file versions, can continue to use cloud space. Avoid editing individual sync files. Keep a separate [backup](#keep-your-library) before major changes.
 

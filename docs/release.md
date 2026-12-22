@@ -1,8 +1,9 @@
-**Rillo 1.10.2** starts with an empty shelf and matches the running app’s icon to your theme.
+**Rillo 1.11.0** lets you explore a textbook figure in Codex chat, write on a tablet and pick up the same book on another computer.
 
-- Choose **Light**, **Dark** or **System** in Settings. The theme applies to the Dock icon on macOS and the window icon on Windows and Linux.
-- New libraries start empty. To try the ten classics, choose **Settings → Starter books → Add**. Your existing books, notes and reading progress stay in place.
-- Cancelling a software update check now stops both the Rillo and Codex CLI checks immediately.
+- **[Interactive HTML in chat](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#explore-an-interactive-graph).** Select a figure and ask Codex for a graph with a slider. Change the angle of a pendulum, see how its period changes and reopen the graph from chat history. Full access can stay off.
+- **[Tablet writing (preview)](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#write-on-a-tablet-preview).** Turn on **Settings → Tablet writing**, open a canvas note and choose **Write on tablet**. Scan the code, match the digits and write while the book stays open. Use trusted private Wi-Fi only. The tablet page loads over local HTTP.
+- **[Library Sync](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#sync-across-computers).** Optionally sync books, reading positions, notes, drawings and chats through Koofr, WebDAV or a synced folder. Rillo encrypts the library on your computer. Save the recovery key outside the synced folder.
+- **[Spoiler protection by book](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#ask-about-the-book).** By default, Codex can look up the visible and earlier pages. To let it look ahead, open **No spoilers** and turn off **Avoid spoilers** for that book. You can also copy a question or answer with its Markdown and LaTeX.
 
 **Already using Rillo?** Open **Settings → Software Update** to install this release.
 
