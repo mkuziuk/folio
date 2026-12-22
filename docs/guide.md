@@ -105,6 +105,21 @@ When you reopen a book, the chat panel returns to the way you left it. Rillo res
 
 Close the panel to keep reading while Codex works. Leaving the book stops the question. You can return to the conversation and retry an interrupted reply. A reply can be wrong, so check the cited text.
 
+### Explore an interactive graph
+
+Open [*Notes on Diffy Qs*, Figure 8.8](https://www.jirka.org/diffyqs/diffyqs.pdf#page=367) and ask Codex “Can I change the angle in Figure 8.8 and see how much longer a swing takes?” You can try this with **Full access** off.
+
+<picture>
+  <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="interactive-graph-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="interactive-graph.png">
+  <source media="(prefers-color-scheme: dark)" srcset="interactive-graph-dark.webp">
+  <img src="interactive-graph.webp" alt="Moving the release angle slider beside Figure 8.8. The pendulum’s period increases by 0.77% at 20°, 7.32% at 60° and 15.79% at 85° compared with the small-angle prediction.">
+</picture>
+
+Drag the slider in the reply. Hover over the graph or use **Tab** to find **Enlarge visual**. Press **Esc** to return to the same angle. The enlarged view also offers **Copy HTML**.
+
+Rillo saves the visual with the conversation. Reopening the book starts the graph at its original angle. **Save answer to Notes** keeps the written explanation. **Export current chat…** includes the HTML as a code block. [Example source and credits](credits.md#readme-demos).
+
 ### Try a diagram and a page lookup
 
 Drag the five-page [Harbor Almanac](../output/pdf/Harbor-Almanac.pdf) onto the shelf. It’s a fictional field journal made for trying Rillo. On page 3, press **⇧⌘X**, draw a box around the three markers and their labels, and select **Ask Codex**. With book search enabled and spoilers allowed, try this question.
@@ -118,6 +133,8 @@ The eastern marker is tallest. Click **p. 4** in the answer to [check the time i
 ### What gets shared
 
 Reading, search, highlights and scan recognition work locally. Opening the chat checks the CLI connection and reads the available models. Sending a question uses your signed-in Codex account. Rillo supplies the question, book title and author, current location, recent conversation text and attached passages or images. Page text is limited to 16,000 characters per reference.
+
+Interactive visuals run in isolated HTML frames. Their scripts cannot access the network, your books or Rillo’s controls. Codex can check a visual before showing it. Image-capable models can see a snapshot of the visual alone. Follow-up questions include the visual’s title and the reply text.
 
 Attaching a canvas shares a rendered image and a description of its objects, including labels and equations. In Full access, Codex can see layout descriptions for notes it saved in this conversation and notes you attach. After it draws, an image-capable model receives a preview of the saved result.
 

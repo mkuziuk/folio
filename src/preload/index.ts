@@ -49,6 +49,7 @@ const api: Folio = {
   chats: (id) => invoke('chats', id),
   saveChat: (chat) => invoke('saveChat', chat),
   history: (id) => invoke('history', id),
+  visualURL: (html, layout) => invoke('visualURL', html, layout),
   saveMessage: (message, conversation) => invoke('saveMessage', message, conversation),
   deleteChat: (id) => invoke('deleteChat', id),
   openChatState: (book, chat) => invoke('openChatState', book, chat),

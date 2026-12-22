@@ -25,6 +25,7 @@ import { Recognition } from './recognition'
 import { Storage } from './storage'
 import { TabletNotes } from './tabletNotes'
 import { Codex } from './codex'
+import { isVisualURL, previewVisual, visualResource, visualScheme, visualURL } from './visualFrame'
 import { randomUUID } from 'node:crypto'
 import { WritingSession } from './writing'
 import { FolderGrant } from './referenceFolder'
@@ -70,6 +71,7 @@ let importController: AbortController | undefined
 let importQueue = Promise.resolve()
 
 protocol.registerSchemesAsPrivileged([
+  { scheme: visualScheme, privileges: { standard: true } },
   {
     scheme: 'folio',
     privileges: {
@@ -98,7 +100,7 @@ const contentTypes: Record<string, string> = {
   '.json': 'application/json',
 }
 const csp =
-  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src rillo-visual://frame; object-src 'none'; base-uri 'none'; form-action 'none'"
 async function localResource(request: Request) {
   try {
     const url = new URL(request.url)
@@ -314,7 +316,10 @@ function createWindow() {
       codex.close()
     }
   })
-  w.webContents.on('will-navigate', (e) => e.preventDefault())
+  w.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame || e.initiator !== w.webContents.mainFrame || !isVisualURL(e.url))
+      e.preventDefault()
+  })
   w.webContents.on('will-attach-webview', (e) => e.preventDefault())
   w.webContents.on('render-process-gone', (_e, info) => {
     tablet?.end()
@@ -537,6 +542,7 @@ function installHandlers() {
       endTablet: async (...args) => tablet.end(...args),
       chats: async (id) => storage.chats(id),
       history: async (id) => storage.history(id),
+      visualURL: async (html, layout) => visualURL(html, layout),
       saveChat: async (chat) => storage.saveChat(chat),
       saveMessage: async (message, conversation) => storage.saveMessage(message, conversation),
       deleteChat: async (id) => storage.deleteChat(id),
@@ -722,15 +728,22 @@ if (!app.requestSingleInstanceLock()) {
       join(home, 'Reading Room'),
       (event) => send('chat', event),
       (request) => send('tool', request),
+      previewVisual,
     )
     protocol.handle('folio', localResource)
-    session.defaultSession.setPermissionRequestHandler((_, permission, cb) =>
-      cb(permission === 'clipboard-sanitized-write'),
+    protocol.handle(visualScheme, visualResource)
+    session.defaultSession.setPermissionRequestHandler((_, permission, cb, details) =>
+      cb(details.isMainFrame && permission === 'clipboard-sanitized-write'),
     )
     session.defaultSession.setPermissionCheckHandler(
-      (_, permission) => permission === 'clipboard-sanitized-write',
+      (_, permission, _origin, details) =>
+        details.isMainFrame && permission === 'clipboard-sanitized-write',
     )
     session.defaultSession.webRequest.onBeforeRequest((details, cb) => {
+      if (details.resourceType === 'subFrame') {
+        cb({ cancel: !isVisualURL(details.url) })
+        return
+      }
       cb({ cancel: !/^(folio:|data:|blob:|devtools:|chrome-extension:)/.test(details.url) })
     })
     const portable =
