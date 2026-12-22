@@ -24,15 +24,9 @@ The package tests run offscreen with a temporary library and a simulated Codex C
 - The [Rest illustration](../resources/icon/Rest.png) is the source for every launcher size. Run `node scripts/icon-art.mjs` to refresh the smaller in-app tile after changing it.
 - Run the [release workflow](https://github.com/mkuziuk/rillo/actions/workflows/release.yml) manually to test all five targets. To publish, update the npm version, [Mac install instructions](install.md#build-on-your-mac) and [release notes](release.md), then push the matching `vX.Y.Z` tag.
 
-### Compatibility with Folio
-
-Folio through 1.9.1 pins the old repository name in release signatures. The first Rillo install is manual. [Release verification](../src/main/updates/release.ts) matches the original identity through 1.9.1 and `mkuziuk/rillo` for later versions. The repository and owner IDs stay the same.
-
-Keep the existing `Folio Reader` profile, `Folio.sqlite3`, app identifiers, URL scheme and release asset names. Existing clients use those names to find books, install updates and reopen their data. A fresh Mac install uses `Rillo.app`. The update helper also accepts a previous `Folio.app` and replaces it at the same path. Windows and Linux keep their executable names and install locations for existing shortcuts and file associations.
-
 ## In-app updates
 
-The updater checks the public latest release and queries GitHub’s attestations for the matching asset digest. It verifies the Sigstore certificate, workflow identity, repository and owner IDs, release tag, event, hosted runner and signed subject before offering code.
+The [updater](../src/main/updates/release.ts) checks the public latest release and queries GitHub’s attestations for the matching asset digest. It verifies the Sigstore certificate, workflow identity, repository and owner IDs, release tag, event, hosted runner and signed subject before offering code.
 
 The [trusted root](../src/main/updates/trusted_root.json) is a snapshot of Sigstore’s public `trusted_root.json` verified through its TUF client on 18 December 2026. Refresh it with [Sigstore’s TUF client](https://github.com/sigstore/sigstore-js/tree/main/packages/tuf) when keys rotate. Check both the recorded attestation and a live release before publishing.
 

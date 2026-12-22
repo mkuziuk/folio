@@ -52,8 +52,6 @@
 
 [macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.11.0](https://github.com/mkuziuk/rillo/releases/tag/v1.11.0) · [Build from source](docs/distribution.md#build-from-source)
 
-**Coming from Folio?** [Install Rillo once](docs/install.md#update-rillo) to switch to the new repository. Rillo opens your existing library in place. The downloads keep their Folio filenames.
-
 To try this checkout with Node.js 26, run `npm ci` and then `npm start`.
 
 Reading, highlighting and notes work offline. For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` once to sign in.
