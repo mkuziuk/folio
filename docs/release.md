@@ -1,11 +1,10 @@
-**Rillo 1.11.0** lets you write on a tablet while you read, explore a textbook figure in Codex chat and pick up the same book on another computer.
+**Rillo 1.11.1** fixes a problem that could make quick strokes disappear during [tablet writing](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#write-on-a-tablet-preview).
 
-- **[Tablet writing (preview)](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#write-on-a-tablet-preview).** Turn on **Settings → Tablet writing**, open a canvas note and choose **Write on tablet**. Scan the code, match the digits and write while the book stays open. Use trusted private Wi-Fi only. The tablet page loads over local HTTP.
-- **[Interactive HTML in chat](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#explore-an-interactive-graph).** Select a figure and ask Codex for a graph with a slider. Change the angle of a pendulum, see how its period changes and reopen the graph from chat history. Full access can stay off.
-- **[Library Sync](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#sync-across-computers).** Optionally sync books, reading positions, notes, drawings and chats through Koofr, WebDAV or a synced folder. Rillo encrypts the library on your computer. Save the recovery key outside the synced folder.
-- **[Spoiler protection by book](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#ask-about-the-book).** By default, Codex can look up the visible and earlier pages. To let it look ahead, open **No spoilers** and turn off **Avoid spoilers** for that book. You can also copy a question or answer with its Markdown and LaTeX.
+- Quick strokes stay separate, even when you start the next one before the screen refreshes.
+- On detailed drawings, the tablet spends less time processing save confirmations while you write.
+- On iPad, Rillo handles Apple Pencil taps on the canvas and drawing tools to help prevent missed strokes.
 
-**Already using Rillo?** Open **Settings → Software Update** to install this release.
+**Already using Rillo?** If the tablet is connected, wait for **Saved to computer** and end the session. Update Rillo on your computer in **Settings → Software Update**, then pair the tablet again on trusted private Wi-Fi.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#what-gets-shared)
 
