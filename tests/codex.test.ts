@@ -96,6 +96,7 @@ describe('Codex process recovery', () => {
       cwd,
       (event) => events.push(event),
       () => {},
+      async () => ({ height: 200, warnings: [] }),
     )
   })
   afterEach(() => {

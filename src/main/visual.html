@@ -1,0 +1,116 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    color-scheme: light dark;
+    --background: light-dark(#fff, #292927);
+    --foreground: light-dark(#272622, #f4f3ef);
+    --muted-foreground: light-dark(#63615b, #c0beb8);
+    --muted: light-dark(#efede9, #333331);
+    --border: light-dark(#e6e3de, #474741);
+    --accent: light-dark(#bd4e2a, #f08d65);
+    --primary: var(--accent);
+    --primary-foreground: light-dark(white, #272622);
+    --card: var(--background);
+    --card-foreground: var(--foreground);
+    --ring: var(--accent);
+    --chart-1: var(--accent);
+    --chart-2: light-dark(#287774, #71c9bd);
+    --chart-3: light-dark(#4169a4, #91b9f4);
+    --chart-4: light-dark(#8763a9, #cfa5f5);
+    --chart-5: light-dark(#aa6b10, #f2bf63);
+    --chart-6: light-dark(#a84368, #f09ab6);
+    --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    --font-mono: Menlo, Consolas, monospace;
+    --radius: 10px;
+    font: 14px/1.45 var(--font-sans);
+    color: var(--foreground);
+    accent-color: var(--accent);
+    scrollbar-width: thin;
+    overflow-wrap: anywhere;
+  }
+  :where(*) {
+    box-sizing: border-box;
+  }
+  :where(body) {
+    display: flow-root;
+    margin: 0;
+    padding: 4px;
+  }
+  :where(button, input, select, textarea) {
+    font: inherit;
+    min-width: 0;
+    max-width: 100%;
+  }
+  :where(button, select, textarea, input:not([type]), input[type='number'], input[type='text']) {
+    color: inherit;
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 3px 8px;
+  }
+  :where(button:enabled, select:enabled, input[type='range']:enabled) {
+    cursor: pointer;
+  }
+  :where(button:enabled:hover) {
+    background: var(--muted);
+  }
+  :where(button:disabled) {
+    opacity: 0.55;
+  }
+  :where(:focus-visible) {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+  }
+  :where(img, svg, canvas) {
+    max-width: 100%;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0s !important;
+      transition-duration: 0s !important;
+    }
+  }
+</style>
+<script>
+  // Only signal size, first interaction and Escape. Never send input values.
+  ;(() => {
+    const root = document.documentElement
+    const send = (data) => parent.postMessage(data, 'folio://app')
+    if (parent === window) return
+    const keep = () => send({ type: 'interaction' })
+    addEventListener('pointerdown', keep, { capture: true, once: true })
+    addEventListener('keydown', keep, { capture: true, once: true })
+    // Keep ordinary links from replacing a figure with a blocked navigation.
+    // The browser policies enforce the restriction even for scripted changes.
+    addEventListener(
+      'click',
+      (event) => {
+        const link = event.target.closest?.('a[href], area[href]')
+        if (link && !link.getAttribute('href').startsWith('#')) event.preventDefault()
+      },
+      true,
+    )
+    addEventListener('message', (event) => {
+      if (event.source !== parent || event.origin !== 'folio://app') return
+      const { fontSize, dark } = event.data
+      root.style.fontSize = fontSize + 'px'
+      root.style.colorScheme = dark ? 'dark' : 'light'
+    })
+    addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented)
+        send({ type: 'escape' })
+    })
+    addEventListener('DOMContentLoaded', () => {
+      // Report width changes too. Returning from the enlarged view can
+      // change the available width while preserving the new content height.
+      const measure = () =>
+        send({ type: 'resize', height: Math.ceil(root.getBoundingClientRect().height) })
+      measure()
+      new ResizeObserver(measure).observe(root)
+    })
+  })()
+</script>

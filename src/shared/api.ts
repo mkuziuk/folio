@@ -16,6 +16,7 @@ import type {
   ReferenceFolder,
   ToolRequest,
   ToolResult,
+  VisualLayout,
 } from './model'
 
 import type {
@@ -81,6 +82,7 @@ export interface Folio {
   chats(bookId: string): Promise<Chat[]>
   saveChat(chat: Chat): Promise<void>
   history(chatId: string): Promise<Message[]>
+  visualURL(html: string, layout: VisualLayout): Promise<string>
   saveMessage(message: Message, conversation?: Chat): Promise<Message>
   deleteChat(chatId: string): Promise<void>
   openChatState(

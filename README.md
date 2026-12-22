@@ -52,7 +52,7 @@ Bernoulli’s formula in [*Kissing the cheeks of Huygens*, §5.2](https://pure.u
   <img src="docs/study.webp" alt="Saving a LaTeX page note with the 6.85% estimate, then comparing it with the 7.28% estimate in the Codex reply.">
 </picture>
 
-[Select a figure](docs/select-area.gif) · [Sketch the error in *Active Calculus*](docs/canvas-notes.gif) · [Write a formula](docs/math-notes.gif) · [Compare sources](docs/compare-sources.png)
+[Select a figure](docs/select-area.gif) · [Explore an interactive graph](docs/guide.md#explore-an-interactive-graph) · [Sketch the error in *Active Calculus*](docs/canvas-notes.gif) · [Write a formula](docs/math-notes.gif) · [Compare sources](docs/compare-sources.png)
 
 *The examples use [real textbooks and a paper](docs/credits.md#readme-demos) with scripted Codex replies.*
 

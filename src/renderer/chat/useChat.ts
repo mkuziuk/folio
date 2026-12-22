@@ -4,6 +4,7 @@ import type {
   BookLookup,
   Chat,
   ChatEvent,
+  ChatVisual,
   Citation,
   Clip,
   CodexStatus,
@@ -22,6 +23,7 @@ import type { BookPages, ReadingState, ViewPort } from '../reader/viewer'
 import { saveInPlace, saveNote, saveRevision } from './writing'
 import { consultReference } from './reference'
 import { streamBlocks } from './stream'
+import { visualLayout } from './ChatVisual'
 import {
   citationsFor,
   clipAt,
@@ -54,10 +56,11 @@ type ActiveTurn = {
   sharing: boolean
   sent: boolean
   answer: string
+  visuals?: ChatVisual[]
   shown: string
   stream: (text: string) => void
 }
-type Working = { status: string; answer: string }
+type Working = { status: string; answer: string; visuals?: ChatVisual[] }
 type Access = ReferenceFolder | FullAccess
 const revokeAccess = (grant: Access) =>
   'full' in grant
@@ -67,16 +70,25 @@ const revokeAccess = (grant: Access) =>
 function replyMessage(
   turn: ActiveTurn,
   bookId: string,
-  text: string,
+  answer: string,
   interrupted: boolean,
   detached = false,
-): Message {
+): Message | undefined {
+  const text =
+    answer ||
+    (turn.bookEditId
+      ? 'Book updated in place.'
+      : turn.noteIds?.length
+        ? 'Note saved in Rillo.'
+        : '')
+  if (!text && !turn.visuals?.length) return
   return {
     role: 'assistant',
     id: turn.id,
     chatId: turn.chatId,
     bookId,
     text,
+    visuals: turn.visuals,
     time: Date.now(),
     model: turn.model,
     revisionId: turn.revisionId,
@@ -295,13 +307,18 @@ export function useChat(
     const turn = active.current
     if (!turn || turn.id !== event.id) return
     if (event.type === 'delta') {
-      if (!turn.answer) setWorking({ answer: '', status: 'Answering…' })
+      if (!turn.answer) setWorking({ answer: '', status: 'Answering…', visuals: turn.visuals })
       turn.answer = event.text
       turn.stream(event.text)
       return
     }
-    if (event.type === 'status') {
-      setWorking({ status: event.text, answer: turn.shown })
+    if (event.type === 'status' || event.type === 'visual') {
+      if (event.type === 'visual') turn.visuals = [...(turn.visuals ?? []), event.visual]
+      setWorking({
+        status: event.type === 'status' ? event.text : 'Answering…',
+        answer: turn.shown,
+        visuals: turn.visuals,
+      })
       return
     }
     active.current = undefined
@@ -309,15 +326,9 @@ export function useChat(
     setWorking(undefined)
     if (event.type === 'error') setProblem(event.text)
     else if (event.type === 'stopped') setProblem('Reply stopped.')
-    const text =
-      (event.type === 'result' ? event.text : turn.answer) ||
-      (turn.bookEditId
-        ? 'Book updated in place.'
-        : turn.noteIds?.length
-          ? 'Note saved in Rillo.'
-          : '')
-    if (!text) return
+    const text = event.type === 'result' ? event.text : turn.answer
     const result = replyMessage(turn, bookId, text, event.type !== 'result')
+    if (!result) return
     setMessages((old) => [...old, result])
     void window.folio.saveMessage(result).catch(error)
   }
@@ -449,16 +460,8 @@ export function useChat(
       active.current = undefined
       turn.controller.abort()
       if (turn.sent) void window.folio.stop(turn.id).catch(() => {})
-      if (turn.answer || turn.bookEditId || turn.noteIds?.length) {
-        const partial = replyMessage(
-          turn,
-          bookId,
-          turn.answer || (turn.bookEditId ? 'Book updated in place.' : 'Note saved in Rillo.'),
-          true,
-          true,
-        )
-        void window.folio.saveMessage(partial).catch(error)
-      }
+      const partial = replyMessage(turn, bookId, turn.answer, true, true)
+      if (partial) void window.folio.saveMessage(partial).catch(error)
     }
     window.addEventListener('beforeunload', leave)
     return () => {
@@ -494,6 +497,7 @@ export function useChat(
     const question = input.trim()
     if (switching || active.current || !question || !selection || !connected) return
     const { model, options } = selection
+    const layout = visualLayout()
     const now = Date.now()
     const next: Chat = chat
       ? { ...chat, ...(!messages.length && { title: clean(question).slice(0, 100) }), updated: now }
@@ -528,7 +532,7 @@ export function useChat(
       stream: streamBlocks(controller.signal, (answer) => {
         if (active.current !== turn) return
         turn.shown = answer
-        setWorking({ answer, status: 'Answering…' })
+        setWorking({ answer, status: 'Answering…', visuals: turn.visuals })
       }),
     }
     setProblem('')
@@ -612,6 +616,7 @@ export function useChat(
         bookId,
         options,
         question,
+        visualLayout: layout,
         clips,
         current: reading.position,
         lastVisible: toPage,

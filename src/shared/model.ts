@@ -324,12 +324,16 @@ export type ReferenceTool = {
   file: { name: string; bytes: Uint8Array }
   action: ReferenceAction
 }
+export type ChatVisual = { title: string; html: string; height: number }
+export type VisualLayout = { width: number; fontSize: number; dark: boolean }
+export const visualHeight = (height: number) => clamp(height, 40, 1600)
 export type Message = {
   id: string
   bookId: string
   chatId: string
   role: 'assistant' | 'user'
   text: string
+  visuals?: ChatVisual[]
   clips?: Clip[]
   readAt?: Location
   citations?: Citation[]
@@ -353,6 +357,7 @@ export interface Ask {
   bookId: string
   options: ChatOptions
   question: string
+  visualLayout?: VisualLayout
   clips: Clip[]
   current: Position
   lastVisible?: number
@@ -402,6 +407,7 @@ export type ToolResult = { text: string; image?: string; error?: boolean }
 export type ChatEvent =
   | { id: string; type: 'delta'; text: string }
   | { id: string; type: 'status'; text: string }
+  | { id: string; type: 'visual'; visual: ChatVisual }
   | { id: string; type: 'result'; text: string }
   | { id: string; type: 'error'; text: string }
   | { id: string; type: 'stopped' }
