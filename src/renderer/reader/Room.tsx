@@ -51,6 +51,7 @@ import type { Hit, SelectionInfo, ViewPort, ViewProps } from './viewer'
 import { chapterAt, chatPanelWidth, emptySelection, scrollEdges, scrollMotion } from './viewer'
 import { AreaPicker, SelectionMenu, useMarks } from './Annotations'
 import { NoteEditor, type NoteMode } from './NoteEditor'
+import { PairTablet, useTablet, type AllowTablet } from './Tablet'
 import { Lightbox, type ImageView } from './Lightbox'
 import { useReading } from './useReading'
 import { useRecognition } from './useRecognition'
@@ -84,6 +85,30 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const paginating = !fixed && !reading
   const pane = useRef<HTMLDivElement>(null)
   const annotations = useMarks(book)
+  const blank = position && {
+    page: position.page,
+    pdf: !!reading.pageLabels,
+    create: (): Mark => ({
+      id: crypto.randomUUID(),
+      bookId: book.id,
+      type: 'note',
+      color: global.highlightColor,
+      quote: '',
+      note: '',
+      page: position.page,
+      offset: position.offset,
+      chapter: position.chapter,
+      created: Date.now(),
+    }),
+  }
+  const tablet = useTablet({
+    marks: annotations.marks,
+    reflect: annotations.reflect,
+    put: annotations.put,
+    readText: (mark) => setEditor({ mark, mode: 'read' }),
+    blank,
+    pageFor: (mark) => port.current?.pageFor(mark) ?? mark.page,
+  })
   // Search temporarily covers the book's navigation. Keep the last reading
   // tab and its visibility independently of a search query.
   const [searching, setSearching] = useState(false)
@@ -105,6 +130,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const [selection, setSelection] = useState<SelectionInfo>()
   const [editor, setEditor] = useState<{ mark: Mark; mode: NoteMode }>()
+  const [tabletClip, setTabletClip] = useState<Mark>()
   const [lightbox, setLightbox] = useState<ImageView>()
   const [picking, setPicking] = useState(false)
   const [view, setView] = useState<DocumentView>(book.document ?? { zoom: 1, rotations: {} })
@@ -251,29 +277,26 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const edit = (mark: Mark, mode: NoteMode = 'edit') => {
     closeSelection()
+    if (tablet.mark && (tablet.mark === mark.id || mark.canvas) && !(mode === 'edit' && mark.note))
+      return tablet.open(mark)
     setEditor({ mark, mode })
   }
+  const allowTablet: AllowTablet | undefined =
+    global.tabletWriting && !tablet.mark
+      ? async (...args) => {
+          await tablet.allow(...args)
+          setPanel(undefined)
+          setHideUI(false)
+        }
+      : undefined
   const addNote = (mode?: NoteMode) => {
-    if (!position) return
+    if (!blank) return
     if (selection) {
       edit(selection.mark ?? annotations.create(selection.clip), mode)
       return
     }
-    edit(
-      {
-        id: crypto.randomUUID(),
-        bookId: book.id,
-        type: 'note',
-        color: global.highlightColor,
-        quote: '',
-        note: '',
-        page: position.page,
-        offset: position.offset,
-        chapter: position.chapter,
-        created: Date.now(),
-      },
-      mode,
-    )
+    if (tablet.mark && mode === 'canvas') return tablet.create()
+    edit(blank.create(), mode)
   }
   const saveAnswer = (answer: Message, question?: Message) => {
     const existing = annotations.marks.find((mark) => mark.answerId === answer.id)
@@ -640,7 +663,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               <Search size={18} />
             </IconButton>
           </div>
-          {find.index === undefined && (
+          {tablet.control}
+          {!tablet.mark && find.index === undefined && (
             <div className="reader-title ellipsis" title={book.title}>
               {book.title}
             </div>
@@ -848,8 +872,41 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             close={closeSelection}
             note={edit}
             zoom={showImage}
+            tablet={
+              allowTablet || tablet.add
+                ? {
+                    label: tablet.add?.label ?? 'Write on tablet',
+                    send: (mark) => {
+                      closeSelection()
+                      if (tablet.add) tablet.add.send(mark)
+                      else setTabletClip(mark)
+                    },
+                  }
+                : undefined
+            }
           />
         )}
+        {tabletClip?.image && allowTablet && (
+          <PairTablet
+            cancel={() => setTabletClip(undefined)}
+            done={() => setTabletClip(undefined)}
+            allow={allowTablet}
+            saving
+            prepare={async () => {
+              const { pictureFrom, canvasNote } = await import('../canvas/document')
+              const { center } = await import('../canvas/geometry')
+              const items = [await pictureFrom(tabletClip.image!, center)]
+              return {
+                mark: { ...tabletClip, canvas: await canvasNote(items) },
+                items,
+                page: tabletClip.page,
+                pdf: !!reading?.pageLabels,
+                save: true,
+              }
+            }}
+          />
+        )}
+        {tablet.preview}
         {editor && reading && port.current && (
           <NoteEditor
             reading={reading}
@@ -857,7 +914,19 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             initial={editor.mark}
             initialMode={editor.mode}
             existing={annotations.marks.some((m) => m.id === editor.mark.id)}
-            onSave={annotations.put}
+            onSave={(mark, expected) => tablet.save(mark, expected, true)}
+            sharedCanvas={
+              tablet.mark && editor.mark.canvas
+                ? () => {
+                    setEditor(undefined)
+                    tablet.open(
+                      annotations.marks.find((m) => m.id === editor.mark.id) ?? editor.mark,
+                    )
+                  }
+                : undefined
+            }
+            sharing={tablet.mark === editor.mark.id}
+            allowTablet={allowTablet}
             onRemove={() => void annotations.remove(editor.mark)}
             onGo={go}
             onClose={() => setEditor(undefined)}
@@ -881,7 +950,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             zoom={showImage}
             marks={annotations.marks}
             readNote={(mark) => edit(mark, 'read')}
-            saveNote={annotations.put}
+            saveNote={tablet.save}
             saveAnswer={saveAnswer}
           />
         </Suspense>

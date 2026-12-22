@@ -52,6 +52,82 @@ async function picture(r: ReaderApp, how: 'drop' | 'paste', target = '.drawing-b
   }, how)
 }
 
+test('remembers each tool width per book and changes selected strokes in one undo step', async ({
+  reader: r,
+}) => {
+  const book = await startNote(r)
+  const setWidth = async (value: number, button = 'Stroke thickness') => {
+    await r.button(button).click()
+    await r.button(value + ' px').click()
+  }
+  await setWidth(1)
+  await expect(r.button('Save')).toBeDisabled()
+  await expect(r.button('Undo drawing')).toBeDisabled()
+  await drag(r, 120, 160, 320, 160)
+  await r.button('Highlighter').click()
+  await setWidth(36)
+  await drag(r, 120, 220, 320, 220)
+  await r.button('Line').click()
+  await setWidth(2)
+  await drag(r, 120, 280, 320, 280)
+  await r.button('Arrow').click()
+  await setWidth(5)
+  await drag(r, 120, 340, 320, 340)
+  await r.button('Pen').click()
+  await drag(r, 120, 400, 320, 400)
+  await r.button('Eraser').click()
+  await setWidth(4, 'Eraser size')
+  await board(r).click({ position: { x: 205, y: 413 } })
+  await setWidth(36, 'Eraser size')
+  await board(r).click({ position: { x: 205, y: 413 } })
+  await r.button('Undo drawing').click()
+  await r.button('Select and move').click()
+  await expect(r.button('Stroke thickness')).toBeDisabled()
+  await board(r).click({ position: { x: 200, y: 160 } })
+  await r.button('Stroke thickness').click()
+  const slider = r.page.getByRole('slider', { name: 'Pen thickness' })
+  await expect(slider).toHaveValue('1')
+  const box = (await slider.boundingBox())!
+  const y = box.y + box.height / 2
+  await r.page.mouse.move(box.x + 10, y)
+  await r.page.mouse.down()
+  await r.page.mouse.move(box.x + box.width * 0.8, y, { steps: 10 })
+  await r.page.mouse.up()
+  expect(Number(await slider.inputValue())).toBeGreaterThan(10)
+  await r.button('Stroke thickness').click()
+  await r.button('Undo drawing').click()
+  await board(r).click({ position: { x: 200, y: 280 } })
+  await setWidth(8)
+  await r.button('Save').click()
+  await expect(r.button('Read note on page 1')).toBeVisible()
+  await r.restart()
+  const [saved] = await r.marks(book.id)
+  expect(await art(r, saved)).toMatchObject([
+    { type: 'pen', size: 1 },
+    { type: 'highlighter', size: 36 },
+    { type: 'line', size: 8 },
+    { type: 'arrow', size: 5 },
+    { type: 'pen', size: 1 },
+  ])
+  const books = (await r.shelf()).books
+  expect(books.find((b) => b.id === book.id)?.canvasWidths).toEqual({
+    pen: 1,
+    highlighter: 36,
+    line: 2,
+    arrow: 5,
+    eraser: 36,
+  })
+  expect(books.filter((b) => b.id !== book.id).every((b) => !b.canvasWidths)).toBe(true)
+  await r.open(book.title)
+  await r.button('Add canvas note').click()
+  await r.button('Stroke thickness').click()
+  await expect(r.button('1 px')).toHaveAttribute('aria-pressed', 'true')
+  await r.button('1 px').click()
+  await r.button('Highlighter').click()
+  await r.button('Stroke thickness').click()
+  await expect(r.button('36 px')).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('draws, drags and edits a mixed note, exports it and reopens its objects after a restart', async ({
   reader: r,
 }) => {

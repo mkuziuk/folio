@@ -6,22 +6,11 @@ import { Dialog, DropdownMenu, Popover, Tooltip, Switch } from 'radix-ui'
 import { Check, ChevronRight, Minus, Plus, X } from 'lucide-react'
 import type { MenuCommand } from '../../shared/api'
 
-export const cx = (...values: (string | false | null | undefined)[]) =>
-  values.filter(Boolean).join(' ')
-export function useCurrent<T>(value: T) {
-  const current = useRef(value)
-  current.current = value
-  return current
-}
+import { cx, useCurrent } from './interactions'
+export { cx, useCurrent, isTyping } from './interactions'
 export function useMenu(handler: (cmd: MenuCommand) => void) {
   const ref = useCurrent(handler)
   useEffect(() => window.folio.onMenu((cmd) => ref.current(cmd)), [ref])
-}
-export function isTyping(target: EventTarget | null) {
-  return (
-    target instanceof Element &&
-    !!target.closest('input,textarea,[contenteditable=true],[role=textbox]')
-  )
 }
 export function overlayOpen() {
   return !!document.querySelector('[data-folio-overlay][data-state=open]')
