@@ -29,10 +29,10 @@ Update checks contact GitHub for Rillo and the public npm registry for Codex CLI
 
 Use macOS 13.5 or later on an Apple silicon Mac. If you don’t have Apple’s Command Line Tools, run `xcode-select --install` in Terminal and finish Apple’s setup first.
 
-1. Quit Rillo if it’s open. Download the source for 1.11.1 in Terminal.
+1. Quit Rillo if it’s open. Download the source for 1.11.2 in Terminal.
 
    ```sh
-   git clone --depth 1 --branch v1.11.1 https://github.com/mkuziuk/rillo.git Rillo-1.11.1
+   git clone --depth 1 --branch v1.11.2 https://github.com/mkuziuk/rillo.git Rillo-1.11.2
    ```
 
 2. Choose one command.
@@ -40,13 +40,13 @@ Use macOS 13.5 or later on an Apple silicon Mac. If you don’t have Apple’s C
    **Replacing an existing or blocked copy**
 
    ```sh
-   ./Rillo-1.11.1/scripts/install-mac.sh --replace
+   ./Rillo-1.11.2/scripts/install-mac.sh --replace
    ```
 
    **First installation**
 
    ```sh
-   ./Rillo-1.11.1/scripts/install-mac.sh
+   ./Rillo-1.11.2/scripts/install-mac.sh
    ```
 
 3. Open Rillo in **Applications**. If the shared folder isn’t writable, new installs go to `~/Applications`. Press **Shift-Command-G** in Finder to go there.
@@ -76,10 +76,10 @@ Compare the file’s SHA-256 with the matching line in [**SHA256SUMS**](https://
 
 Substitute your file name. A matching checksum detects a damaged download.
 
-[GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. For Rillo 1.11.1, use the following command.
+[GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. For Rillo 1.11.2, use the following command.
 
 ```sh
-gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.11.1
+gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.11.2
 ```
 
 [Build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) verifies the source and build. Apple and Microsoft make separate decisions about whether to allow an app to run.
