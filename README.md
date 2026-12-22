@@ -11,7 +11,7 @@
 
 <p align="center">
   A desktop reader for books, textbooks and research papers.<br>
-  Pin LaTeX notes to a page, sketch a graph and ask Codex about a figure.
+  Write on a tablet, explore interactive HTML in Codex replies and pin LaTeX notes to a page.
 </p>
 
 <p align="center">
@@ -21,21 +21,21 @@
   <a href="docs/guide.md#keyboard-shortcuts">Shortcuts</a>
 </p>
 
-## Ask Codex about a figure
+## Connect a tablet and write beside your book
 
-<a href="docs/select-area.webp">
+<a href="docs/tablet-writing.webp">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/select-area.png">
-    <img src="docs/select-area.webp" width="900" alt="Codex compares two curves in the selected plot and links to the period integral on page 366.">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/tablet-writing.png">
+    <img src="docs/tablet-writing.webp" width="900" alt="Pair a tablet by matching the codes. A handwritten estimate of the error in a Taylor polynomial appears on both screens and stays with page 522.">
   </picture>
 </a>
 
-## Sketch a canvas note
+## Turn a textbook figure into an interactive graph
 
-<a href="docs/canvas-notes.webp">
+<a href="docs/figure-to-graph.webp">
   <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/canvas-notes.png">
-    <img src="docs/canvas-notes.webp" width="900" alt="A handwritten π/3 and an arrow mark the gap between the sine curve and its tangent beside a plot of the error.">
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/figure-to-graph.png">
+    <img src="docs/figure-to-graph.webp" width="900" alt="Select Figure 8.8 and ask Codex about the pendulum. Dragging the slider in the HTML reply changes the angle, the graph and the period.">
   </picture>
 </a>
 
@@ -50,7 +50,7 @@
 
 ## Install
 
-[macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.10.2](https://github.com/mkuziuk/rillo/releases/tag/v1.10.2) · [Build from source](docs/distribution.md#build-from-source)
+[macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.11.0](https://github.com/mkuziuk/rillo/releases/tag/v1.11.0) · [Build from source](docs/distribution.md#build-from-source)
 
 **Coming from Folio?** [Install Rillo once](docs/install.md#update-rillo) to switch to the new repository. Rillo opens your existing library in place. The downloads keep their Folio filenames.
 

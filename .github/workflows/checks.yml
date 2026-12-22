@@ -51,7 +51,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && !inputs.updates
     name: Test Linux installation on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # The DEB, extracted archive and system install each run the packaged suite.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -86,8 +87,8 @@ jobs:
       attestations: read
     env:
       FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: 27b6c49e1ae703eb182d8db0bcf2ae6c0faa930e
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.10.0' }}
+      BASE_COMMIT: 043811d78d4e9e9496101dda854cfcecde088bdb
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.10.2' }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,8 +172,8 @@ jobs:
       attestations: read
     env:
       FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: 27b6c49e1ae703eb182d8db0bcf2ae6c0faa930e
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.10.0' }}
+      BASE_COMMIT: 043811d78d4e9e9496101dda854cfcecde088bdb
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.10.2' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
