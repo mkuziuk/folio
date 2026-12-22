@@ -9,6 +9,7 @@ import { reduceLibrary } from '../shared/library'
 import { AppContext, type AlertInfo, type AppState } from './state'
 import { Busy, Modal, overlayOpen, useCurrent, useMenu } from './components/UI'
 import { SoftwareUpdate } from './components/Updates'
+import { LibrarySync } from './components/LibrarySync'
 import { UpdateCenter } from './components/UpdateCenter'
 import { Preferences, Guide } from './components/Preferences'
 import { Shelf, type ShelfActions } from './library/Shelf'
@@ -102,7 +103,7 @@ function Application() {
   const [library, setLibrary] = useState<Library>()
   const [errorLoading, setErrorLoading] = useState('')
   const [openId, setOpenId] = useState('')
-  const [modal, setModal] = useState<'settings' | 'help' | 'updates' | ''>('')
+  const [modal, setModal] = useState<'settings' | 'help' | 'updates' | 'sync' | ''>('')
   const [notice, setNotice] = useState<Notice>()
   const [job, setJob] = useState('')
   const [problems, setProblems] = useState<Pending[]>([])
@@ -131,11 +132,13 @@ function Application() {
     [alert],
   )
   const closeBook = useCallback(() => {
+    window.folio.syncReading('')
     setOpenId('')
     dismiss()
   }, [dismiss])
   const openBook = useCallback(
     (book: Book) => {
+      window.folio.syncReading(book.id)
       setOpenId(book.id)
       setModal('')
       dismiss()
@@ -174,6 +177,50 @@ function Application() {
   )
 
   const queue = useRef(Promise.resolve())
+  useEffect(() => {
+    let live = true
+    async function refresh() {
+      // An optimistic shelf edit can happen while the main process returns
+      // its copy. In that case fetch again after the edit reaches storage.
+      while (live) {
+        const shown = libraryRef.current
+        const latest = await window.folio.library()
+        if (shown !== libraryRef.current) continue
+        if (live) replace(latest)
+        break
+      }
+    }
+    const unsubscribe = window.folio.onSyncApplied(() => {
+      void refresh().catch(error)
+    })
+    window.folio.syncReading('')
+    return () => {
+      live = false
+      unsubscribe()
+    }
+  }, [replace, error, libraryRef])
+  useEffect(() => {
+    let previous = ''
+    let conflicts = 0
+    return window.folio.onSyncStatus((state) => {
+      const problem = state.problem ?? ''
+      if (problem && previous !== problem && state.provider && !overlayOpen())
+        alert({
+          message: 'Library sync needs attention.',
+          action: 'View',
+          error: true,
+          onAction: () => setModal('sync'),
+        })
+      if (state.conflicts && state.conflicts !== conflicts && !overlayOpen())
+        alert({
+          message: 'Sync kept both versions of a conflicting edit.',
+          action: 'View',
+          onAction: () => setModal('sync'),
+        })
+      conflicts = state.conflicts ?? 0
+      if (state.phase !== 'syncing') previous = problem
+    })
+  }, [alert])
   const activeJob = useRef<ImportJob | null>(null)
   function stopImport() {
     const active = activeJob.current
@@ -472,8 +519,10 @@ function Application() {
               </div>
             )}
             {modal === 'updates' && <SoftwareUpdate onClose={() => setModal('')} />}
+            {modal === 'sync' && <LibrarySync onClose={() => setModal('')} />}
             {modal === 'settings' && (
               <Preferences
+                onSync={() => setModal('sync')}
                 onUpdate={showUpdates}
                 onClose={() => setModal('')}
                 onGuide={() => setModal('help')}

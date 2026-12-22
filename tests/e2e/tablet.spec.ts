@@ -1,3 +1,4 @@
+import { mkdir, readdir, rename } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { test, expect, type ReaderApp } from './app'
 
@@ -981,4 +982,41 @@ test('the picker pages through canvas notes in this book only and can switch bet
   await picker.click()
   await tool(pad, 'End session').click()
   await expect(r.button('Show tablet canvas')).toBeHidden()
+})
+
+test.describe('tablet writing with Library Sync', () => {
+  test.use({ starterBooks: false })
+  test('sends a saved stroke automatically while the book stays open', async ({ reader: r }) => {
+    const id = await enable(r)
+    const pad = await tablet(r)
+    await pair(r, pad)
+    await mkdir(r.path('Koofr'))
+    const key = await r.page.evaluate(async () => {
+      await window.folio.syncAction({ type: 'folder', suggested: true })
+      const key = await window.folio.syncRecoveryKey()
+      await window.folio.syncAction({ type: 'backedUp' })
+      return key
+    })
+    const changes = async () =>
+      (await readdir(r.path('Koofr', 'Rillo', 'changes'))).filter((name) =>
+        /^[0-9a-f]{64}$/.test(name),
+      ).length
+    expect(await changes()).toBe(1)
+    await draw(pad, 160)
+    await saved(pad)
+    await expect.poll(() => itemsFor(r, id)).toMatchObject([{ type: 'pen' }])
+    const stroke = await itemsFor(r, id)
+    // No page turn or manual sync. The tablet write must schedule its own upload.
+    await expect.poll(changes, { timeout: 30000 }).toBeGreaterThan(1)
+    await r.button('Back to library').click()
+    await r.app.close()
+    await rename(r.path('data'), r.path('first-computer'))
+    await r.start()
+    await r.page.evaluate(async (key) => {
+      await window.folio.syncAction({ type: 'folder', suggested: true })
+      await window.folio.syncAction({ type: 'unlock', key })
+    }, key)
+    expect(await itemsFor(r, id)).toEqual(stroke)
+    expect((await r.shelf()).settings.tabletWriting).toBe(false)
+  })
 })
