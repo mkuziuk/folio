@@ -16,7 +16,7 @@ Rillo reopens the last shelf folder or filter at your previous scroll position. 
 
 In an illustrated EPUB, **…** in place of the page count means Rillo is measuring the remaining chapters. You can already read and turn pages. Rillo remembers page measurements for recent layouts on this device. Changing the text size or window width can change the page count.
 
-New libraries start empty. Choose **Settings → Starter books → Add** to try ten complete classics. You can remove them from the same place. Removing a book also deletes its local progress, notes and conversations. Your original files stay in place.
+New libraries start empty. Choose **Settings → Starter books → Add** to try ten complete classics. You can remove them from the same place. Removing a book also deletes its progress, notes and conversations on this computer and any [synced computers](#sync-across-computers). Your original files stay in place.
 
 ## Zoom in on an illustration
 
@@ -158,6 +158,33 @@ Without Full access, Rillo starts the CLI with an ephemeral, read-only session, 
 | Back to library                        | ⌘L                    |
 | Close a panel or selection             | Esc                   |
 | App settings                           | ⌘,                    |
+
+## Sync across computers
+
+Library Sync is optional. Each computer keeps a complete offline copy of every book, including edited editions, the available Undo step, folders, reading positions, notes, drawings, bookmarks and saved Codex chats with their drafts and sent attachments. For example, start a proof in *Active Calculus* on one laptop and open the same page, sketch and conversation on another. The computers can be online at different times.
+
+### Set up the first computer
+
+1. Choose **Settings → Library Sync → [Set Up Sync](library-sync.png)**. Check the estimated size and leave room for the full library on each computer and in your cloud account.
+2. Choose one private location. If Koofr already syncs the suggested folder, choose **Use Koofr Folder**. To connect directly, enter your Koofr email and choose **Generate in Koofr**. Create a [separate app password for this computer](https://koofr.eu/help/koofr_with_webdav/which-password-to-use-when-connecting-via-webdav/), paste it into Rillo and choose **Connect Koofr**. The account password stays with Koofr.
+3. For another service, choose **Other options → Custom WebDAV** and enter its HTTPS folder address, username and app password. Or choose **Other options → Choose a synced folder…** and select a private folder already synced in both directions. Rillo creates a `Rillo` subfolder. Keep the local [Folio Reader data folder](#keep-your-library) separate.
+4. Choose **Show Recovery Key** and save the key in a password manager outside the synced folder. If you lose the key and all trusted computers, Rillo cannot unlock the cloud copy. Let the first sync finish before connecting the next computer. **Saved to folder** means Rillo finished writing locally. Check the cloud app has uploaded the folder too.
+
+### Add another computer
+
+Open **Set Up Sync** and connect the same location. Wait for the cloud app to download the existing `Rillo` folder if you use folder sync. Choose **Use recovery key** to unlock it immediately, or **Request Approval**. On a trusted computer, open **Settings → Library Sync → Manage Sync → Approve Computer** and enter the code shown by the new computer. Only approve computers you trust with your entire library. The code expires after 24 hours. Rillo checks for approval automatically.
+
+Rillo merges any books already on the new computer. You can continue reading offline. If incoming changes affect the open book, return to the shelf to let Rillo apply them. If two computers change the same note, chat or edition offline, Rillo keeps both versions. A second reading position becomes a bookmark. A concurrent edit takes priority over a deletion.
+
+### Timing and privacy
+
+**Automatic** groups edits after about ten quiet seconds and checks for changes every five minutes while Rillo runs. It also checks on launch, on returning to the app and when leaving a book. **Manage Sync** offers five, fifteen or sixty minutes, **Manual**, **Sync Now** and **Pause Sync**. Rillo briefly tries to send pending automatic changes on quit. Before switching computers, choose **Sync Now** and wait for completion. If a computer goes offline or quits early, reopen Rillo and let it catch up.
+
+Rillo encrypts files on your computer before sending them. The provider can see file sizes and timing. Rillo uses the operating system’s secure storage to protect the connection and recovery key. Without a secure keychain, save the key before starting and reconnect after each restart. Codex sign-in, Full access, connected folders, book access controls, update preferences and recognition caches stay on each computer. Text and pictures already saved in a chat travel with it.
+
+**Disconnect** removes this computer’s connection and keeps both its local library and the shared copy. To remove an old computer’s access, also revoke its app password or cloud session with the provider. A device that already has the files and key can still read them.
+
+Synced deletions propagate to other computers. Encrypted history, including earlier file versions, can continue to use cloud space. Avoid editing individual sync files. Keep a separate [backup](#keep-your-library) before major changes.
 
 ## Keep your library
 

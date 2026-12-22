@@ -60,4 +60,4 @@ Reading, highlighting and notes work offline. For chat, install [Codex CLI](http
 
 **[Full access](docs/guide.md#what-gets-shared) starts off for each book.** Enabling it lets Codex edit notes and books, run commands, use the network and read, change or delete files on your computer.
 
-[Updates](docs/install.md#update-rillo) · [Back up your library](docs/guide.md#keep-your-library) · [Demo sources and credits](docs/credits.md#readme-demos) · [Cover artwork](docs/cover-art.md)
+[Sync across computers](docs/guide.md#sync-across-computers) · [Updates](docs/install.md#update-rillo) · [Back up your library](docs/guide.md#keep-your-library) · [Demo sources and credits](docs/credits.md#readme-demos) · [Cover artwork](docs/cover-art.md)
