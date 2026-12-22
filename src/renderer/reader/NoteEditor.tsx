@@ -15,6 +15,7 @@ import {
   PenTool,
   Quote,
   Sigma,
+  Tablet,
   Trash2,
 } from 'lucide-react'
 import { clamp, errorMessage, highlightColors } from '../../shared/model'
@@ -29,6 +30,7 @@ import { Busy, Confirm, cx, IconButton, Modal, Segment, Tip } from '../component
 import type { EditorView } from '@codemirror/view'
 import { createNoteEditor, formatNote } from './liveNotes'
 import type { NoteFormat } from './noteFormat'
+import { PairTablet, type AllowTablet } from './Tablet'
 import './notes.css'
 
 function DraftPreview({ load }: { load: () => Promise<CanvasNote | undefined> }) {
@@ -131,6 +133,9 @@ export function NoteEditor({
   initialMode,
   existing,
   onSave,
+  allowTablet,
+  sharedCanvas,
+  sharing,
   onRemove,
   onGo,
   onClose,
@@ -141,11 +146,15 @@ export function NoteEditor({
   initialMode: NoteMode
   existing: boolean
   onSave: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>
+  allowTablet?: AllowTablet
+  sharedCanvas?: () => void
+  sharing?: boolean
   onRemove: () => void
   onGo: (location: Citation) => void
   onClose: () => void
 }) {
   const { error } = useApp()
+  const openedExisting = useRef(existing).current
   const [mode, setMode] = useState<NoteMode>(
     initialMode === 'edit' && initial.canvas && !initial.note ? 'canvas' : initialMode,
   )
@@ -182,6 +191,7 @@ export function NoteEditor({
   const [note, setNote] = useState(initial.note)
   const [color, setColor] = useState(initial.color)
   const [confirm, setConfirm] = useState(false)
+  const [pairing, setPairing] = useState(false)
   const [saving, setSaving] = useState(false)
   const view = useRef<EditorView | null>(null)
   const focus = useRef<HTMLElement | null>(null)
@@ -214,6 +224,11 @@ export function NoteEditor({
   const scroll = useRef({ edit: 0, read: 0 })
 
   function switchMode(next: NoteMode) {
+    if (next === 'canvas' && sharedCanvas) {
+      if (changed) void save(sharedCanvas)
+      else sharedCanvas()
+      return
+    }
     const current = editing ? view.current?.scrollDOM : preview.current
     if (current && mode !== 'canvas') scroll.current[mode] = current.scrollTop
     setMode(next)
@@ -245,7 +260,7 @@ export function NoteEditor({
   }, [mode])
 
   function close() {
-    if (saving || busy) return
+    if (saving || busy || pairing) return
     if (changed) setConfirm(true)
     else onClose()
   }
@@ -253,25 +268,25 @@ export function NoteEditor({
     onClose()
     onGo(location)
   }
-  async function save() {
-    if (!canSave) return
-    setSaving(true)
+  async function currentMark(): Promise<Mark> {
     // Keep Markdown indentation and hard line breaks exactly as written.
     const text = note.trim() ? note : ''
+    const canvas = draft === undefined ? initial.canvas : await renderDraft()
+    return {
+      ...initial,
+      ...location,
+      note: text,
+      canvas,
+      color,
+      type: initial.image ? 'clip' : text || canvas ? 'note' : 'highlight',
+    }
+  }
+  async function save(done = onClose) {
+    if (!canSave) return
+    setSaving(true)
     try {
-      const canvas = draft === undefined ? initial.canvas : await renderDraft()
-      const success = await onSave(
-        {
-          ...initial,
-          ...location,
-          note: text,
-          canvas,
-          color,
-          type: initial.image ? 'clip' : text || canvas ? 'note' : 'highlight',
-        },
-        initial.canvas?.key ?? null,
-      )
-      if (success) onClose()
+      const success = await onSave(await currentMark(), initial.canvas?.key ?? null)
+      if (success) done()
       else setSaving(false)
     } catch (e) {
       error(e)
@@ -283,7 +298,14 @@ export function NoteEditor({
     if (view.current && editing) formatNote(view.current, kind)
   }
   function shortcut(e: KeyboardEvent) {
-    if (e.nativeEvent.isComposing || confirm || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey)
+    if (
+      e.nativeEvent.isComposing ||
+      confirm ||
+      pairing ||
+      !(e.metaKey || e.ctrlKey) ||
+      e.altKey ||
+      e.shiftKey
+    )
       return
     const key = e.key.toLowerCase()
     const style = formats.find((option) => option.key === key)
@@ -483,7 +505,7 @@ export function NoteEditor({
         {editing && !initial.image && !initial.answerId && (
           <Colors choose={setColor} current={color} />
         )}
-        {existing && (
+        {existing && !sharing && (
           <IconButton
             label={
               initial.answerId
@@ -500,6 +522,17 @@ export function NoteEditor({
           >
             <Trash2 size={16} />
           </IconButton>
+        )}
+        {drawing && allowTablet && (
+          <button
+            type="button"
+            className="text-btn"
+            disabled={saving || busy || !valid || (existing && !canSave)}
+            onClick={() => setPairing(true)}
+          >
+            <Tablet size={16} />
+            Write on tablet
+          </button>
         )}
         <span className="grow" />
         {mode === 'read' && saved ? (
@@ -519,6 +552,34 @@ export function NoteEditor({
           </>
         )}
       </div>
+      {pairing && allowTablet && (
+        <PairTablet
+          cancel={() => setPairing(false)}
+          done={onClose}
+          allow={allowTablet}
+          saving={changed && canSave}
+          prepare={async () => {
+            const mark = await currentMark()
+            const { readCanvas } = await import('../canvas/document')
+            return {
+              mark,
+              page,
+              pdf: !!reading.pageLabels,
+              items: await readCanvas(mark),
+              save: changed && canSave,
+              original: openedExisting
+                ? {
+                    note: initial.note,
+                    color: initial.color,
+                    page: initial.page,
+                    offset: initial.offset,
+                    revision: initial.canvas?.key,
+                  }
+                : undefined,
+            }
+          }}
+        />
+      )}
       {confirm && (
         <Confirm
           title="Discard changes?"

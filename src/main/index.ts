@@ -23,6 +23,7 @@ import { hasDebInstaller } from './updates/linux'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
+import { TabletNotes } from './tabletNotes'
 import { Codex } from './codex'
 import { randomUUID } from 'node:crypto'
 import { WritingSession } from './writing'
@@ -48,6 +49,7 @@ const origin = 'folio://app'
 let win: BrowserWindow | null = null
 let iconDark: boolean | undefined
 let storage: Storage
+let tablet: TabletNotes
 let codex: Codex
 const recognition = new Recognition(join(assets, 'native', isMac ? 'recognize' : 'recognize.cjs'))
 let updates: Updates
@@ -307,11 +309,15 @@ function createWindow() {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // A reloaded renderer cannot inherit the last document’s access.
   w.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) codex.close()
+    if (isMainFrame && !isSameDocument) {
+      tablet?.end()
+      codex.close()
+    }
   })
   w.webContents.on('will-navigate', (e) => e.preventDefault())
   w.webContents.on('will-attach-webview', (e) => e.preventDefault())
   w.webContents.on('render-process-gone', (_e, info) => {
+    tablet?.end()
     if (info.reason !== 'clean-exit') {
       detachImports()
       codex.close()
@@ -332,6 +338,7 @@ function createWindow() {
   })
   w.on('closed', () => {
     win = null
+    tablet?.end()
     detachImports()
     codex.close()
     recognition.close()
@@ -419,6 +426,7 @@ function installHandlers() {
       library: async () => storage.library,
       update: async (a) => {
         storage.update(a)
+        if (a.type === 'settings' || a.type === 'remove') tablet.libraryChanged()
       },
       choose: async (directory = false) => {
         const owner = focused()
@@ -512,8 +520,21 @@ function installHandlers() {
       },
       getMarks: async (id) => storage.marks(id),
       getCanvas: async (book, mark, key) => storage.canvas(book, mark, key),
-      putMark: async (mark, expected) => storage.putMark(mark, expected),
-      removeMark: async (id) => storage.removeMark(id),
+      putMark: async (mark, expected) => {
+        tablet?.checkWriter(mark.id)
+        storage.putMark(mark, expected)
+      },
+      removeMark: async (id) => {
+        tablet?.checkWriter(id)
+        storage.removeMark(id)
+      },
+      startTablet: (address) => tablet.start(address),
+      allowTablet: async (...args) => tablet.approve(...args),
+      changeTablet: (...args) => tablet.change(...args),
+      pauseTablet: async (...args) => tablet.pause(...args),
+      tabletPicker: async (...args) => tablet.picker(...args),
+      saveTablet: async (...args) => tablet.save(...args),
+      endTablet: async (...args) => tablet.end(...args),
       chats: async (id) => storage.chats(id),
       history: async (id) => storage.history(id),
       saveChat: async (chat) => storage.saveChat(chat),
@@ -688,6 +709,14 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.whenReady().then(() => {
     storage = new Storage(home, join(assets, 'shelf'))
+    // Tests stay on loopback unless one specific LAN device is selected.
+    const peer = hiddenTest ? process.env.FOLIO_TEST_TABLET_PEER || '127.0.0.1' : undefined
+    tablet = new TabletNotes(
+      storage,
+      join(__dirname, 'tablet'),
+      (event) => send('tablet', event),
+      peer,
+    )
     if (hiddenTest && process.env.FOLIO_TEST_STARTERS === '1') storage.samplesVisible(true)
     codex = new Codex(
       join(home, 'Reading Room'),
@@ -743,6 +772,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform !== 'darwin') app.quit()
   })
   app.on('will-quit', () => {
+    tablet?.end()
     updates?.close()
     codexUpdates?.close()
     codex?.close()

@@ -15,6 +15,8 @@ import {
   hit,
   moveBy,
   rounded,
+  replaceAt,
+  zoomAt,
   scaled,
   screenToPage,
   segmentEnd,
@@ -53,6 +55,7 @@ export function useGestures({
   select,
   write,
   commit,
+  tablet,
 }: {
   tool: Instrument
   color: Ink
@@ -64,8 +67,20 @@ export function useGestures({
   select: (index: number) => void
   write: (point: Point) => void
   commit: (items: CanvasItem[]) => void
+  tablet?: { touch: boolean; hint: (message: string) => void }
 }) {
   const gesture = useRef<Gesture | null>(null)
+  const [active, setActive] = useState(false)
+  const touches = useRef(new Map<number, Point>())
+  const pinch = useRef<{ mid: Point; span: number; view: View } | undefined>(undefined)
+  const usedPen = useRef(false)
+  function fingers() {
+    const [a, b] = touches.current.values()
+    return {
+      mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+    }
+  }
   const [preview, setPreview] = useState<CanvasItem[]>()
   const [cursor, setCursor] = useState('')
   const handle = (point: Point): 'corner' | 0 | 1 | undefined => {
@@ -77,7 +92,7 @@ export function useGestures({
       const d1 = Math.hypot(point.x - a.x, point.y - a.y)
       const d2 = Math.hypot(point.x - b.x, point.y - b.y)
       // Leave the middle of even a short line available for moving it.
-      const radius = Math.min(11 / view.zoom, Math.hypot(b.x - a.x, b.y - a.y) / 3)
+      const radius = Math.min((tablet ? 17 : 11) / view.zoom, Math.hypot(b.x - a.x, b.y - a.y) / 3)
       if (Math.min(d1, d2) <= radius) return d1 < d2 ? 0 : 1
       return
     }
@@ -85,14 +100,40 @@ export function useGestures({
     const offset = inset / view.zoom
     if (
       Math.hypot(point.x - box.x - box.width - offset, point.y - box.y - box.height - offset) <
-      11 / view.zoom
+      (tablet ? 17 : 11) / view.zoom
     )
       return 'corner'
   }
   function pointerDown(e: Input) {
-    if (gesture.current || !e.isPrimary || (e.button !== 0 && e.button !== 1)) return
-    e.preventDefault()
     const canvas = e.currentTarget
+    const erasing = e.pointerType === 'pen' && e.button === 5
+    if (tablet) {
+      e.preventDefault()
+      if (e.pointerType === 'touch') {
+        // Ignore the palm entirely while a stylus owns the gesture.
+        if (gesture.current && !touches.current.has(gesture.current.id)) return
+        canvas.setPointerCapture(e.pointerId)
+        touches.current.set(e.pointerId, localPoint(canvas, e))
+        if (touches.current.size > 1) {
+          cancel()
+          if (touches.current.size === 2) pinch.current = { ...fingers(), view }
+          tablet.hint('')
+          return
+        }
+        if (!tablet.touch && tool !== 'select' && tool !== 'text') {
+          if (!usedPen.current) tablet.hint('Tap the hand to draw with a finger.')
+          return
+        }
+      } else if (e.pointerType === 'pen') {
+        usedPen.current = true
+        if (touches.current.size) cancel()
+        touches.current.clear()
+        pinch.current = undefined
+      }
+      tablet.hint('')
+    }
+    if (gesture.current || !e.isPrimary || (e.button !== 0 && e.button !== 1 && !erasing)) return
+    e.preventDefault()
     canvas.focus({ preventScroll: true })
     const screen = localPoint(canvas, e)
     const start = screenToPage(screen, view)
@@ -100,6 +141,9 @@ export function useGestures({
     if (e.button === 1 || space) {
       gesture.current = { ...base, kind: 'pan', view, start: screen }
       setCursor('grabbing')
+    } else if (erasing || tool === 'eraser') {
+      gesture.current = { ...base, kind: 'erase', last: start }
+      pointerMove(e)
     } else if (tool === 'text') {
       write(start)
       return
@@ -124,13 +168,12 @@ export function useGestures({
       }
       gesture.current = { ...base, kind: 'draw', stroke, result: [...items, stroke] }
       setPreview(gesture.current.result)
-    } else if (tool === 'eraser') {
-      gesture.current = { ...base, kind: 'erase', last: start }
-      pointerMove(e)
     } else {
       const grip = handle(start)
       const index =
-        grip === undefined ? items.findLastIndex((i) => hit(i, start, 5 / view.zoom)) : selected
+        grip === undefined
+          ? items.findLastIndex((i) => hit(i, start, (tablet ? 9 : 5) / view.zoom))
+          : selected
       select(index)
       if (index < 0) return
       const shape = items[index]
@@ -142,6 +185,7 @@ export function useGestures({
         setCursor(grip === 'corner' ? 'nwse-resize' : 'grabbing')
       }
     }
+    setActive(true)
     canvas.setPointerCapture(e.pointerId)
   }
 
@@ -165,13 +209,25 @@ export function useGestures({
       setPreview(undefined)
       return
     }
-    const points = shape.points.with(end * 2, next.x).with(end * 2 + 1, next.y)
+    const points = shape.points.slice()
+    points[end * 2] = next.x
+    points[end * 2 + 1] = next.y
     const item = { ...shape, points }
-    g.result = adding ? [...original, item] : original.with(index, item)
+    g.result = adding ? [...original, item] : replaceAt(original, index, item)
     setPreview(g.result)
   }
 
   function pointerMove(e: Input) {
+    if (touches.current.has(e.pointerId)) {
+      touches.current.set(e.pointerId, localPoint(e.currentTarget, e))
+      const start = pinch.current
+      if (start && touches.current.size === 2) {
+        const { mid, span } = fingers()
+        const v = zoomAt(start.view, start.mid, span / start.span)
+        setView({ ...v, x: v.x + mid.x - start.mid.x, y: v.y + mid.y - start.mid.y })
+        return
+      }
+    }
     const g = gesture.current
     if (g && g.id !== e.pointerId) return
     const screen = localPoint(e.currentTarget, e)
@@ -246,7 +302,7 @@ export function useGestures({
           (item) => 'points' in item && hit(item, p, 6 / view.zoom),
         )
         if (index < 0) continue
-        g.result = g.result.toSpliced(index, 1)
+        g.result = g.result.filter((_, i) => i !== index)
       }
       g.last = at
     } else {
@@ -259,7 +315,7 @@ export function useGestures({
         50,
       )
       const next = g.kind === 'resize' ? scaled(original, k) : moveBy(original, dx, dy)
-      g.result = g.original.with(g.index, next)
+      g.result = replaceAt(g.original, g.index, next)
     }
     setPreview(g.result)
   }
@@ -267,11 +323,17 @@ export function useGestures({
   function cancel() {
     if (!gesture.current) return false
     gesture.current = null
+    setActive(false)
     setCursor('')
     setPreview(undefined)
     return true
   }
+  function release(e: Input) {
+    if (touches.current.delete(e.pointerId) && touches.current.size < 2) pinch.current = undefined
+    if (gesture.current?.id === e.pointerId) cancel()
+  }
   function pointerUp(e: Input) {
+    if (touches.current.delete(e.pointerId) && touches.current.size < 2) pinch.current = undefined
     const g = gesture.current
     if (!g || g.id !== e.pointerId) return
     if (g.kind !== 'erase') pointerMove(e)
@@ -279,6 +341,7 @@ export function useGestures({
     if (g.result !== g.original) commit(g.result)
   }
   return {
+    active,
     gesture,
     preview,
     previewSegment,
@@ -297,10 +360,8 @@ export function useGestures({
       onPointerDown: pointerDown,
       onPointerMove: pointerMove,
       onPointerUp: pointerUp,
-      onLostPointerCapture: (e: Input) => {
-        if (gesture.current?.id === e.pointerId) cancel()
-      },
-      onPointerCancel: cancel,
+      onLostPointerCapture: release,
+      onPointerCancel: release,
       onPointerLeave: () => {
         if (!gesture.current) setCursor('')
       },

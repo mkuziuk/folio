@@ -6,6 +6,7 @@ import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/p
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { checkCanvas, rasterImage, type CanvasItem } from '../shared/canvas'
+import { readTools } from '../shared/tablet'
 import {
   clean,
   defaultSettings,
@@ -95,6 +96,7 @@ const allowedChanges = new Set([
   'chatOpen',
   'chatId',
   'navigation',
+  'tabletTools',
 ])
 
 export class Storage {
@@ -200,6 +202,7 @@ export class Storage {
         throw new Error('Unknown book property.')
       if (action.changes.chatOpen !== undefined && typeof action.changes.chatOpen !== 'boolean')
         throw new Error('Invalid chat visibility.')
+      if (action.changes.tabletTools !== undefined) readTools(action.changes.tabletTools)
       const nav = action.changes.navigation
       if (
         nav !== undefined &&
@@ -686,6 +689,11 @@ export class Storage {
       .prepare('SELECT data FROM marks WHERE book=? ORDER BY created DESC')
       .all(id)
       .map(rowValue<Mark>)
+  }
+  mark(book: string, id: string) {
+    this.book(book)
+    const row = this.db.prepare('SELECT data FROM marks WHERE book=? AND id=?').get(book, id)
+    return row && rowValue<Mark>(row)
   }
   canvas(book: string, mark: string, key: string) {
     this.book(book)

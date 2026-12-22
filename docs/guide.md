@@ -55,6 +55,24 @@ Open **Notes → Add canvas note** or press **⌘N** and choose **Canvas**. You 
 
 To discuss a sketch, attach it with **+ → Notes & bookmarks** using an image-capable model. With [Full access](#what-gets-shared) enabled, ask “Make a canvas note on this page with a plot of x² from −3 to 3.” Then try “Add a label and draw an arrow from it to the minimum of the same plot.” You can drag either end of the arrow yourself. Codex can also use a screenshot attached to your question.
 
+### Write on a tablet (preview)
+
+Turn on **Settings → Tablet writing** and put both devices on the same trusted private network. Rillo hosts the tablet page on your computer. An iPad or Android tablet needs only a browser. No account or internet connection is required.
+
+1. Open a canvas in **Notes** and choose **Write on tablet**. To start fresh, choose **Add canvas note**. To start from a diagram, use **Select area → Write on tablet**.
+2. Scan the code or use **Copy pairing link**. Check that the six digits match on both screens. **Allow tablet** gives this tab access to the canvas notes in the open book. **Save and allow** also saves your draft or selected clipping.
+3. Draw on either screen. Tap the hand to draw with a finger. Use two fingers to move and zoom. Rillo remembers the pen and highlighter colors and the finger setting for each book. On a small phone, tap **More drawing tools** for lines, arrows, text, pictures and plots.
+
+**Keep reading while you write.** Choose **Shared canvas** on the computer to edit the same objects as the tablet. **Back to book** returns to the textbook. Turning pages, switching focus and closing the canvas leave the same note on the tablet. **Select area → Add to p. …** sends a clipping to that note.
+
+**Change notes on either screen.** Tap the page label on the tablet or the arrow beside **Shared canvas** on the computer. Choose a thumbnail or **New canvas on p. …**. You can also open a canvas from the book’s Notes panel. Both screens switch after the current edit finishes. The book stays on your reading page. A new blank canvas becomes a saved note with its first edit.
+
+**Finish or reconnect.** Wait for **Saved to computer**. Choose **End session** in the tablet’s note picker or the computer’s shared canvas. Leaving the book or turning off tablet writing also ends access. During a brief disconnect, waiting edits stay in the open tab. Reconnect within five minutes or tap the download icon to save a picture. Reloading or closing the tab can lose waiting edits.
+
+**Use trusted Wi-Fi only.** The tablet can see canvas artwork, including labels, images and clippings, and browse thumbnails and page numbers for this book. The book file, accompanying Markdown, chats and other books stay on the computer. The initial page loads over local HTTP, so someone controlling the network could change it. Avoid public and shared networks.
+
+If the invitation expires after two minutes, choose **New code**. If the link won’t open, check that the computer is awake, both devices can reach each other and the selected local address belongs to the right network. A guest network, VPN or firewall can block the connection.
+
 ## Ask about the book
 
 <picture>

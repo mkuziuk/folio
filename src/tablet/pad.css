@@ -1,0 +1,568 @@
+:root {
+  --bg: var(--paper);
+  --line: var(--border);
+  --surface: var(--panel);
+  --text: var(--ink);
+  --muted: var(--sub);
+  --ink-selected: var(--active);
+  --hover: color-mix(in srgb, var(--ink) 6%, transparent);
+  color-scheme: light dark;
+  --paper: #fcfbf8;
+  --panel: #fffefa;
+  --ink: #2b2926;
+  --sub: #746f68;
+  --accent: #b94718;
+  --active: #f5e8dc;
+  --border: #e2ddd5;
+  --dots: #dedad3;
+  --shadow: 0 4px 16px #2c23100a, 0 1px 3px #2c231010;
+  background: var(--paper);
+  color: var(--ink);
+  font:
+    16px/1.45 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #222220;
+    --panel: #2d2c2a;
+    --ink: #f4f1ed;
+    --sub: #c4bcb5;
+    --accent: #ff9a67;
+    --active: #53392c;
+    --border: #484642;
+    --dots: #3a3834;
+  }
+}
+* {
+  box-sizing: border-box;
+  -webkit-user-select: none;
+  user-select: none;
+}
+body {
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+#pad {
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+button,
+header,
+header span,
+.bar,
+.extra-tools,
+.swatch,
+.palette,
+.pad-actions,
+.pad-zoom,
+.pad-selection,
+.plot-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 550;
+  border: none;
+  border-radius: 10px;
+  min-height: 44px;
+  padding: 0 10px;
+  touch-action: manipulation;
+  cursor: pointer;
+  gap: 8px;
+}
+button:disabled {
+  opacity: 0.32;
+  cursor: default;
+}
+button:focus-visible {
+  outline: 2px solid var(--accent);
+}
+button[aria-pressed='true'],
+button:active:enabled {
+  color: var(--accent);
+  background: var(--active);
+}
+
+header {
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  padding: calc(env(safe-area-inset-top) + 4px) max(10px, env(safe-area-inset-right)) 4px
+    max(10px, env(safe-area-inset-left));
+  gap: 16px;
+  min-height: 53px;
+}
+header .export {
+  margin-left: auto;
+  font-weight: 450;
+  gap: 7px;
+  padding-inline: 0;
+  color: var(--accent);
+}
+header em {
+  display: block;
+  font-weight: 450;
+  font-style: normal;
+  font-size: 14px;
+  max-width: min(28vw, 340px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--sub);
+}
+@media (max-width: 750px) {
+  header em {
+    display: none;
+  }
+}
+header strong {
+  font-weight: 600;
+  white-space: nowrap;
+}
+header button svg:first-child,
+.pair > svg,
+.offline,
+.canvas-list-new {
+  color: var(--accent);
+}
+header button svg:last-child {
+  color: var(--sub);
+}
+header span {
+  color: var(--sub);
+  font-size: 14px;
+  gap: 7px;
+  margin-left: auto;
+}
+header i {
+  width: 7px;
+  height: 7px;
+  background: #36825d;
+  border-radius: 50%;
+}
+.saving i {
+  background: var(--sub);
+}
+#pad .canvas-workspace {
+  border-radius: 0;
+  border: 0;
+  background: var(--paper);
+}
+.drawing-board {
+  -webkit-touch-callout: none;
+}
+.pad-picker,
+.bar,
+.palette,
+.pad-zoom,
+.pad-selection,
+.hint,
+.recover,
+.pad-issue,
+.extra-tools.expanded {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  border-radius: 16px;
+  padding: 5px;
+}
+.bar,
+.palette,
+.hint,
+.recover,
+.pad-issue {
+  width: max-content;
+  max-width: calc(100% - 20px);
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.bar {
+  top: 14px;
+  gap: 1px;
+}
+.bar button,
+.pad-actions button,
+.pad-selection button,
+.pad-zoom button {
+  width: 46px;
+  padding: 0;
+  min-height: 44px;
+}
+.bar button {
+  width: clamp(41px, 8.75vw, 48px);
+  min-height: 47px;
+}
+.pad-actions button {
+  width: 42px;
+}
+.bar svg,
+.pad-actions svg,
+.pad-zoom svg {
+  stroke-width: 1.85;
+}
+.pad-actions button svg:first-child {
+  color: inherit;
+}
+.more-tools {
+  display: none;
+}
+.dismiss-tools {
+  position: absolute;
+  inset: 0;
+}
+hr {
+  height: 21px;
+  width: 1px;
+  border: 0;
+  background: var(--border);
+  margin: 0 6px;
+}
+.pad-zoom,
+.pad-selection {
+  position: absolute;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  padding: 3px;
+  border-radius: 13px;
+}
+.pad-zoom {
+  right: max(14px, env(safe-area-inset-right));
+}
+.pad-zoom button {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  width: 41px;
+  min-height: 40px;
+}
+.pad-zoom button:nth-child(2) {
+  width: 50px;
+}
+.pad-selection {
+  left: max(14px, env(safe-area-inset-left));
+}
+.pad-selection button {
+  width: 44px;
+  min-height: 40px;
+}
+.pad-selection button[aria-label='Delete selection'] {
+  color: var(--accent);
+}
+.swatch {
+  height: 22px;
+  width: 22px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #8888;
+  color: white;
+}
+.palette {
+  top: calc(100% + 6px);
+}
+.palette .swatch {
+  width: 28px;
+  height: 28px;
+}
+.palette [data-ink='white'],
+.palette [data-ink='yellow'] {
+  color: #242220;
+}
+.palette [data-ink='ink'] {
+  color: var(--paper);
+}
+.empty {
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  text-align: center;
+  color: var(--sub);
+  font-weight: 550;
+}
+.empty small {
+  display: block;
+  margin-top: 5px;
+  font-size: 14px;
+  font-weight: 400;
+}
+.hint,
+.export {
+  bottom: max(22px, env(safe-area-inset-bottom));
+  text-align: center;
+  font-size: 14px;
+  padding: 9px 16px;
+}
+.hint {
+  pointer-events: none;
+}
+.pair,
+.recover {
+  text-align: center;
+  padding: 24px;
+  width: min(440px, 100%);
+}
+.pair {
+  margin: auto;
+}
+h1 {
+  margin: 14px 0 10px;
+  font-size: 22px;
+  letter-spacing: -0.5px;
+  font-weight: 600;
+}
+.pair strong {
+  display: block;
+  margin: 16px auto;
+  font-size: 42px;
+  letter-spacing: 3px;
+  font-variant-numeric: tabular-nums;
+}
+p {
+  color: var(--sub);
+  margin: 9px auto;
+  max-width: 34ch;
+}
+.recover {
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.recover button {
+  margin: 8px auto 0;
+}
+.recover button:first-of-type {
+  background: var(--ink);
+  color: var(--panel);
+  padding: 0 18px;
+}
+.recover button + button {
+  font-size: 14px;
+  color: var(--sub);
+}
+
+.palette,
+.bar .extra-tools.expanded {
+  width: max-content;
+  max-width: calc(100vw - 12px);
+}
+.palette button {
+  width: clamp(37px, 11vw, 46px);
+}
+.hint,
+.pad-issue {
+  bottom: max(78px, calc(env(safe-area-inset-bottom) + 60px));
+}
+.picker-shade {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  padding: calc(54px + env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  display: flex;
+  align-items: flex-start;
+}
+.pad-picker {
+  width: min(324px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  box-shadow:
+    0 12px 40px #24170c24,
+    0 1px 5px #23190910;
+}
+.pad-picker .canvas-list {
+  width: 100%;
+  font-size: 15px;
+}
+.pad-picker .canvas-caption small {
+  font-size: 13px;
+}
+.pad-picker .canvas-list-heading {
+  min-height: 39px;
+}
+.pad-picker .end {
+  color: var(--sub);
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  border-radius: 0;
+  flex-shrink: 0;
+  min-height: 46px;
+}
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  -webkit-user-select: text;
+  user-select: text;
+  outline: none;
+}
+dialog {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  padding: 0;
+  width: min(344px, 94vw);
+  max-height: 92dvh;
+}
+dialog > div {
+  padding: 10px 16px 16px;
+}
+dialog::backdrop {
+  background: #24221e35;
+}
+.plot-title {
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.plot-form {
+  gap: 14px;
+}
+.plot-form input {
+  font-size: 16px;
+  min-width: 0;
+  height: 40px;
+  background: var(--bg);
+  border-color: var(--border);
+}
+.plot-range input {
+  width: 58px;
+}
+.plot-range button {
+  color: var(--panel);
+  background: var(--ink);
+  font-size: 15px;
+  height: 42px;
+}
+.plot-preview canvas {
+  width: 100%;
+  height: auto;
+}
+.grow {
+  flex: 1;
+}
+@media (max-width: 600px) {
+  header {
+    gap: 6px;
+    padding-inline: 5px;
+    font-size: 14px;
+  }
+  header > button {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+  header span {
+    font-size: 12px;
+    line-height: 1.25;
+    max-width: 105px;
+    text-align: right;
+  }
+  header i {
+    display: none;
+  }
+  .pad-actions button {
+    width: 38px;
+  }
+  .pad-actions hr {
+    margin-inline: 2px;
+  }
+  .bar,
+  .palette {
+    padding: 4px;
+  }
+  .bar button {
+    min-height: 44px;
+  }
+  .pad-zoom {
+    right: 9px;
+  }
+  .pad-selection {
+    left: 9px;
+  }
+  .pad-zoom button,
+  .pad-selection button {
+    width: 39px;
+  }
+}
+@media (max-width: 499px) {
+  .more-tools {
+    display: block;
+  }
+  .extra-tools {
+    display: none;
+  }
+  .extra-tools.expanded {
+    display: flex;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+  }
+  .bar button {
+    width: clamp(42px, 14.4vw, 48px);
+  }
+  .bar .palette button {
+    width: min(11vw, 44px);
+  }
+  .palette .swatch {
+    width: 25px;
+    height: 25px;
+  }
+}
+@media (max-width: 379px) {
+  header > button > svg:first-child {
+    display: none;
+  }
+  header {
+    gap: 2px;
+  }
+  .pad-actions button {
+    width: 35px;
+  }
+  .pad-zoom button {
+    width: 34px;
+  }
+}
+@media (max-height: 430px) {
+  .bar {
+    top: 5px;
+    padding: 2px;
+  }
+  .bar button {
+    min-height: 39px;
+  }
+  header {
+    padding-block: 0;
+    min-height: 44px;
+  }
+  .picker-shade {
+    padding-top: 45px;
+  }
+  .pad-zoom,
+  .pad-selection {
+    bottom: 6px;
+  }
+  .recover {
+    padding: 8px;
+  }
+  .recover h1 {
+    margin: 4px 0;
+    font-size: 18px;
+  }
+  .recover p {
+    font-size: 14px;
+  }
+}

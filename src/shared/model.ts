@@ -1,4 +1,4 @@
-import type { CanvasNote, CanvasEdit } from './canvas'
+import type { CanvasNote, CanvasEdit, Ink } from './canvas'
 
 export type PageMode = 'single' | 'spread' | 'scroll'
 export type Paper = 'paper' | 'cream' | 'white' | 'mist' | 'dusk' | 'night'
@@ -64,6 +64,7 @@ export interface Settings {
   chatWidth: number
   chatFontSize: number
   checkForUpdates: boolean
+  tabletWriting: boolean
   showMetadata: boolean
   highlightColor: HighlightColor
   preventSpoilers: boolean
@@ -79,6 +80,7 @@ export const defaultSettings: Settings = {
   chatWidth: 370,
   chatFontSize: 14,
   checkForUpdates: true,
+  tabletWriting: false,
   showMetadata: true,
   highlightColor: 'yellow',
   preventSpoilers: false,
@@ -229,6 +231,7 @@ export interface DocumentView {
 }
 export const navigationTabs = ['contents', 'bookmarks', 'notes'] as const
 export type NavigationTab = (typeof navigationTabs)[number]
+export type TabletTools = { pen: Ink; highlighter: Ink; touch: boolean }
 export interface Book extends FileInfo {
   editId?: string
   previousFile?: Pick<FileInfo, 'format' | 'size' | 'contentSize' | 'packed' | 'contentHash'> & {
@@ -237,6 +240,7 @@ export interface Book extends FileInfo {
   chatOpen?: boolean
   chatId?: string
   navigation?: { tab: NavigationTab; open: boolean }
+  tabletTools?: TabletTools
   document?: DocumentView
   reader?: ReaderSettings | null
   title: string
@@ -284,6 +288,7 @@ export type LibraryAction =
           | 'chatOpen'
           | 'chatId'
           | 'navigation'
+          | 'tabletTools'
         >
       >
     }

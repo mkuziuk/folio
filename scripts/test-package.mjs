@@ -21,6 +21,7 @@ execFileSync(
     'reader-preferences.spec.ts',
     'note-pages.spec.ts',
     'canvas.spec.ts',
+    'tablet.spec.ts',
     'equations.spec.ts',
     'epub.spec.ts',
     'illustrated.spec.ts',
