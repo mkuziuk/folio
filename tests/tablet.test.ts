@@ -6,6 +6,7 @@ import { tabletAddresses, TabletSession } from '../src/main/tablet'
 import { defaultWidths, maxStroke } from '../src/shared/canvas'
 import { readEdits, readTools, TabletDrawing, type TabletEvent } from '../src/shared/tablet'
 import { keyString, newKey, readKey, seal, unseal } from '../src/shared/tabletWire'
+import { TabletConnection } from '../src/tablet/connection'
 
 const ink = { type: 'pen', color: 'blue', size: 3, points: [5, 6, 12, 23] } as const
 const add = (item: unknown) => ({ type: 'add', id: -1, item })
@@ -223,6 +224,7 @@ let events: TabletEvent[]
 afterEach(() => {
   session?.end()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 async function start() {
   events = []
@@ -356,6 +358,52 @@ describe('local tablet host', () => {
     session.end('failed')
     expect((await once(third, 'close'))[0]).toBe(4002)
     expect(() => session.commit('note', scene, { seq: 2 }, write)).toThrow()
+  })
+
+  it('confirms queued strokes after a lost receipt without applying them again', async () => {
+    const { origin, invitation } = await start()
+    vi.stubGlobal('location', new URL('/#' + keyString(invitation), origin))
+    vi.stubGlobal('history', { replaceState() {} })
+    vi.stubGlobal('document', new EventTarget())
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
+    vi.stubGlobal(
+      'WebSocket',
+      class extends WebSocket {
+        constructor(url: string) {
+          super(url, { origin })
+        }
+      },
+    )
+    const pad = new TabletConnection()
+    const desktop = new TabletDrawing(page.items, false)
+    const edits = () => events.filter((e) => e.type === 'edit')
+    try {
+      pad.start(() => {})
+      await vi.waitFor(() => expect(pad.code).toHaveLength(6))
+      session.approve(pad.code, 'note', page)
+      await vi.waitFor(() => expect(pad.drawing).toBeDefined())
+      for (let i = 0; i < 21; i++)
+        pad.edit({ type: 'add', id: -2 - i, item: { ...ink, points: [i, 42] } })
+      expect(pad.pending).toBe(21)
+      const apply = vi.spyOn(TabletDrawing.prototype, 'apply')
+      for (const [index, count] of [1, 16, 4].entries()) {
+        await vi.waitFor(() => expect(edits()).toHaveLength(index + 1))
+        const { seq, actions } = edits()[index]
+        expect(actions).toHaveLength(count)
+        if (index === 0) window.dispatchEvent(new Event('offline'))
+        for (const action of actions) desktop.apply(action)
+        apply.mockClear()
+        const remaining = pad.pending - count
+        session.commit('note', desktop.scene, { seq }, () => {})
+        if (index === 0) window.dispatchEvent(new Event('online'))
+        await vi.waitFor(() => expect(pad.pending).toBe(remaining))
+        expect(apply).not.toHaveBeenCalled()
+      }
+      expect(pad.drawing!.scene).toEqual(desktop.scene)
+      expect(pad.drawing!.undo).toEqual(desktop.undo)
+    } finally {
+      pad.finish('Done')
+    }
   })
 
   it('replays a missed desktop update and orders it after any acknowledged tablet edits', async () => {
