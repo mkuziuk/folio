@@ -49,7 +49,7 @@ Root: HKCU; Subkey: "Software\Classes\Applications\Folio.exe\SupportedTypes"; Va
 Filename: "{app}\Folio.exe"; Description: "Open Rillo"; Flags: nowait postinstall skipifsilent unchecked
 
 [Code]
-; The old name is common. Only retire a shortcut pointing to this installation.
+// Only retire the old shortcut if it points to this installation.
 function IsOldReaderShortcut: Boolean;
 var
   Path: String;
