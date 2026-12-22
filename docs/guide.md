@@ -68,6 +68,7 @@ Open the **Settings** gear beside **Aa**, then use **Reading companion → Chat 
 
 **Avoid spoilers** starts on for every book. To let Codex look ahead, open **Book access** beside **Full access** and turn off **Avoid spoilers**. Rillo remembers your choice for all chats in that book.
 
+- **Copy a message.** Use **Copy question** or **Copy answer** to copy the original text, including Markdown and LaTeX. Attachments stay in the chat.
 - **Quote a reply.** Select words in a Codex reply and click **Quote in chat** or press **⌘Return**. This adds the excerpt to your draft without sending it. Click the quote to preview it, then choose **Show reply** to jump back to the original. You can quote several passages in one question.
 - **Ask about the page.** Click its chip to preview the context. Pin it to refer back while turning pages. The **×** removes a reference.
 - **Ask about a passage.** Select it and choose **Ask Codex**. With **Avoid spoilers** on, the exact selection still works across a page break or after the chat resizes the book. Later page lookups remain blocked. Explicit references replace automatic current-page context. Use **+** to add the current page alongside them.

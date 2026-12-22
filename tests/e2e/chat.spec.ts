@@ -63,6 +63,43 @@ test('sends the chosen model, effort, speed and references, then follows a citat
   await expect(r.page.locator('.history-entry')).toHaveCount(1)
 })
 
+test('copies the original question and answer without their reference chips', async ({
+  reader: r,
+}) => {
+  await r.pdf()
+  await r.button('Ask Codex').click()
+  const question = 'Explain **this step**.\n\nWhy is $x^2 \\ge 0$?'
+  await r.label('Question for Codex').fill(question)
+  await r.button('Send question').click()
+  await expect(r.button('Copy answer')).toBeVisible()
+  await r.ask('A follow-up')
+  await r.restart()
+  await r.size(760, 540)
+  await r.open('Harbor Almanac')
+  await r.page.evaluate(() => {
+    Object.defineProperty(navigator.clipboard, 'writeText', {
+      value: async (text: string) => {
+        document.body.dataset.copied = text
+      },
+    })
+  })
+
+  const first = r.page.locator('.chat-question').first()
+  await expect(first.locator('math')).toHaveCount(1)
+  await expect(first.locator('.chat-reference')).toBeVisible()
+  const copy = first.getByRole('button', { name: 'Copy question' })
+  await copy.focus()
+  await expect(copy).toBeInViewport({ ratio: 1 })
+  await copy.click()
+  await expect(first.getByRole('button', { name: 'Copied' })).toBeVisible()
+  const body = r.page.locator('body')
+  await expect(body).toHaveAttribute('data-copied', question)
+  await r.button('Copy answer').first().click()
+  await expect(body).toHaveAttribute('data-copied', 'The answer is **here**. [p. 1]')
+  await r.button('Copy question').last().press('Enter')
+  await expect(body).toHaveAttribute('data-copied', 'A follow-up')
+})
+
 test('remembers Avoid spoilers for each book across chats and restarts', async ({ reader: r }) => {
   await r.button('Settings').click()
   await expect(r.page.getByRole('switch', { name: 'Search the open book' })).toBeVisible()
