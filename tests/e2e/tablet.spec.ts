@@ -334,7 +334,7 @@ test('a cancelled palm leaves the pen intact and offline ink catches up once', a
   const id = await enable(r)
   const pad = await tablet(r)
   await pair(r, pad)
-  const input = await pad.context().newCDPSession(pad)
+  const { input, touch } = await tabletInput(pad)
   const pen = (type: 'mousePressed' | 'mouseMoved' | 'mouseReleased', x: number) =>
     input.send('Input.dispatchMouseEvent', {
       type,
@@ -344,17 +344,17 @@ test('a cancelled palm leaves the pen intact and offline ink catches up once', a
       buttons: type === 'mouseReleased' ? 0 : 1,
       pointerType: 'pen',
     })
-  await input.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  const origin = await position(pad)
   await pen('mousePressed', 125)
   await pen('mouseMoved', 148)
-  await input.send('Input.dispatchTouchEvent', {
-    type: 'touchStart',
-    touchPoints: [{ x: 700, y: 600 }],
-  })
-  await input.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+  await touch('touchStart', [700, 600])
+  await touch('touchMove', [625, 555])
+  await touch('touchCancel')
   await pen('mouseMoved', 305)
   await pen('mouseReleased', 325)
   await expect(pad.getByRole('status')).toContainText('Saved to computer')
+  expect(await position(pad)).toEqual(origin)
+  await input.detach()
   const [first] = await r.marks(id)
   expect(first.canvas).toBeDefined()
 
@@ -439,6 +439,119 @@ async function itemsFor(r: ReaderApp, book: string, id?: string) {
 }
 const saved = (pad: Page) =>
   expect(pad.locator('header [role=status]')).toHaveText('Saved to computer')
+
+const position = (pad: Page) =>
+  pad
+    .locator('.drawing-board')
+    .evaluate((el) => [
+      parseFloat(el.style.backgroundPositionX),
+      parseFloat(el.style.backgroundPositionY),
+    ])
+
+async function tabletInput(pad: Page) {
+  const input = await pad.context().newCDPSession(pad)
+  await input.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 })
+  const touch = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel',
+    ...points: [number, number][]
+  ) =>
+    input.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points.map(([x, y], id) => ({ x, y, id })),
+    })
+  return { input, touch }
+}
+
+test('one finger pans at the current zoom without editing the shared note', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  const { input, touch } = await tabletInput(pad)
+  const scale = tool(pad, 'Actual size')
+  await tool(pad, 'Zoom canvas in').click()
+  await expect(scale).toHaveText('120%')
+  const [x, y] = await position(pad)
+  await touch('touchStart', [300, 320])
+  await touch('touchMove', [390, 260])
+  await expect.poll(() => position(pad)).toEqual([x + 90, y - 60])
+  await touch('touchEnd')
+  await expect(scale).toHaveText('120%')
+  await expect(tool(pad, 'Undo drawing')).toBeDisabled()
+  expect(await r.marks(id)).toHaveLength(0)
+
+  await tool(pad, 'Draw with finger').click()
+  await touch('touchStart', [320, 320])
+  await touch('touchMove', [400, 320])
+  await touch('touchEnd')
+  await saved(pad)
+  const [mark] = await r.marks(id)
+  const strokes = await itemsFor(r, id)
+  expect(strokes).toMatchObject([{ type: 'pen' }])
+  expect(await position(pad)).toEqual([x + 90, y - 60])
+
+  await tool(pad, 'Draw with finger').click()
+  await tool(pad, 'Eraser').click()
+  await touch('touchStart', [360, 320])
+  await touch('touchMove', [270, 380])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([x, y])
+  await expect(scale).toHaveText('120%')
+  expect((await r.marks(id))[0].canvas?.key).toBe(mark.canvas?.key)
+  expect(await itemsFor(r, id)).toEqual(strokes)
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toHaveLength(0)
+  await tool(pad, 'Choose canvas note').click()
+  await tool(pad, 'End session').click()
+  await expect(r.button('Show tablet canvas')).toBeHidden()
+  await input.detach()
+})
+
+test('a finger can keep moving after a pinch without placing text', async ({ reader: r }) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await tool(pad, 'Text box').click()
+  const [x, y] = await position(pad)
+  await pad.locator('.drawing-board').evaluate((node: HTMLCanvasElement) => {
+    const box = node.getBoundingClientRect()
+    // Deliver both transitions before the browser paints the next frame.
+    node.setPointerCapture = () => {}
+    const finger = (type: string, id: number, x: number, y: number) =>
+      node.dispatchEvent(
+        new PointerEvent(type, {
+          pointerType: 'touch',
+          pointerId: id,
+          isPrimary: id === 1,
+          bubbles: true,
+          clientX: box.left + x,
+          clientY: box.top + y,
+        }),
+      )
+    // A previous contact interrupted by switching apps must not join the pinch.
+    finger('pointerdown', 3, 560, 400)
+    window.dispatchEvent(new Event('blur'))
+    finger('pointerdown', 1, 240, 280)
+    finger('pointermove', 1, 280, 310)
+    finger('pointerdown', 2, 480, 310)
+    finger('pointermove', 2, 580, 310)
+    finger('pointerup', 2, 580, 310)
+    finger('pointermove', 1, 310, 290)
+    finger('pointerup', 1, 325, 290)
+    Reflect.deleteProperty(node, 'setPointerCapture')
+  })
+  await expect(tool(pad, 'Actual size')).toHaveText('150%')
+  // The page point under the first finger remains under it throughout.
+  await expect.poll(() => position(pad)).toEqual([325 + (x - 240) * 1.5, 290 + (y - 280) * 1.5])
+  await expect(pad.locator('.canvas-text')).toHaveCount(0)
+  expect(await r.marks(id)).toHaveLength(0)
+  const { input, touch } = await tabletInput(pad)
+  await touch('touchStart', [340, 310])
+  await touch('touchEnd')
+  await expect(pad.locator('.canvas-text')).toBeFocused()
+  await input.detach()
+})
 
 test('rapid pen strokes appear and save separately while the first receipt is delayed', async ({
   reader: r,

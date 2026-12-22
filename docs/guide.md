@@ -62,7 +62,7 @@ Turn on **Settings → Tablet writing** and put both devices on the same trusted
 
 1. Open a canvas in **Notes** and choose **Write on tablet**. To start fresh, choose **Add canvas note**. To start from a diagram, use **Select area → Write on tablet**.
 2. Scan the code or use **Copy pairing link**. Check that the six digits match on both screens. **Allow tablet** gives this tab access to the canvas notes in the open book. **Save and allow** also saves your draft or selected clipping.
-3. Draw on either screen. Tap the hand to draw with a finger. Use two fingers to move and zoom. Rillo remembers the pen and highlighter colors and the finger setting for each book. On a small phone, tap **More drawing tools** for lines, arrows, text, pictures and plots.
+3. Draw on either screen. Drag with one finger to move the canvas at the current zoom. Pinch to zoom. Tap the hand to turn on finger drawing, then use two fingers to move. Rillo remembers the pen and highlighter colors and the finger setting for each book. On a small phone, tap **More drawing tools** for lines, arrows, text, pictures and plots.
 
 **Keep reading while you write.** Choose **Shared canvas** on the computer to edit the same objects as the tablet. **Back to book** returns to the textbook. Turning pages, switching focus and closing the canvas leave the same note on the tablet. **Select area → Add to p. …** sends a clipping to that note.
 

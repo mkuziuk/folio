@@ -324,11 +324,14 @@ export function CanvasBoard({
     tool,
     widths,
     color,
-    view,
-    getItems: () => now.current.items,
+    getBoard: () => now.current,
     selected,
     space,
-    setView,
+    setView: (next) => {
+      // Another finger or the pen can arrive before React paints this move.
+      now.current.view = next
+      setView(next)
+    },
     select,
     write,
     commit,
@@ -831,7 +834,7 @@ export function CanvasBoard({
             setTouch(!touch)
             setHint(
               touch
-                ? 'Pen only · Use two fingers to move.'
+                ? 'Finger drawing off · Drag to move.'
                 : 'Finger drawing on · Use two fingers to move.',
             )
           },

@@ -354,7 +354,11 @@ function PadControls({
               : touch
                 ? 'Draw with a finger or pen'
                 : 'Write with your pen'}
-          <small>Use two fingers to move and zoom.</small>
+          <small>
+            {touch
+              ? 'Use two fingers to move and zoom.'
+              : 'Drag with one finger to move. Pinch to zoom.'}
+          </small>
         </div>
       )}
       {hint && (
