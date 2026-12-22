@@ -2,7 +2,7 @@
 
 ## README demos
 
-The [Rillo demos](../README.md) and still images adapt the following works with cropped pages, annotations, plots and calculations. These demo images are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The [README demos](../README.md), the [interactive graph demo](guide.md#explore-an-interactive-graph) and still images adapt the following works with cropped pages, annotations, plots and calculations. These demo images are available under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 - **Pendulum graph.** Jiří Lebl, [*Notes on Diffy Qs: Differential Equations for Engineers*](https://www.jirka.org/diffyqs/), [version 6.12](https://github.com/jirilebl/diffyqs/releases/download/v6.12/diffyqs.pdf), pp. 366–367, Figures 8.7 and [8.8](https://www.jirka.org/diffyqs/html/nlinapps_section.html#fig_TvsT0). © 2008–2026 Jiří Lebl. Adapted under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - **Sine and its tangent.** Matthew Boelkins, with David Austin, Christina Safranski and Steven Schlicker, [*Active Calculus*, second edition](https://activecalculus.org/wp-content/uploads/2025/08/acs2e-8-7-25.pdf#page=522), p. 504 (PDF page 522), Figure 8.2.2. © 2012–2025 Matthew Boelkins. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
@@ -10,7 +10,9 @@ The [Rillo demos](../README.md) and still images adapt the following works with 
 
 The three README demos were recorded in Rillo 1.10.2 with a temporary library. They use the light theme and show still images when reduced motion is enabled. The books, equations and annotations are real. The Codex replies are scripted. The separate [source comparison](compare-sources.png) was recorded in Folio 1.8.2 before the rename.
 
-Both percentages compare the period at a 60° release with the small-angle prediction. Evaluating Lebl’s integral gives a 7.32% increase. The leading correction in the paper gives (π/3)² / 16 ≈ 6.85%. Adding the next term, 11(π/3)⁴ / 3072, brings the estimate to 7.28%.
+The [interactive graph](guide.md#explore-an-interactive-graph) was recorded offscreen in Rillo with a temporary library and a scripted Codex reply. The demo follows the light or dark theme and shows a still image when reduced motion is enabled. The graph measures the increase relative to the small-angle prediction. For the relative error on the right in Figure 8.8, Lebl divides by the true period.
+
+At a 60° release, evaluating Lebl’s integral gives a 7.32% increase. The leading correction in the paper gives (π/3)² / 16 ≈ 6.85%. Adding the next term, 11(π/3)⁴ / 3072, brings the estimate to 7.28%.
 
 ## Rillo artwork
 

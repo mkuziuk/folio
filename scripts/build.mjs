@@ -15,6 +15,7 @@ const renderer = resolve('dist/renderer')
 const options = {
   bundle: true,
   format: 'cjs',
+  loader: { '.html': 'text' },
   target: 'node24',
   platform: 'node',
   external: ['electron'],

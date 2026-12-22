@@ -45,7 +45,15 @@ export function conversationMarkdown(book: Book, chat: Chat, messages: Message[]
           .filter(Boolean)
           .join('\n\n'),
       ) ?? []
-    return ['### ' + heading, ...references, message.text].join('\n\n')
+    const visuals =
+      message.visuals?.map(({ html }) => {
+        // Keep even embedded Markdown fences inside an inert HTML code block.
+        let length = 3
+        for (const run of html.matchAll(/`+/g)) length = Math.max(length, run[0].length + 1)
+        const fence = '`'.repeat(length)
+        return [fence + 'html', html, fence].join('\n')
+      }) ?? []
+    return ['### ' + heading, ...references, ...visuals, message.text].join('\n\n')
   })
   return [title(book), '## ' + chat.title, ...sections].join('\n\n') + '\n'
 }

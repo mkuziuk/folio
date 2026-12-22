@@ -18,6 +18,7 @@ execFileSync(
     'full-access.spec.ts',
     'workspace.spec.ts',
     'quotes.spec.ts',
+    'visuals.spec.ts',
     'reader-preferences.spec.ts',
     'note-pages.spec.ts',
     'canvas.spec.ts',

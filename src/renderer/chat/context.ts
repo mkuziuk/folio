@@ -123,7 +123,13 @@ export function priorTurns(
     history.push({
       ...(saved.length ? { saved } : {}),
       role: message.role,
-      text: [message.text, ...(refs ?? [])].join('\n').slice(0, 4000),
+      text: [
+        message.text,
+        ...(message.visuals?.map((visual) => '[Visual: ' + visual.title + ']') ?? []),
+        ...(refs ?? []),
+      ]
+        .join('\n')
+        .slice(0, 4000),
     })
   }
   return history.slice(-18)
