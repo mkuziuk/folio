@@ -55,6 +55,28 @@ export function trimPictures(items: CanvasItem[], undo: CanvasItem[][], pictures
   for (const src of pictures.keys()) if (!keep.has(src)) pictures.delete(src)
 }
 
+function artworkUrl(canvas: HTMLCanvasElement, quality: number) {
+  let url = canvas.toDataURL('image/webp', quality)
+  if (url.length <= maxImageLength) return url
+  if (url.startsWith('data:image/webp')) return canvas.toDataURL('image/webp', 0.72)
+
+  // Browsers without a WebP encoder return PNG and ignore quality. Scale
+  // from the original so large photos fit and transparent diagrams stay clear.
+  const smaller = document.createElement('canvas')
+  let scale = 1
+  while (url.length > maxImageLength) {
+    scale *= 0.9 * Math.sqrt(maxImageLength / url.length)
+    smaller.width = Math.max(1, Math.round(canvas.width * scale))
+    smaller.height = Math.max(1, Math.round(canvas.height * scale))
+    const ctx = smaller.getContext('2d')!
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(canvas, 0, 0, smaller.width, smaller.height)
+    url = smaller.toDataURL()
+  }
+  smaller.width = 0
+  return url
+}
+
 export async function pictureFrom(
   source: File | string,
   point: Point,
@@ -83,8 +105,7 @@ export async function pictureFrom(
   const ctx = temp.getContext('2d')!
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(img, 0, 0, temp.width, temp.height)
-  let src = temp.toDataURL('image/webp', 0.93)
-  if (src.length > maxImageLength) src = temp.toDataURL('image/webp', 0.72)
+  const src = artworkUrl(temp, 0.93)
   temp.width = 0
   if (!rasterImage(src)) throw new Error('Choose a smaller image.')
   const displayWidth = width ?? Math.max(24, 24 * aspect, Math.min(w, 440, 320 * aspect))
@@ -115,16 +136,23 @@ export function previewOf(items: CanvasItem[], pictures: Pictures, dark = darkPa
   ctx.scale(ratio, ratio)
   ctx.translate((width - b.width) / 2 - b.x, (height - b.height) / 2 - b.y)
   paint(ctx, items, pictures, dark)
-  const preview = canvas.toDataURL('image/webp', 0.94)
+  const preview = artworkUrl(canvas, 0.94)
   canvas.width = 0
   if (!rasterImage(preview)) throw new Error('The rendered canvas is too large.')
   return preview
 }
 
-export async function canvasNote(items: CanvasItem[]): Promise<CanvasNote | undefined> {
+export async function canvasNote(
+  items: CanvasItem[],
+  cache?: Pictures,
+): Promise<CanvasNote | undefined> {
   if (!items.length) return undefined
   checkCanvas(items)
-  const pictures = await picturesFor(items)
+  const pictures = await picturesFor(items, cache)
+  if (cache) {
+    cache.clear()
+    for (const [source, image] of pictures) cache.set(source, image)
+  }
   const preview = previewOf(items, pictures)
   const labels: string[] = []
   const parts: string[] = []

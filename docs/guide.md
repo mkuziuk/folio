@@ -3,7 +3,7 @@
 Press **⌘/** on macOS or **Ctrl+/** on Windows and Linux for the in-app guide. Throughout this guide, use **Ctrl** for **⌘**, **Shift** for **⇧** and **Enter** for **Return** on Windows and Linux.
 
 1. **Add a book.** Click **Add books** or drag files or a folder onto the shelf. On Windows and Linux, **Ctrl+Shift+O** opens the folder picker. **Open With → Rillo** imports a document and opens it in the reader. Rillo works with a local copy. Moving the original later will not affect your place. During a folder import, **Stop** keeps books already added and discards unfinished copies.
-2. **Arrange your [shelf](library.png).** Drag a cover onto a folder, **New folder** or **Favorites** in the sidebar. Drop it on **All books** to move it out of its folder. Hold **⌘** or **Shift** to select several books. Drag folders up or down to reorder them. Right-click a cover to edit its details, save a copy, mark it finished or remove it.
+2. **Arrange your [shelf](library.png).** [Drag a cover onto a folder](library.webp), **New folder** or **Favorites** in the sidebar. Drop it on **All books** to move it out of its folder. Hold **⌘** or **Shift** to select several books. Drag folders up or down to reorder them. Right-click a cover to edit its details, save a copy, mark it finished or remove it.
 3. **Click a cover.** Use the arrow keys, the outer margins or the controls at the bottom. Click the page number to jump. Open **Contents**, **Bookmarks** or **Notes** over the page. Your text size, line breaks and zoom stay the same. Choose an entry to jump there, click outside the panel or press **Esc**. Rillo remembers the tab and whether you left it open for each book.
 4. **Make the page yours.** In [**Aa**](settings.png), try Single page, Two pages or Scroll. Choose a paper color, brightness, typeface, spacing or width. Turn on **Customize for this book** first to keep its settings separate. A narrow window automatically fits one page.
 5. **Come back to a passage.** Select words or right-click a paragraph. Choose a highlight color, add a note or ask Codex. Click a highlight to edit it. A footnote opens in place. Following a link, search result or citation gives you a way back.
@@ -43,9 +43,10 @@ Open **Notes → Add canvas note** or press **⌘N** and choose **Canvas**. You 
 
 ![A canvas note with a hand-annotated sine graph from Active Calculus and a plot of the gap between sine and its tangent](canvas-notes.png)
 
-[Watch the canvas demo](canvas-notes.gif) · [Figure source and license](credits.md#readme-demos)
+[Watch the canvas demo](canvas-notes.webp) · [Figure source and license](credits.md#readme-demos)
 
 - **Pen** (P) and **Highlighter** (H) draw freehand. Hold **Shift** for a straight line. Choose a color from the dot at the end of the toolbar. **Eraser** (E) removes strokes while leaving labels, images and plots in place.
+- **Stroke thickness** is the three-line button beside the color dot. Choose a preset or drag the slider. Rillo remembers separate pen, highlighter, line, arrow and eraser sizes for each book on the computer and on the tablet. To change one existing stroke, select it first. Your tool’s usual width stays the same.
 - **Line** (L) and **Arrow** (A) draw straight segments. The arrowhead lands where you release. Hold **Shift** to snap to horizontal, vertical or 45° diagonals. Press **V** and select the line or arrow. Drag an end to redirect it, or drag the middle to move it.
 - **Text box** (T) places a label where you click. Press **Shift-Return** for a new line and **Return** to finish. **Escape** cancels the text edit.
 - **Insert image** (I) opens the file picker. You can also paste a screenshot or drop an image onto the canvas. For a diagram in a book, use **Select area → Add note → Canvas → Draw on clipping**. The original clipping stays available under **Show clipping** in Read.
@@ -54,6 +55,26 @@ Open **Notes → Add canvas note** or press **⌘N** and choose **Canvas**. You 
 - Hold **Space** and drag to pan. Use **+** and **−** to zoom or **0** to fit the drawing. **⌘Return** saves the note. Markdown exports include a picture of the whole canvas.
 
 To discuss a sketch, attach it with **+ → Notes & bookmarks** using an image-capable model. With [Full access](#what-gets-shared) enabled, ask “Make a canvas note on this page with a plot of x² from −3 to 3.” Then try “Add a label and draw an arrow from it to the minimum of the same plot.” You can drag either end of the arrow yourself. Codex can also use a screenshot attached to your question.
+
+### Write on a tablet (preview)
+
+Turn on **Settings → Tablet writing** and put both devices on the same trusted private network. Rillo hosts the tablet page on your computer. An iPad or Android tablet needs only a browser. No account or internet connection is required.
+
+1. Open a canvas in **Notes** and choose **Write on tablet**. To start fresh, choose **Add canvas note**. To start from a diagram, use **Select area → Write on tablet**.
+2. Scan the code or use **Copy pairing link**. Check that the six digits match on both screens. **Allow tablet** gives this tab access to the canvas notes in the open book. **Save and allow** also saves your draft or selected clipping.
+3. Draw on either screen. Tap the hand to draw with a finger. Use two fingers to move and zoom. Rillo remembers the pen and highlighter colors and the finger setting for each book. On a small phone, tap **More drawing tools** for lines, arrows, text, pictures and plots.
+
+**Keep reading while you write.** Choose **Shared canvas** on the computer to edit the same objects as the tablet. **Back to book** returns to the textbook. Turning pages, switching focus and closing the canvas leave the same note on the tablet. **Select area → Add to p. …** sends a clipping to that note.
+
+**Change notes on either screen.** Tap the page label on the tablet or the arrow beside **Shared canvas** on the computer. Choose a thumbnail or **New canvas on p. …**. You can also open a canvas from the book’s Notes panel. Both screens switch after the current edit finishes. The book stays on your reading page. A new blank canvas becomes a saved note with its first edit.
+
+[Tablet drawing tools](tablet-ink.png) · [Canvas note picker](tablet-notes.png) · [Figure source and license](credits.md#readme-demos)
+
+**Finish or reconnect.** Wait for **Saved to computer**. Choose **End session** in the tablet’s note picker or the computer’s shared canvas. Leaving the book or turning off tablet writing also ends access. During a brief disconnect, waiting edits stay in the open tab. Reconnect within five minutes or tap the download icon to save a picture. Reloading or closing the tab can lose waiting edits.
+
+**Use trusted Wi-Fi only.** The tablet can see canvas artwork, including labels, images and clippings, and browse thumbnails and page numbers for this book. The book file, accompanying Markdown, chats and other books stay on the computer. The initial page loads over local HTTP, so someone controlling the network could change it. Avoid public and shared networks.
+
+If the invitation expires after two minutes, choose **New code**. If the link won’t open, check that the computer is awake, both devices can reach each other and the selected local address belongs to the right network. A guest network, VPN or firewall can block the connection.
 
 ## Ask about the book
 
@@ -87,6 +108,21 @@ When you reopen a book, the chat panel returns to the way you left it. Rillo res
 
 Close the panel to keep reading while Codex works. Leaving the book stops the question. You can return to the conversation and retry an interrupted reply. A reply can be wrong, so check the cited text.
 
+### Explore an interactive graph
+
+Open [*Notes on Diffy Qs*, Figure 8.8](https://www.jirka.org/diffyqs/diffyqs.pdf#page=367) and ask Codex “Can I change the angle in Figure 8.8 and see how much longer a swing takes?” You can try this with **Full access** off.
+
+<picture>
+  <source media="(prefers-color-scheme: dark) and (prefers-reduced-motion: reduce)" srcset="interactive-graph-dark.png">
+  <source media="(prefers-reduced-motion: reduce)" srcset="interactive-graph.png">
+  <source media="(prefers-color-scheme: dark)" srcset="interactive-graph-dark.webp">
+  <img src="interactive-graph.webp" alt="Moving the release angle slider beside Figure 8.8. The pendulum’s period increases by 0.77% at 20°, 7.32% at 60° and 15.79% at 85° compared with the small-angle prediction.">
+</picture>
+
+Drag the slider in the reply. Hover over the graph or use **Tab** to find **Enlarge visual**. Press **Esc** to return to the same angle. The enlarged view also offers **Copy HTML**.
+
+Rillo saves the visual with the conversation. Reopening the book starts the graph at its original angle. **Save answer to Notes** keeps the written explanation. **Export current chat…** includes the HTML as a code block. [Example source and credits](credits.md#readme-demos).
+
 ### Try a diagram and a page lookup
 
 Drag the five-page [Harbor Almanac](../output/pdf/Harbor-Almanac.pdf) onto the shelf. It’s a fictional field journal made for trying Rillo. On page 3, press **⇧⌘X**, draw a box around the three markers and their labels, and select **Ask Codex**. In **Book access**, leave **Search the open book** on and turn off **Avoid spoilers** so Codex can look up page 4. Try this question.
@@ -100,6 +136,8 @@ The eastern marker is tallest. Click **p. 4** in the answer to [check the time i
 ### What gets shared
 
 Reading, search, highlights and scan recognition work locally. Opening the chat checks the CLI connection and reads the available models. Sending a question uses your signed-in Codex account. Rillo supplies the question, book title and author, current location, recent conversation text and attached passages or images. Page text is limited to 16,000 characters per reference.
+
+Interactive visuals run in isolated HTML frames. Their scripts cannot access the network, your books or Rillo’s controls. Codex can check a visual before showing it. Image-capable models can see a snapshot of the visual alone. Follow-up questions include the visual’s title and the reply text.
 
 Attaching a canvas shares a rendered image and a description of its objects, including labels and equations. In Full access, Codex can see layout descriptions for notes it saved in this conversation and notes you attach. After it draws, an image-capable model receives a preview of the saved result.
 

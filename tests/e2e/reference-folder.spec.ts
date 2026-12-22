@@ -43,6 +43,8 @@ test('reads only selected course materials, attributes a PDF separately and forg
       'read_reference',
       'search_reference',
       'view_reference',
+      'html_preview',
+      'html_render',
     ],
     environment: [],
     ephemeral: true,
@@ -69,13 +71,15 @@ test('reads only selected course materials, attributes a PDF separately and forg
     'read_reference',
     'search_reference',
     'view_reference',
+    'html_preview',
+    'html_render',
   ])
   expect(notes.at(-1).text).toContain('Независимые приращения')
   await r.button('New chat').click()
   await expect(r.page.locator('.folder-ref')).toHaveCount(0)
   await r.ask('Check CU')
   const after = await r.audit()
-  expect(after.at(-3).methods).toEqual([])
+  expect(after.at(-3).methods).toEqual(['html_preview', 'html_render'])
   expect(after.at(-2).referenceFolder).toBeUndefined()
   expect(after.at(-2).earlierConversation).toEqual([])
   expect(after.at(-1).success).toBe(false)

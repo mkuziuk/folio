@@ -70,13 +70,15 @@ const server = createServer(async (req, res) => {
     count === 1
       ? call('exec_command', { cmd, login: false })
       : count === 2
-        ? mode === 'full'
-          ? call('add_note', { reference: 1, text: 'Synthetic note' })
-          : mode === 'reattach'
-            ? call('update_note', { note: 1, reference: 1 })
-            : mode === 'document'
-              ? call('read_attachment', { reference: 1, first: 2 })
-              : call('read_pages', { first: 1 })
+        ? mode === 'visual'
+          ? call('html_render', { title: 'Square', html: '<b>9</b>' })
+          : mode === 'full'
+            ? call('add_note', { reference: 1, text: 'Synthetic note' })
+            : mode === 'reattach'
+              ? call('update_note', { note: 1, reference: 1 })
+              : mode === 'document'
+                ? call('read_attachment', { reference: 1, first: 2 })
+                : call('read_pages', { first: 1 })
         : {
             type: 'message',
             role: 'assistant',
@@ -95,6 +97,10 @@ const calls = []
 const agent = new Codex(
   join(root, 'workspace'),
   (event) => {
+    if (event.type === 'visual') {
+      assert.deepEqual(event.visual, { title: 'Square', html: '<b>9</b>', height: 40 })
+      calls.push('html_render')
+    }
     if (['result', 'error', 'stopped'].includes(event.type)) complete(event)
   },
   (request) => {
@@ -104,6 +110,7 @@ const agent = new Codex(
     if (mode === 'document') assert.equal(request.tool.action.first, 2)
     agent.answer(request.callId, { text: 'Synthetic response.' })
   },
+  async () => ({ height: 40, warnings: [] }),
 )
 
 try {
@@ -144,7 +151,16 @@ try {
     'test',
     join(root, 'draft'),
   )
-  for (mode of ['attached', 'document', 'book', 'full', 'reattach', 'interrupt', 'revoked']) {
+  for (mode of [
+    'attached',
+    'visual',
+    'document',
+    'book',
+    'full',
+    'reattach',
+    'interrupt',
+    'revoked',
+  ]) {
     count = 0
     calls.length = 0
     if (mode === 'full') agent.enableWriting(session)
@@ -186,7 +202,7 @@ try {
         mode === 'reattach'
           ? [{ id: 'prior-note', page: 1, note: 'Synthetic note', quote: '' }]
           : undefined,
-      allowBookSearch: !['attached', 'document'].includes(mode),
+      allowBookSearch: !['attached', 'visual', 'document'].includes(mode),
       preventSpoilers: true,
       options: { model: status.models[0].id, effort: 'low', speed: 'default' },
       fullAccess: writes ? session.grant : undefined,
@@ -211,11 +227,13 @@ try {
       calls,
       mode === 'attached'
         ? []
-        : mode === 'document'
-          ? ['attachment']
-          : writes
-            ? ['add_note']
-            : ['read_pages'],
+        : mode === 'visual'
+          ? ['html_render']
+          : mode === 'document'
+            ? ['attachment']
+            : writes
+              ? ['add_note']
+              : ['read_pages'],
     )
     if (writes) assert.equal(readFileSync(output(), 'utf8'), 'sample')
     else assert(!existsSync(output()))

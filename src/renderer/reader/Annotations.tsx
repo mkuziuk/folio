@@ -11,6 +11,7 @@ import {
   Pencil,
   Scan,
   Sparkles,
+  Tablet,
   Trash2,
   X,
   ZoomIn,
@@ -44,11 +45,17 @@ export function useMarks(book: Book) {
       live = false
     }
   }, [book.id, error])
+  const reflect = (id: string, mark?: Mark) => {
+    setMarks((existing) => {
+      const rest = existing.filter((m) => m.id !== id)
+      return mark ? [mark, ...rest] : rest
+    })
+  }
   const put = async (mark: Mark, expectedCanvas?: string | null) => {
     try {
       await window.folio.putMark(mark, expectedCanvas)
       if (mark.canvas?.items) mark = { ...mark, canvas: { ...mark.canvas, items: undefined } }
-      setMarks((existing) => [mark, ...existing.filter((m) => m.id !== mark.id)])
+      reflect(mark.id, mark)
       return true
     } catch (e) {
       error(e)
@@ -62,7 +69,7 @@ export function useMarks(book: Book) {
         mark = { ...mark, canvas: { ...mark.canvas, items } }
       }
       await window.folio.removeMark(mark.id)
-      setMarks((existing) => existing.filter((m) => m.id !== mark.id))
+      reflect(mark.id)
       if (undo)
         alert({
           message:
@@ -101,7 +108,7 @@ export function useMarks(book: Book) {
     }
     void put(bookmark)
   }
-  return { marks, put, remove, create, toggleBookmark }
+  return { marks, put, remove, create, toggleBookmark, reflect }
 }
 export type Annotations = ReturnType<typeof useMarks>
 
@@ -156,6 +163,7 @@ export function SelectionMenu({
   close,
   ask,
   note,
+  tablet,
   zoom,
   go,
 }: {
@@ -164,6 +172,7 @@ export function SelectionMenu({
   close: () => void
   ask: (clip: Clip) => void
   note: (mark: Mark, mode?: NoteMode) => void
+  tablet?: { label: string; send: (mark: Mark) => void }
   zoom: (clip: Clip, illustration?: HTMLImageElement) => void
   go: (location: Location) => void
 }) {
@@ -185,7 +194,7 @@ export function SelectionMenu({
       Math.min(innerWidth, Math.max(w + 20, paneWidth)) - w - 10,
     )
     setPlacement({ top, left, below })
-  }, [rect, mark])
+  }, [rect, mark, tablet?.label])
   useEffect(() => {
     const onOutside = (e: PointerEvent | globalThis.PointerEvent) => {
       if (e.target instanceof Element && e.target.closest('.ask-toggle')) return
@@ -331,6 +340,15 @@ export function SelectionMenu({
         >
           {mark?.note || mark?.canvas ? <Pencil size={16} /> : <NotebookPen size={17} />}
         </IconButton>
+        {tablet && !mark && clip.image && (
+          <IconButton
+            className="image-zoom"
+            label={tablet.label}
+            onClick={() => tablet.send(annotations.create(clip))}
+          >
+            <Tablet size={15} /> {tablet.label}
+          </IconButton>
+        )}
         {mark && (
           <IconButton
             label="Remove highlight"

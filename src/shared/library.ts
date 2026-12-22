@@ -25,6 +25,7 @@ export function restoreSettings(settings?: Partial<Settings>): Settings {
   return {
     ...defaultSettings,
     ...appSettings(settings ?? {}),
+    tabletWriting: settings?.tabletWriting === true,
     checkForUpdates: settings?.checkForUpdates ?? defaultSettings.checkForUpdates,
     chatFontSize: chatFontSize(settings?.chatFontSize),
     reader: { ...defaultSettings.reader, ...settings?.reader },

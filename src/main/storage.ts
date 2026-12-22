@@ -5,7 +5,8 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, rmSy
 import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { checkCanvas, rasterImage, type CanvasItem } from '../shared/canvas'
+import { checkCanvas, rasterImage, validWidths, type CanvasItem } from '../shared/canvas'
+import { readTools } from '../shared/tablet'
 import {
   clean,
   defaultSettings,
@@ -96,6 +97,8 @@ const allowedChanges = new Set([
   'chatId',
   'preventSpoilers',
   'navigation',
+  'canvasWidths',
+  'tabletTools',
 ])
 
 export class Storage {
@@ -201,6 +204,9 @@ export class Storage {
         throw new Error('Unknown book property.')
       if (action.changes.chatOpen !== undefined && typeof action.changes.chatOpen !== 'boolean')
         throw new Error('Invalid chat visibility.')
+      if (action.changes.tabletTools !== undefined) readTools(action.changes.tabletTools)
+      if (action.changes.canvasWidths !== undefined && !validWidths(action.changes.canvasWidths))
+        throw new Error('Invalid canvas widths.')
       if (
         action.changes.preventSpoilers !== undefined &&
         typeof action.changes.preventSpoilers !== 'boolean'
@@ -692,6 +698,11 @@ export class Storage {
       .prepare('SELECT data FROM marks WHERE book=? ORDER BY created DESC')
       .all(id)
       .map(rowValue<Mark>)
+  }
+  mark(book: string, id: string) {
+    this.book(book)
+    const row = this.db.prepare('SELECT data FROM marks WHERE book=? AND id=?').get(book, id)
+    return row && rowValue<Mark>(row)
   }
   canvas(book: string, mark: string, key: string) {
     this.book(book)

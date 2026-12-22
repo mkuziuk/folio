@@ -1,0 +1,113 @@
+.canvas-list,
+.canvas-list-loading {
+  width: min(320px, 100%);
+  max-width: 100%;
+  color: var(--text);
+  font-size: 14px;
+}
+.canvas-list-loading {
+  padding: 18px;
+  color: var(--sub);
+}
+.canvas-list {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px;
+  max-height: min(480px, 65vh);
+}
+.canvas-list-heading,
+.canvas-list-heading > div,
+.canvas-list button,
+.canvas-thumb {
+  display: flex;
+  align-items: center;
+}
+.canvas-list-heading {
+  min-height: 34px;
+  padding: 3px 8px;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--sub);
+}
+.canvas-list-heading button {
+  width: 32px;
+  min-height: 30px;
+  justify-content: center;
+  padding: 0;
+}
+.canvas-list button {
+  border-radius: 9px;
+  font-size: inherit;
+  gap: 10px;
+}
+.canvas-list .canvas-list-new,
+.canvas-choices button {
+  justify-content: flex-start;
+  padding: 7px 10px;
+  width: 100%;
+  text-align: left;
+  min-height: 42px;
+}
+.canvas-list-new,
+.canvas-choices svg {
+  color: var(--accent);
+}
+.canvas-list .canvas-list-new {
+  font-weight: 550;
+  flex-shrink: 0;
+  gap: 7px;
+}
+.canvas-choices {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.canvas-choices button[aria-current='true'] {
+  background: var(--ink-selected, var(--hover));
+}
+@media (hover: hover) {
+  .canvas-list button:enabled:hover {
+    background: var(--hover);
+  }
+}
+.canvas-thumb {
+  justify-content: center;
+  width: 60px;
+  height: 44px;
+  background: var(--bg);
+  border-radius: 7px;
+  box-shadow: 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.canvas-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.canvas-thumb svg {
+  color: var(--sub);
+}
+.canvas-caption {
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  min-width: 0;
+  flex-direction: column;
+  line-height: 1.45;
+  gap: 1px;
+}
+.canvas-caption strong {
+  font-weight: 550;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.canvas-caption small {
+  font-size: 12px;
+  color: var(--sub);
+  font-weight: 400;
+}

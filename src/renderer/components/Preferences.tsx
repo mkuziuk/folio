@@ -45,6 +45,16 @@ export function Preferences({
       </Row>
       <UpdateRow onOpen={onUpdate} />
       <SampleAction onClose={onClose} />
+      <Row
+        label="Tablet writing (preview)"
+        description="Edit a book’s canvas notes on both screens. Pair on trusted Wi-Fi. This computer serves the tablet page over local HTTP."
+      >
+        <Toggle
+          label="Tablet writing"
+          checked={settings.tabletWriting}
+          onChange={(tabletWriting) => configure({ tabletWriting })}
+        />
+      </Row>
       <h3>Reading companion</h3>
       <Row
         label="Chat font size"
@@ -137,9 +147,17 @@ export function Guide({ onClose }: { onClose: () => void }) {
       </p>
       <p>
         Choose Canvas in a note to draw, highlight, add text, paste an image or plot a function like
-        sin(x). Select an object to move or resize it. Double-click text or a plot to edit it. Hold
+        sin(x). Use the three lines beside the color dot to set the width of a tool or a selected
+        stroke. Select an object to move or resize it. Double-click text or a plot to edit it. Hold
         Space and drag to pan. Press 0 to fit the drawing. With Full access on, Codex can create or
         edit a canvas note too.
+      </p>
+      <p>
+        On trusted Wi-Fi, turn on Tablet writing in Settings. Choose Write on tablet in a canvas
+        note or after selecting an area. Scan the code with your tablet and check that the numbers
+        match before allowing access to this book’s canvases. Tap the hand to draw with a finger.
+        Choose Shared canvas to edit on the computer. Use the arrow beside it or tap the page label
+        on your tablet to switch notes. Back to book keeps the session open.
       </p>
       <p>
         Paste a screenshot into chat, drop a document there, or choose + → Attach files. Select part

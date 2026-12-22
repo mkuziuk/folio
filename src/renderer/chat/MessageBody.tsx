@@ -21,6 +21,7 @@ import {
 import type { BookLookup, Clip, Location, Message } from '../../shared/model'
 import { isBookClip } from '../../shared/model'
 import { QuotePreview, quoteCaption, showReply } from './ReplyQuote'
+import { ChatVisual } from './ChatVisual'
 import { Busy, cx, IconButton, Pop } from '../components/UI'
 import { useApp } from '../state'
 import type { ViewPort } from '../reader/viewer'
@@ -450,23 +451,48 @@ export const Answer = memo(function Answer({
   go,
   changes,
   footer,
+  progress,
 }: {
   message: Pick<
     Message,
-    'id' | 'text' | 'citations' | 'model' | 'interrupted' | 'lookups' | 'referenceSources'
+    | 'id'
+    | 'text'
+    | 'visuals'
+    | 'citations'
+    | 'model'
+    | 'interrupted'
+    | 'lookups'
+    | 'referenceSources'
   >
   go: ReferenceActions['go']
   changes?: ReactNode
   footer?: ReactNode
+  progress?: string
 }) {
   return (
-    <article className="chat-answer" aria-label="Codex reply" data-reply-id={message.id}>
-      <MarkdownView
-        className="chat-markdown"
-        text={message.text}
-        citations={message.citations}
-        go={go}
-      />
+    <article
+      className={cx('chat-answer', progress && 'stream-answer')}
+      aria-label="Codex reply"
+      data-reply-id={message.id}
+      aria-busy={!!progress}
+    >
+      {message.visuals?.map((visual, i) => (
+        <ChatVisual key={i} visual={visual} />
+      ))}
+      {message.text && (
+        <MarkdownView
+          className="chat-markdown"
+          text={message.text}
+          citations={message.citations}
+          go={go}
+        />
+      )}
+      {progress && (
+        <div className="codex-progress" role="status">
+          <Busy size={13} />
+          {progress}
+        </div>
+      )}
       {!!message.referenceSources?.length && (
         <div
           className="folder-sources"
@@ -490,8 +516,8 @@ export const Answer = memo(function Answer({
       {changes}
       {message.model && (
         <div className="answer-actions">
-          <CopyMessage label="Copy answer" text={message.text} />
-          {footer}
+          {message.text && <CopyMessage label="Copy answer" text={message.text} />}
+          {message.text && footer}
           {!!message.lookups?.length && <BookLookups lookups={message.lookups} go={go} />}
           <span className="grow" />
           <span className="ellipsis">

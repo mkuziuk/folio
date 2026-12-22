@@ -17,7 +17,14 @@ test('sends the chosen model, effort, speed and references, then follows a citat
   await expect(p.locator('.chat-answer')).toContainText('Seventeen seals')
   const events = await r.audit()
   expect(events[0]).toMatchObject({
-    methods: ['read_pages', 'search_book', 'book_contents', 'view_page'],
+    methods: [
+      'read_pages',
+      'search_book',
+      'book_contents',
+      'view_page',
+      'html_preview',
+      'html_render',
+    ],
     environment: [],
     ephemeral: true,
     sandbox: 'read-only',
@@ -152,7 +159,10 @@ test('applies access controls to content and rejects later pages and tool reques
   await r.button('Remove current page').click()
   await r.ask('Inspect second')
   const privateEvents = await r.audit()
-  expect(privateEvents.at(-3)).toMatchObject({ type: 'thread', methods: [] })
+  expect(privateEvents.at(-3)).toMatchObject({
+    type: 'thread',
+    methods: ['html_preview', 'html_render'],
+  })
   expect(privateEvents.at(-2)).toMatchObject({ references: [], images: 0 })
   expect(privateEvents.at(-2).contents).toBeUndefined()
   expect(privateEvents.at(-1)).toMatchObject({ success: false })

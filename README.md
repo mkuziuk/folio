@@ -21,34 +21,32 @@
   <a href="docs/guide.md#keyboard-shortcuts">Shortcuts</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/library-dark.png">
-  <img src="docs/library.png" alt="Rillo’s library with ten illustrated covers, folders on the left and Recently opened in the toolbar.">
-</picture>
+## Ask Codex about a figure
 
-Start with your own books or choose **Settings → Starter books → Add** for ten classics. Drag a cover into a folder or choose **Recently opened** in the toolbar. Pick a book from **Reading** to return to the page, notes and conversation you left open.
+<a href="docs/select-area.webp">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/select-area.png">
+    <img src="docs/select-area.webp" width="900" alt="Codex compares two curves in the selected plot and links to the period integral on page 366.">
+  </picture>
+</a>
 
-## Why does a wider swing take longer?
+## Sketch a canvas note
 
-Use **Select area** on the left plot in [*Notes on Diffy Qs*, Figure 8.8](https://www.jirka.org/diffyqs/diffyqs.pdf#page=367). At 60°, the pendulum takes **7.32% longer** to complete a cycle than the small-angle model predicts. Click **p. 366** in the reply to see the integral.
+<a href="docs/canvas-notes.webp">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/canvas-notes.png">
+    <img src="docs/canvas-notes.webp" width="900" alt="A handwritten π/3 and an arrow mark the gap between the sine curve and its tangent beside a plot of the error.">
+  </picture>
+</a>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/pendulum-dark.png">
-  <img src="docs/pendulum.png" alt="A selected textbook plot in Codex chat, with an equation for the period ratio and links to pages 366 and 367.">
-</picture>
+## Pin a LaTeX note to a passage
 
-## Check the approximation
-
-Bernoulli’s formula in [*Kissing the cheeks of Huygens*, §5.2](https://pure.uva.nl/ws/files/177958750/Kissing_the_cheeks_of_Huygens.pdf#page=10) gives **6.85%**. Save the calculation as a page note and ask about the missing term. The next term brings the estimate to **7.28%**. Open **Notes** over the page to compare your work with the reply. Click the page to dismiss the panel. Your zoom stays the same.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/study-dark.png">
-  <img src="docs/study.png" alt="A saved LaTeX note on the left, the paper in the middle and a Codex reply showing the next term on the right.">
-</picture>
-
-[Select a figure](docs/select-area.gif) · [Sketch the error in *Active Calculus*](docs/canvas-notes.gif) · [Write a formula](docs/math-notes.gif) · [Compare sources](docs/compare-sources.png)
-
-*The examples use [real textbooks and a paper](docs/credits.md#readme-demos) with scripted Codex replies.*
+<a href="docs/math-notes.webp">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/math-notes.png">
+    <img src="docs/math-notes.webp" width="900" alt="A LaTeX equation renders as it is typed. The saved note appears above the highlighted passage in the paper.">
+  </picture>
+</a>
 
 ## Install
 
@@ -62,4 +60,4 @@ Reading, highlighting and notes work offline. For chat, install [Codex CLI](http
 
 **[Full access](docs/guide.md#what-gets-shared) starts off for each book.** Enabling it lets Codex edit notes and books, run commands, use the network and read, change or delete files on your computer.
 
-[Updates](docs/install.md#update-rillo) · [Back up your library](docs/guide.md#keep-your-library) · [Credits](docs/credits.md) · [Cover artwork](docs/cover-art.md)
+[Updates](docs/install.md#update-rillo) · [Back up your library](docs/guide.md#keep-your-library) · [Demo sources and credits](docs/credits.md#readme-demos) · [Cover artwork](docs/cover-art.md)

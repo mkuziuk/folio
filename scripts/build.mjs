@@ -15,6 +15,7 @@ const renderer = resolve('dist/renderer')
 const options = {
   bundle: true,
   format: 'cjs',
+  loader: { '.html': 'text' },
   target: 'node24',
   platform: 'node',
   external: ['electron'],
@@ -23,6 +24,15 @@ const options = {
 await Promise.all([
   bundle({ ...options, entryPoints: ['src/main/index.ts'], outfile: 'dist/main/index.cjs' }),
   bundle({ ...options, entryPoints: ['src/preload/index.ts'], outfile: 'dist/preload/index.cjs' }),
+  bundle({
+    entryPoints: ['src/tablet/pad.tsx'],
+    outfile: 'dist/main/tablet/pad.js',
+    bundle: true,
+    minify: true,
+    jsx: 'automatic',
+    target: ['safari16', 'chrome100'],
+    define: { 'process.env.NODE_ENV': '"production"' },
+  }).then(() => cp('src/tablet/index.html', 'dist/main/tablet/index.html')),
   build({
     configFile: false,
     root: resolve('src/renderer'),
