@@ -70,7 +70,7 @@ const contentTypes = [
   ...types.map((t) => t[0]),
 ]
 const resources = ['shelf', 'native'].map((f) => resolve('dist', f))
-if (platform === 'linux') resources.push(resolve('dist/Rillo.png'))
+resources.push(resolve('dist/Rillo.png'), resolve('dist/Rillo-dark.png'))
 resources.push(
   resolve('dist/Notices.txt'),
   resolve('node_modules/electron/dist/LICENSES.chromium.html'),
@@ -141,6 +141,8 @@ const resourceDir = mac ? 'Contents/Resources' : 'resources'
 for (const required of [
   mac ? 'Contents/MacOS/' + productName : windows ? 'Folio.exe' : 'Folio',
   join(resourceDir, 'app.asar'),
+  join(resourceDir, 'Rillo.png'),
+  join(resourceDir, 'Rillo-dark.png'),
   join(resourceDir, 'shelf/catalog.json'),
   join(resourceDir, 'Notices.txt'),
   join(resourceDir, 'native', mac ? 'recognize' : 'recognize.cjs'),

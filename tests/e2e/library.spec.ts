@@ -139,7 +139,7 @@ test('import, deduplicate, edit a cover, export a copy, and remove safely', asyn
   await r.button('Remove').click()
   await expect(r.page.locator('.book-count')).toHaveText('0 books')
   await r.button('Settings').click()
-  await r.button('Restore').click()
+  await r.button('Add').click()
   await r.button('All books').click()
   await expect(r.page.locator('.book-count')).toHaveText('10 books')
 })

@@ -44,13 +44,13 @@ The release tests exercise a successful restart and a signed test process that e
 
 ### Testing a public upgrade
 
-For the 1.10.0 transition, [Checks](../.github/workflows/checks.yml) installs the pinned Folio 1.9.1 baseline and seeds a disposable library. Each runner checks the PDF, page number, notes, editable canvas, chat and draft after installation.
+[Checks](../.github/workflows/checks.yml) installs the pinned Rillo 1.10.0 baseline and seeds a disposable library. Each runner checks the PDF, page number, notes, editable canvas, chat and draft after installation.
 
-- Before publishing, run `gh workflow run checks.yml --ref <release-branch> -f updates=true -f baseline=previous-to-checkout`. This replaces Folio with the checkout’s packages. The Mac uses `scripts/install-mac.sh --replace`.
-- After publishing, run `gh workflow run checks.yml --ref v1.10.0 -f updates=true -f baseline=published`. Each runner verifies the new release against the exact tagged commit, upgrades the existing installation and checks that Rillo reports the current version.
-- To test the in-app updater, run `gh workflow run checks.yml --ref v1.10.0 -f updates=true -f baseline=candidate`. The runners give a disposable Rillo build an older version number so it can discover the signed public release and perform the normal update. The Mac also checks the automatic restart through Launch Services.
+- Before publishing, run `gh workflow run checks.yml --ref <release-branch> -f updates=true -f baseline=previous-to-checkout`. This replaces Rillo with the checkout’s packages. The Mac uses `scripts/install-mac.sh --replace`.
+- After publishing, run `gh workflow run checks.yml --ref v1.10.1 -f updates=true -f baseline=published`. Each runner verifies the new release against the exact tagged commit, upgrades the existing installation and checks that Rillo reports the current version.
+- To test the in-app updater, run `gh workflow run checks.yml --ref v1.10.1 -f updates=true -f baseline=candidate`. The runners give a disposable Rillo build an older version number so it can discover the signed public release and perform the normal update. The Mac also checks the automatic restart through Launch Services.
 
-For the next release, pin the 1.10.0 tag and commit as the baseline and change its attestation repository and workflow to `mkuziuk/rillo`. The one-time manual installation checks apply to the 1.9.1 baseline only.
+For the next release, pin the previous release tag and commit as the baseline.
 
 On Windows the test captures the shell handoff and checks that Rillo quits. A separate step verifies the path, SHA-256 and Internet zone marker again before running the downloaded EXE in unattended mode. Interactive Windows security prompts require a separate manual check. On Linux a temporary file association records which DEB the desktop received, then APT installs that file. Portable upgrades verify the revealed path, extract the archive to a clean directory and reopen the saved library.
 

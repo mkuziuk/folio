@@ -26,7 +26,7 @@
   <img src="docs/library.png" alt="Rillo’s library with ten illustrated covers, folders on the left and Recently opened in the toolbar.">
 </picture>
 
-Drag a cover into a folder or choose **Recently opened** in the toolbar. Pick a book from **Reading** to return to the page, notes and conversation you left open.
+Start with your own books or choose **Settings → Starter books → Add** for ten classics. Drag a cover into a folder or choose **Recently opened** in the toolbar. Pick a book from **Reading** to return to the page, notes and conversation you left open.
 
 ## Why does a wider swing take longer?
 
@@ -52,7 +52,7 @@ Bernoulli’s formula in [*Kissing the cheeks of Huygens*, §5.2](https://pure.u
 
 ## Install
 
-[macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.10.0](https://github.com/mkuziuk/rillo/releases/tag/v1.10.0) · [Build from source](docs/distribution.md#build-from-source)
+[macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.10.1](https://github.com/mkuziuk/rillo/releases/tag/v1.10.1) · [Build from source](docs/distribution.md#build-from-source)
 
 **Coming from Folio?** [Install Rillo once](docs/install.md#update-rillo) to switch to the new repository. Rillo opens your existing library in place. The downloads keep their Folio filenames.
 

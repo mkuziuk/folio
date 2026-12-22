@@ -83,7 +83,7 @@ func launch() throws -> Bool {
     let count = String(decoding: result.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
         .trimmingCharacters(in: .whitespacesAndNewlines)
     print("Launch Services opened \(bundle.path). Starter books: \(count), activations: \(activations), Space changes: \(changes).")
-    return query.terminationStatus == 0 && count == "10" && activations == 0
+    return query.terminationStatus == 0 && count == "0" && activations == 0
 }
 
 exit(try launch() ? 0 : 1)

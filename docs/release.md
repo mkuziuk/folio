@@ -1,9 +1,9 @@
-**Folio is now Rillo.** Version 1.10.0 opens your existing library with your reading positions, notes and conversations intact.
+**Rillo 1.10.1** starts with an empty shelf and matches the running app’s icon to your theme.
 
-- Drag covers to folders in the library sidebar. You can also drag folders up or down.
-- Choose a sort order in the toolbar. The first row of books stays put.
-- Open Contents, Bookmarks or Notes over the left edge of the page without changing your text size, zoom or place.
-- Meet Rest, the sleeping armadillo. It blinks on an empty shelf or in a new chat, then settles back to sleep. It stays still with reduced motion and blends into the background in dark mode.
+- Choose **Light**, **Dark** or **System** in Settings. Rest’s background changes with the theme in the Mac Dock and on Windows and Linux windows.
+- New libraries start empty. To try the ten classics, choose **Settings → Starter books → Add**. Your existing books, notes and reading progress stay in place.
+
+**Already using Rillo?** Open **Settings → Software Update** to install this release.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#what-gets-shared)
 

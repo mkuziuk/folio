@@ -9,6 +9,8 @@ execFileSync(
   [
     'node_modules/@playwright/test/cli.js',
     'test',
+    // Each packaged test runs offscreen with its own temporary user data.
+    ...(process.env.GITHUB_ACTIONS === 'true' ? ['--workers=2'] : []),
     'distribution.spec.ts',
     'library-layout.spec.ts',
     'updates.spec.ts',

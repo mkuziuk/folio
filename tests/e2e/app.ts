@@ -17,6 +17,7 @@ export class ReaderApp {
     readonly folder: string,
     private signedOut: boolean,
     private info: TestInfo,
+    private starterBooks: boolean,
   ) {}
   path(...parts: string[]) {
     return join(this.folder, ...parts)
@@ -34,6 +35,7 @@ export class ReaderApp {
       env: {
         ...process.env,
         FOLIO_TEST_HIDDEN: '1',
+        FOLIO_TEST_STARTERS: this.starterBooks && !this.app ? '1' : '',
         FOLIO_USER_DATA: this.path('data'),
         FOLIO_CODEX: cli,
         FOLIO_TEST_AUDIT: this.path('audit.txt'),
@@ -202,11 +204,12 @@ export class ReaderApp {
   }
 }
 
-export const test = base.extend<{ reader: ReaderApp; signedOut: boolean }>({
+export const test = base.extend<{ reader: ReaderApp; signedOut: boolean; starterBooks: boolean }>({
   signedOut: [false, { option: true }],
-  reader: async ({ signedOut }, use, info) => {
+  starterBooks: [true, { option: true }],
+  reader: async ({ signedOut, starterBooks }, use, info) => {
     const dir = await mkdtemp(join(tmpdir(), 'folio-window-'))
-    const reader = new ReaderApp(dir, signedOut, info)
+    const reader = new ReaderApp(dir, signedOut, info, starterBooks)
     try {
       await reader.start()
       await use(reader)

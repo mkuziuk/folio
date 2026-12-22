@@ -46,6 +46,7 @@ const renderer = join(app.getAppPath(), 'dist', 'renderer')
 const storeBounds = join(home, 'window.json')
 const origin = 'folio://app'
 let win: BrowserWindow | null = null
+let iconDark: boolean | undefined
 let storage: Storage
 let codex: Codex
 const recognition = new Recognition(join(assets, 'native', isMac ? 'recognize' : 'recognize.cjs'))
@@ -272,6 +273,7 @@ function createWindow() {
     return
   }
   ready = false
+  iconDark = undefined
   const w = new BrowserWindow({
     ...readBounds(),
     minWidth: 760,
@@ -632,6 +634,12 @@ function installHandlers() {
   })
   ipcMain.on('folio:appearance', (e, dark, reading) => {
     checkSource(e)
+    if (win && typeof dark === 'boolean' && iconDark !== dark) {
+      const icon = join(assets, dark ? 'Rillo-dark.png' : 'Rillo.png')
+      if (!isMac) win.setIcon(icon)
+      else if (!hiddenTest) app.dock?.setIcon(icon)
+      iconDark = dark
+    }
     win?.setBackgroundColor(dark ? '#1e1e1c' : '#faf9f7')
     // Center the native buttons in the 44 px reader and 56 px shelf headers.
     if (isMac) win?.setWindowButtonPosition({ x: 21, y: reading ? 15 : 21 })
@@ -679,8 +687,8 @@ if (!app.requestSingleInstanceLock()) {
     ingest()
   })
   app.whenReady().then(() => {
-    if (isMac && !app.isPackaged && !hiddenTest) app.dock?.setIcon(join(assets, 'Rillo.png'))
     storage = new Storage(home, join(assets, 'shelf'))
+    if (hiddenTest && process.env.FOLIO_TEST_STARTERS === '1') storage.samplesVisible(true)
     codex = new Codex(
       join(home, 'Reading Room'),
       (event) => send('chat', event),

@@ -61,11 +61,13 @@ function useAppearance(settings: Settings | undefined, reading: boolean) {
     query.addEventListener('change', update)
     return () => query.removeEventListener('change', update)
   }, [])
-  const dark = settings?.appearance === 'system' ? systemDark : settings?.appearance === 'dark'
+  const appearance = settings?.appearance
+  const dark = appearance === 'system' ? systemDark : appearance === 'dark'
   useEffect(() => {
+    if (!appearance) return
     document.documentElement.dataset.dark = String(dark)
     window.folio.setWindowAppearance(dark, reading)
-  }, [dark, reading])
+  }, [appearance, dark, reading])
 }
 
 // Keep the scroll position and current library filter while reading, without

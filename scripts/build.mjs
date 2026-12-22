@@ -1,5 +1,5 @@
 import { build as bundle } from 'esbuild'
-import { iconPng } from './icon-art.mjs'
+import { iconPng, darkIconPng } from './icon-art.mjs'
 import { build } from 'vite'
 import react from '@vitejs/plugin-react'
 import { createHash } from 'node:crypto'
@@ -50,6 +50,7 @@ for (const sample of catalog) {
 await Promise.all([
   copy('resources/shelf', 'dist/shelf'),
   writeFile('dist/Rillo.png', iconPng(512)),
+  writeFile('dist/Rillo-dark.png', darkIconPng(512)),
   ...['cmaps', 'standard_fonts', 'wasm', 'iccs'].map((name) =>
     copy('node_modules/pdfjs-dist/' + name, renderer + '/pdf/' + name),
   ),

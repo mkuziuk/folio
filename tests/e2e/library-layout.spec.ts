@@ -1,5 +1,19 @@
 import { test, expect } from './app'
 
+test.describe('A new library', () => {
+  test.use({ starterBooks: false })
+
+  test('starts empty and adds starter books only on request', async ({ reader: r }) => {
+    expect(await r.shelf()).toMatchObject({ books: [], folders: [] })
+    await expect(r.page.locator('.shelf-empty .rillo-art')).toBeVisible()
+    await r.button('Settings').click()
+    await r.button('Add').click()
+    await expect(r.page.locator('.book-card')).toHaveCount(10)
+    await r.restart()
+    await expect(r.page.locator('.book-card')).toHaveCount(10)
+  })
+})
+
 test('Rest blinks once in an empty shelf and chat, and stays still with reduced motion', async ({
   reader: r,
 }) => {

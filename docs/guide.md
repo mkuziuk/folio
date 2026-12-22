@@ -16,7 +16,7 @@ Rillo reopens the last shelf folder or filter at your previous scroll position. 
 
 In an illustrated EPUB, **…** in place of the page count means Rillo is measuring the remaining chapters. You can already read and turn pages. Rillo remembers page measurements for recent layouts on this device. Changing the text size or window width can change the page count.
 
-The ten starter books are complete editions. You can remove or restore them from **Settings**. Removing a book also deletes its local progress, notes and conversations. Your original files stay in place.
+New libraries start empty. Choose **Settings → Starter books → Add** to try ten complete classics. You can remove them from the same place. Removing a book also deletes its local progress, notes and conversations. Your original files stay in place.
 
 ## Zoom in on an illustration
 

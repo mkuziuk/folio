@@ -152,7 +152,7 @@ export class Storage {
       ? rowValue<Library>(row)
       : { books: [], folders: [], settings: defaultSettings }
     this.library.settings = restoreSettings(this.library.settings)
-    if (!row) this.samplesVisible(true)
+    if (!row) this.persist(this.library)
   }
 
   private persist(next: Library) {

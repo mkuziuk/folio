@@ -86,8 +86,8 @@ jobs:
       attestations: read
     env:
       FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: eb4b5d2583eafc1bbace4e3c18d928e70c200641
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.9.1' }}
+      BASE_COMMIT: 27b6c49e1ae703eb182d8db0bcf2ae6c0faa930e
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.10.0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -133,16 +133,10 @@ jobs:
         run: |
           set -euo pipefail
           gh release download "v$FOLIO_BASE_VERSION" -R mkuziuk/rillo -D release/files -p "Folio-$RUNNER_OS-${{ matrix.arch }}*"
-          # The pinned 1.9.1 certificate records the repository name at build time.
           for file in release/files/Folio-*; do
-            gh attestation verify "$file" -R mkuziuk/folio --source-ref "refs/tags/v$FOLIO_BASE_VERSION" \
-              --source-digest "$BASE_COMMIT" --signer-workflow mkuziuk/folio/.github/workflows/release.yml
+            gh attestation verify "$file" -R mkuziuk/rillo --source-ref "refs/tags/v$FOLIO_BASE_VERSION" \
+              --source-digest "$BASE_COMMIT" --signer-workflow mkuziuk/rillo/.github/workflows/release.yml
           done
-      - name: Verify the published Rillo installers for the one-time move from Folio
-        if: inputs.baseline == 'published' && env.FOLIO_BASE_VERSION == '1.9.1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash tests/fixtures/updates/verified-release.sh ${{ matrix.arch }}
       - name: Install the Windows baseline
         timeout-minutes: 5
         if: runner.os == 'Windows'
@@ -177,8 +171,8 @@ jobs:
       attestations: read
     env:
       FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: eb4b5d2583eafc1bbace4e3c18d928e70c200641
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.9.1' }}
+      BASE_COMMIT: 27b6c49e1ae703eb182d8db0bcf2ae6c0faa930e
+      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.10.0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -208,11 +202,6 @@ jobs:
           test "$(git rev-parse HEAD)" = "$BASE_COMMIT"
           git checkout --detach "$BASE_COMMIT"
           ./scripts/install-mac.sh
-      - name: Verify the published commit before replacing Folio from source
-        if: inputs.baseline == 'published' && env.FOLIO_BASE_VERSION == '1.9.1'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: bash tests/fixtures/updates/verified-release.sh arm64
       - name: Install a disposable baseline with the new updater
         if: inputs.baseline == 'candidate'
         run: |

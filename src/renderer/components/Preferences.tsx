@@ -186,7 +186,7 @@ function SampleAction({ onClose }: { onClose: () => void }) {
   const reset = async (show: boolean) => {
     try {
       replace(await window.folio.resetSamples(show))
-      alert(show ? 'Starter books restored' : 'Starter books removed')
+      alert(show ? 'Starter books added' : 'Starter books removed')
       onClose()
     } catch (e) {
       error(e)
@@ -220,7 +220,7 @@ function SampleAction({ onClose }: { onClose: () => void }) {
         <div className="row">
           {count < 10 && (
             <button className="btn toned" onClick={() => void reset(true)}>
-              Restore
+              {count ? 'Restore' : 'Add'}
             </button>
           )}
           {count > 0 && (
