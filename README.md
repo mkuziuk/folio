@@ -23,28 +23,28 @@
 
 ## Ask Codex about a figure
 
-<a href="docs/select-area.gif">
+<a href="docs/select-area.webp">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/select-area.png">
-    <img src="docs/select-area.gif" width="900" alt="Codex compares two curves in the selected plot and links to the period integral on page 366.">
+    <img src="docs/select-area.webp" width="900" alt="Codex compares two curves in the selected plot and links to the period integral on page 366.">
   </picture>
 </a>
 
 ## Sketch a canvas note
 
-<a href="docs/canvas-notes.gif">
+<a href="docs/canvas-notes.webp">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/canvas-notes.png">
-    <img src="docs/canvas-notes.gif" width="900" alt="A handwritten π/3 and an arrow mark the gap between the sine curve and its tangent beside a plot of the error.">
+    <img src="docs/canvas-notes.webp" width="900" alt="A handwritten π/3 and an arrow mark the gap between the sine curve and its tangent beside a plot of the error.">
   </picture>
 </a>
 
 ## Pin a LaTeX note to a passage
 
-<a href="docs/math-notes.gif">
+<a href="docs/math-notes.webp">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/math-notes.png">
-    <img src="docs/math-notes.gif" width="900" alt="A LaTeX equation renders as it is typed. The saved note appears above the highlighted passage in the paper.">
+    <img src="docs/math-notes.webp" width="900" alt="A LaTeX equation renders as it is typed. The saved note appears above the highlighted passage in the paper.">
   </picture>
 </a>
 
