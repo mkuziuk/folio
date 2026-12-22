@@ -66,7 +66,6 @@ export interface Settings {
   checkForUpdates: boolean
   showMetadata: boolean
   highlightColor: HighlightColor
-  preventSpoilers: boolean
   allowBookSearch: boolean
 }
 export const defaultSettings: Settings = {
@@ -81,7 +80,6 @@ export const defaultSettings: Settings = {
   checkForUpdates: true,
   showMetadata: true,
   highlightColor: 'yellow',
-  preventSpoilers: false,
   allowBookSearch: true,
 }
 
@@ -236,6 +234,7 @@ export interface Book extends FileInfo {
   }
   chatOpen?: boolean
   chatId?: string
+  preventSpoilers?: boolean
   navigation?: { tab: NavigationTab; open: boolean }
   document?: DocumentView
   reader?: ReaderSettings | null
@@ -283,6 +282,7 @@ export type LibraryAction =
           | 'reader'
           | 'chatOpen'
           | 'chatId'
+          | 'preventSpoilers'
           | 'navigation'
         >
       >

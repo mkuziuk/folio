@@ -46,6 +46,13 @@ export type ReadingState = {
   noText?: boolean
   scrolling?: ScrollEdges
 }
+
+export function bookPageLimits(book: Book | undefined, { position, spread }: ReadingState) {
+  const preventSpoilers = book?.preventSpoilers !== false
+  const toPage = Math.min(position.page + spread - 1, position.pages)
+  return { preventSpoilers, toPage, limit: preventSpoilers ? toPage : position.pages }
+}
+
 export type FindOptions = {
   limit?: number
   lastPage?: number

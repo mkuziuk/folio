@@ -6,6 +6,7 @@ test('sends the chosen model, effort, speed and references, then follows a citat
   const p = r.page
   await r.pdf()
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.button('Model, Test One').click()
   await p.getByRole('menuitem', { name: /Test Two/ }).click()
   await r.button('Reasoning, Low').click()
@@ -62,14 +63,48 @@ test('sends the chosen model, effort, speed and references, then follows a citat
   await expect(r.page.locator('.history-entry')).toHaveCount(1)
 })
 
+test('remembers Avoid spoilers for each book across chats and restarts', async ({ reader: r }) => {
+  await r.button('Settings').click()
+  await expect(r.page.getByRole('switch', { name: 'Search the open book' })).toBeVisible()
+  await expect(r.page.getByRole('switch', { name: 'Avoid spoilers' })).toHaveCount(0)
+  await r.button('Close').click()
+
+  await r.pdf()
+  await r.button('Ask Codex').click()
+  await expect(r.button('Book access')).toHaveText('No spoilers')
+  await r.allowSpoilers()
+  await r.ask('Inspect second')
+  expect((await r.audit()).at(-1)).toMatchObject({ success: true })
+  await r.button('New chat').click()
+  await r.ask('Read ahead')
+  expect((await r.audit()).at(-1)).toMatchObject({ success: true })
+  await r.button('Back to library').click()
+
+  await r.open('The Great Gatsby')
+  await r.button('Ask Codex').click()
+  await expect(r.button('Book access')).toHaveText('No spoilers')
+  await r.go(1)
+  await r.ask('Inspect second')
+  expect((await r.audit()).at(-1)).toMatchObject({ success: false })
+
+  await r.restart()
+  await r.open('Harbor Almanac')
+  await r.ask('Read ahead')
+  expect((await r.audit()).at(-1)).toMatchObject({ success: true })
+  await r.button('Book access').click()
+  const toggle = r.page.getByRole('switch', { name: 'Avoid spoilers' })
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await toggle.click()
+  await r.page.keyboard.press('Escape')
+  await r.ask('Read ahead')
+  expect((await r.audit()).at(-1)).toMatchObject({ success: false })
+})
+
 test('applies access controls to content and rejects later pages and tool requests', async ({
   reader: r,
 }) => {
   await r.pdf()
   await r.button('Ask Codex').click()
-  await r.button('Book access').click()
-  await r.page.getByRole('switch', { name: 'Avoid spoilers' }).click()
-  await r.page.keyboard.press('Escape')
   await r.ask('Read ahead')
   const limited = await r.audit()
   expect(limited[1].contents).not.toContain('South jetty')
@@ -95,6 +130,7 @@ test('handles multimodal and manual references, math, stop, and retry', async ({
   const p = r.page
   await r.pdf()
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.button('Add a reference').click()
   await r.button('Add pages…').click()
   await p.locator('#attach-pages').fill('2-3')
@@ -233,7 +269,6 @@ test('links an ebook quote to its passage after narrowing the pane and changing 
 test('keeps book lookups bounded to the page as it was when the question was sent', async ({
   reader: r,
 }) => {
-  const p = r.page
   const path = await r.newDocument(
     Array.from(
       { length: 300 },
@@ -250,9 +285,6 @@ test('keeps book lookups bounded to the page as it was when the question was sen
   await r.size(830, 610)
   await r.open('Journal')
   await r.button('Ask Codex').click()
-  await r.button('Book access').click()
-  await p.getByRole('switch', { name: 'Avoid spoilers' }).click()
-  await p.keyboard.press('Escape')
   await r.go(2)
   await r.label('Question for Codex').fill('Check after reflow')
   await r.button('Send question').click()
@@ -353,6 +385,7 @@ test('links both ends of a page range and each item in a citation list, leaving 
 }) => {
   await r.pdf()
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.ask('Compare pages')
   await expect(r.page.locator('.chat-answer .page-link')).toHaveCount(4)
   await expect(r.page.locator('.chat-answer code')).toHaveText('[p. 1]')
@@ -367,6 +400,7 @@ test('keeps book lookups with a reply and reopens the exact match from chat hist
 }) => {
   await r.pdf()
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.ask('Find seals')
   await r.button('Book lookups').click()
   await expect(r.page.locator('.lookup-name')).toHaveText('Searched “seals”')
@@ -401,9 +435,6 @@ test('checks the far end of a pinned EPUB page after the text is enlarged', asyn
   await r.import(path)
   await r.open('Journal')
   await r.button('Ask Codex').click()
-  await r.button('Book access').click()
-  await p.getByRole('switch', { name: 'Avoid spoilers' }).click()
-  await p.keyboard.press('Escape')
   await r.button('Preview current page').click()
   await r.button('Pin page').click()
   await r.size(810, 590)
@@ -613,6 +644,7 @@ test('attaches a search result without leaving the current page and highlights i
   const p = r.page
   await r.pdf()
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.label('Question for Codex').fill('Inspect second')
   await r.button('Search book').click()
   await expect(r.label('Search in book')).toBeFocused()
@@ -650,9 +682,6 @@ test('keeps pages after the spoiler boundary out of search attachments', async (
   await r.size(805, 586)
   await r.open('Letters')
   await r.button('Ask Codex').click()
-  await r.button('Book access').click()
-  await r.page.getByRole('switch', { name: 'Avoid spoilers' }).click()
-  await r.page.keyboard.press('Escape')
   await r.button('Search book').click()
   await r.label('Search in book').fill('secret')
   await r.button('Ask Codex about match 1').click()
@@ -673,10 +702,6 @@ test('shares the selected words after the chat reflows a paragraph past the spoi
   const excerpt = 'Independent increments and continuous paths. '.repeat(24).trim()
   const file = await r.newDocument(excerpt + '\n\n' + 'Later chapter. '.repeat(500), 'Seminar.md')
   await r.import(file)
-  await r.page.evaluate(() =>
-    window.folio.update({ type: 'settings', settings: { preventSpoilers: true } }),
-  )
-  await r.page.reload()
   const book = (await r.shelf()).books.find((b) => b.name === 'Seminar.md')!
   await r.open(book.title)
   await r.page

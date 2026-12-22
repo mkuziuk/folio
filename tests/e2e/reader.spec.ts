@@ -37,7 +37,7 @@ test('jumps to PDF page labels and sends the corresponding file positions in cha
   await expect(r.button('Preview Page 2 · ii')).toBeVisible()
   await r.ask('Inspect second')
   const events = await r.audit()
-  expect(events[1].contents).toContain('3–5 = "1–3"')
+  expect(events[1].contents).toContain('3–4 = "1–2"')
   expect(events[1].references.map((c: { page: number }) => c.page)).toEqual([1, 2])
   await r.button('Go to cited page 2').click()
   await expect(r.sheet(2)).toBeVisible()

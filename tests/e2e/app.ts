@@ -182,6 +182,14 @@ export class ReaderApp {
   async marks(id: string) {
     return this.page.evaluate((book) => window.folio.getMarks(book), id)
   }
+  async allowSpoilers() {
+    await this.button('Book access').click()
+    const toggle = this.page.getByRole('switch', { name: 'Avoid spoilers' })
+    await expect(toggle).toHaveAttribute('aria-checked', 'true')
+    await toggle.click()
+    await expect(toggle).toHaveAttribute('aria-checked', 'false')
+    await this.page.keyboard.press('Escape')
+  }
   async attachPageImage() {
     await this.button('Add a reference').click()
     await this.button('Add pages…').click()

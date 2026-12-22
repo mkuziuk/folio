@@ -28,6 +28,7 @@ import type { BookSource, FixedSource } from '../books/types'
 import { clean } from '../../shared/model'
 import type { Book, Clip, Location, Mark, NavigationTab } from '../../shared/model'
 import type { Hit, ReadingState, ViewPort } from './viewer'
+import { bookPageLimits } from './viewer'
 import type { FindState } from './Find'
 import type { ScanJob } from './useRecognition'
 import type { Annotations } from './Annotations'
@@ -124,21 +125,15 @@ function SearchResults({
   ask,
 }: Pick<Props, 'find' | 'pick' | 'port' | 'scan' | 'reading' | 'ask'>) {
   const { hits: results, query, busy, index } = find
-  const {
-    library: { settings },
-    error,
-    alert,
-  } = useApp()
-  const last = settings.preventSpoilers
-    ? Math.min(reading.position.page + reading.spread - 1, reading.position.pages)
-    : reading.position.pages
+  const { opened, error, alert } = useApp()
+  const { preventSpoilers, limit } = bookPageLimits(opened, reading)
   const attach = async (hit: Hit) => {
     try {
-      const clip = await port.passage(hit, last)
+      const clip = await port.passage(hit, limit)
       if (clip) ask(clip)
       else
         alert({
-          message: settings.preventSpoilers
+          message: preventSpoilers
             ? 'Avoid spoilers is on. Open the passage before attaching it.'
             : 'This passage is no longer available. Try searching again.',
           error: true,

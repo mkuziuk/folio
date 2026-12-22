@@ -19,6 +19,7 @@ import { useDraft } from './useDraft'
 import { useCurrent } from '../components/UI'
 import { useUpdates } from '../components/UpdateCenter'
 import type { BookPages, ReadingState, ViewPort } from '../reader/viewer'
+import { bookPageLimits } from '../reader/viewer'
 import { saveInPlace, saveNote, saveRevision } from './writing'
 import { consultReference } from './reference'
 import { streamBlocks } from './stream'
@@ -128,8 +129,7 @@ export function useChat(
   const connected = !updating && !!(service?.connected && selection)
   const openVersion = useRef(0)
   const page = reading.position.page
-  const toPage = Math.min(page + reading.spread - 1, reading.position.pages)
-  const limit = settings.preventSpoilers ? toPage : reading.position.pages
+  const { preventSpoilers, toPage, limit } = bookPageLimits(app.opened, reading)
 
   async function requestAccess(full: boolean, remember = false) {
     const id = selected.current
@@ -550,10 +550,7 @@ export function useChat(
       if (turn !== active.current) return
       // The sidebar can repaginate an explicitly selected quote. Share only
       // those words. The lookup limit, search and full-page attachments stay bounded.
-      if (
-        settings.preventSpoilers &&
-        clips.some((c) => !isSelectedText(c) && !withinLimit(c, pages, limit))
-      )
+      if (preventSpoilers && clips.some((c) => !isSelectedText(c) && !withinLimit(c, pages, limit)))
         throw new Error(
           'Avoid spoilers is on. A reference extends past the current page. Remove it or open the later page.',
         )
@@ -617,7 +614,7 @@ export function useChat(
         lastVisible: toPage,
         history: priorTurns(context, pages, limit, app.opened?.editId),
         contents: turn.contents,
-        preventSpoilers: settings.preventSpoilers,
+        preventSpoilers,
         allowBookSearch: turn.sharing,
         folder: folder && { id: folder.id, chatId: next.id },
         fullAccess,
@@ -681,6 +678,9 @@ export function useChat(
     selection,
     ask,
     stop,
+    preventSpoilers,
+    setPreventSpoilers: (preventSpoilers: boolean) =>
+      void update({ type: 'edit', ids: [bookId], changes: { preventSpoilers } }),
     limit,
     toPage,
   }

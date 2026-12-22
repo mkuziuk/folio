@@ -94,6 +94,7 @@ const allowedChanges = new Set([
   'reader',
   'chatOpen',
   'chatId',
+  'preventSpoilers',
   'navigation',
 ])
 
@@ -200,6 +201,11 @@ export class Storage {
         throw new Error('Unknown book property.')
       if (action.changes.chatOpen !== undefined && typeof action.changes.chatOpen !== 'boolean')
         throw new Error('Invalid chat visibility.')
+      if (
+        action.changes.preventSpoilers !== undefined &&
+        typeof action.changes.preventSpoilers !== 'boolean'
+      )
+        throw new Error('Invalid spoiler setting.')
       const nav = action.changes.navigation
       if (
         nav !== undefined &&

@@ -75,16 +75,6 @@ export function Preferences({
           onChange={(allowBookSearch) => configure({ allowBookSearch })}
         />
       </Row>
-      <Row
-        label="Avoid spoilers"
-        description="Limit lookups to pages you’ve reached and ask Codex to avoid revealing later events."
-      >
-        <Toggle
-          label="Avoid spoilers"
-          checked={settings.preventSpoilers}
-          onChange={(preventSpoilers) => configure({ preventSpoilers })}
-        />
-      </Row>
       <div className="privacy-note">
         Books, progress, notes, and conversations are saved on this device. Sending a question
         shares its context through your signed-in Codex CLI. Full access permits commands and file

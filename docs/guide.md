@@ -66,6 +66,8 @@ Press **⌘J**. The three menus below the question box select the **model**, **r
 
 Open the **Settings** gear beside **Aa**, then use **Reading companion → Chat font size**. The size applies to the chat in every book. Click the number to restore the default of 14.
 
+**Avoid spoilers** starts on for every book. To let Codex look ahead, open **Book access** beside **Full access** and turn off **Avoid spoilers**. Rillo remembers your choice for all chats in that book.
+
 - **Quote a reply.** Select words in a Codex reply and click **Quote in chat** or press **⌘Return**. This adds the excerpt to your draft without sending it. Click the quote to preview it, then choose **Show reply** to jump back to the original. You can quote several passages in one question.
 - **Ask about the page.** Click its chip to preview the context. Pin it to refer back while turning pages. The **×** removes a reference.
 - **Ask about a passage.** Select it and choose **Ask Codex**. With **Avoid spoilers** on, the exact selection still works across a page break or after the chat resizes the book. Later page lookups remain blocked. Explicit references replace automatic current-page context. Use **+** to add the current page alongside them.
@@ -80,13 +82,13 @@ Open the **Settings** gear beside **Aa**, then use **Reading companion → Chat 
 - **Check the answer.** Click a page reference to return to the supporting passage. The book lookup menu under an answer shows which searches or pages were used. The bookmark button saves the answer as an editable note.
 - **Follow up.** Pin references to keep them in view, or open a past reference and choose **Use in next question**. Conversations are grouped by book. Use the history button to switch, rename, export or delete them.
 
-When you reopen a book, the chat panel returns to the way you left it. Rillo restores the selected conversation, unsent question, model, reasoning level, speed and whether to include the current page. In a book, **New chat** keeps the current model, reasoning level, speed, current-page choice and Full access setting. Each conversation has its own messages, draft and attachments. A new book starts with your last chosen model settings and Full access off. Chat width, **Avoid spoilers** and **Search the open book** apply across books. You can change them at any time.
+When you reopen a book, the chat panel returns to the way you left it. Rillo restores the selected conversation, unsent question, model, reasoning level, speed and whether to include the current page. In a book, **New chat** keeps the current model, reasoning level, speed, current-page choice and Full access setting. Each conversation has its own messages, draft and attachments. A new book starts with your last chosen model settings and Full access off. Chat width and **Search the open book** apply across books.
 
 Close the panel to keep reading while Codex works. Leaving the book stops the question. You can return to the conversation and retry an interrupted reply. A reply can be wrong, so check the cited text.
 
 ### Try a diagram and a page lookup
 
-Drag the five-page [Harbor Almanac](../output/pdf/Harbor-Almanac.pdf) onto the shelf. It’s a fictional field journal made for trying Rillo. On page 3, press **⇧⌘X**, draw a box around the three markers and their labels, and select **Ask Codex**. With book search enabled and spoilers allowed, try this question.
+Drag the five-page [Harbor Almanac](../output/pdf/Harbor-Almanac.pdf) onto the shelf. It’s a fictional field journal made for trying Rillo. On page 3, press **⇧⌘X**, draw a box around the three markers and their labels, and select **Ask Codex**. In **Book access**, leave **Search the open book** on and turn off **Avoid spoilers** so Codex can look up page 4. Try this question.
 
 > Which of these markers is tallest? When did the keeper light the lamp on page 4? Check the book and cite both pages.
 
