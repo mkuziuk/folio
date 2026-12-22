@@ -208,7 +208,7 @@ Library Sync is optional. Each computer keeps a complete offline copy of every b
 
 1. Choose **Settings → Library Sync → [Set Up Sync](library-sync.png)**. Check the estimated size and leave room for the full library on each computer and in your cloud account.
 2. Choose one private location. If Koofr already syncs the suggested folder, choose **Use Koofr Folder**. To connect directly, enter your Koofr email and choose **Generate in Koofr**. Create a [separate app password for this computer](https://koofr.eu/help/koofr_with_webdav/which-password-to-use-when-connecting-via-webdav/), paste it into Rillo and choose **Connect Koofr**. The account password stays with Koofr.
-3. For another service, choose **Other options → Custom WebDAV** and enter its HTTPS folder address, username and app password. Or choose **Other options → Choose a synced folder…** and select a private folder already synced in both directions. Rillo creates a `Rillo` subfolder. Keep the local [Folio Reader data folder](#keep-your-library) separate.
+3. For another service, choose **Other options → Custom WebDAV** and enter its HTTPS folder address, username and app password. Or choose **Other options → Choose a synced folder…** and select a private folder already synced in both directions. Rillo creates a `Rillo` subfolder. Keep the local [library folder](#keep-your-library) separate.
 4. Choose **Show Recovery Key** and save the key in a password manager outside the synced folder. If you lose the key and all trusted computers, Rillo cannot unlock the cloud copy. Let the first sync finish before connecting the next computer. **Saved to folder** means Rillo finished writing locally. Check the cloud app has uploaded the folder too.
 
 ### Add another computer
@@ -229,7 +229,7 @@ Synced deletions propagate to other computers. Encrypted history, including earl
 
 ## Keep your library
 
-Rillo uses the same library as Folio. Keep the existing folder and database names. Rillo stores the catalog, settings, progress, notes, recognized text and chats in `Folio.sqlite3`. The `Books` folder next to it holds imported files and reading copies.
+Rillo stores the catalog, settings, progress, notes, recognized text and chats in a local database. The `Books` folder next to it holds imported files and reading copies.
 
 | System | Library folder |
 | --- | --- |
@@ -237,6 +237,6 @@ Rillo uses the same library as Folio. Keep the existing folder and database name
 | Windows | `%APPDATA%\Folio Reader` |
 | Linux | `$XDG_CONFIG_HOME/Folio Reader` or `~/.config/Folio Reader` |
 
-To back up the library, quit Rillo and copy the entire **Folio Reader** folder. It can contain private text and images. It is local and is not separately encrypted by Rillo.
+To back up the library, quit Rillo and copy the entire library folder. It can contain private text and images. It is local and is not separately encrypted by Rillo.
 
 For a portable copy of annotations, open **Notes** and choose **Export**. Filters apply to the export. For a conversation, use **Chat history → Export current chat…**. Both produce Markdown, including saved pictures.

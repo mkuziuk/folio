@@ -4,13 +4,7 @@
 
 Reading and notes work offline. For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` to sign in.
 
-[Rillo 1.10.0](https://github.com/mkuziuk/rillo/releases/tag/v1.10.0) is the first release under the new name. The downloads keep their `Folio-` filenames so existing links still work.
-
-<a id="update-folio"></a>
-
 ## Update Rillo
-
-**Coming from Folio?** Quit Folio and install Rillo once using the [Mac](#build-on-your-mac), [Windows](#windows) or [Linux](#linux) steps below. Folio through 1.9.1 expects the original repository name in release signatures and cannot verify the renamed repository. Rillo opens your existing [library](guide.md#keep-your-library) and can check for future updates.
 
 Daily checks for Rillo and Codex CLI are on by default. Rillo remembers your choice. When an update is available, you’ll see a notice and an arrow by Settings in the library sidebar and reader toolbar.
 
@@ -19,7 +13,7 @@ Click the arrow, or go to **Settings → Software Update** to check manually or 
 - **Mac with Apple silicon** — Choose **Prepare Update**. Keep reading while Rillo builds on your Mac. Save any open note, then choose **Install and Restart**.
 - **Windows Setup** — Choose **Download Update**, then **Open Setup and Quit**. Complete the installer and reopen Rillo.
 - **Debian or Ubuntu** — Choose **Download Update**, then **Open Installer**. Finish in your package manager and reopen Rillo. If your desktop has no DEB installer, choose **Show in Folder**, quit Rillo and run the [APT command](#debian-and-ubuntu) in that folder.
-- **Portable ZIP or tar.gz** — Choose **Download Update**, then **Show in Folder**. Quit Rillo and extract into a fresh folder. For an archive installed under `/opt/folio-reader`, follow the [system installation steps](#other-linux-desktops).
+- **Portable ZIP or tar.gz** — Choose **Download Update**, then **Show in Folder**. Quit Rillo and extract into a fresh folder. For a system-wide Linux installation from an archive, follow the [system installation steps](#other-linux-desktops).
 
 **Codex CLI** — Finish other Codex work first. Choose **Update Codex CLI** to run [`codex update`](https://developers.openai.com/codex/cli/reference/#codex-update). It may restart the Codex background server. Rillo blocks the update during an active reply. After updating, it checks the installed version again and reconnects chat. For a CLI bundled with another app or without a built-in updater, use its original installer.
 
@@ -35,7 +29,7 @@ Update checks contact GitHub for Rillo and the public npm registry for Codex CLI
 
 Use macOS 13.5 or later on an Apple silicon Mac. If you don’t have Apple’s Command Line Tools, run `xcode-select --install` in Terminal and finish Apple’s setup first.
 
-1. Quit Folio or Rillo. Download the source for 1.11.0 in Terminal.
+1. Quit Rillo if it’s open. Download the source for 1.11.0 in Terminal.
 
    ```sh
    git clone --depth 1 --branch v1.11.0 https://github.com/mkuziuk/rillo.git Rillo-1.11.0
@@ -43,7 +37,7 @@ Use macOS 13.5 or later on an Apple silicon Mac. If you don’t have Apple’s C
 
 2. Choose one command.
 
-   **Upgrading from Folio or replacing a blocked copy**
+   **Replacing an existing or blocked copy**
 
    ```sh
    ./Rillo-1.11.0/scripts/install-mac.sh --replace
@@ -55,7 +49,7 @@ Use macOS 13.5 or later on an Apple silicon Mac. If you don’t have Apple’s C
    ./Rillo-1.11.0/scripts/install-mac.sh
    ```
 
-3. Open the reader in **Applications**. A new copy is named **Rillo.app**. An upgrade keeps the old location, which can still be **Folio.app** in Finder. If the shared folder isn’t writable, new installs go to `~/Applications`. Press **Shift-Command-G** in Finder to go there.
+3. Open Rillo in **Applications**. If the shared folder isn’t writable, new installs go to `~/Applications`. Press **Shift-Command-G** in Finder to go there.
 
 The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes the build folder afterward. You can remove the cloned source folder after installation. To build a development checkout with Node.js 26 already installed, see [Build from source](distribution.md#build-from-source).
 
@@ -64,7 +58,7 @@ The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download
 ### Using a DMG
 
 1. Check for an Apple chip under **About This Mac**. Download the [Apple silicon DMG](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-macOS-arm64.dmg).
-2. For a first installation, [verify the DMG](#verify-a-download), drag the app into **Applications**, eject the image and open the installed copy. If you have **Folio.app**, use [the replacement command](#build-on-your-mac) to avoid installing a second copy.
+2. For a first installation, [verify the DMG](#verify-a-download), drag the app into **Applications**, eject the image and open the installed copy. If you already have a copy installed, use [the replacement command](#build-on-your-mac) to avoid installing a second copy.
 
 macOS may offer an individual exception in **System Settings → Privacy & Security**. If it’s missing, use the [local build](#build-on-your-mac). See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 
@@ -86,12 +80,6 @@ Substitute your file name. A matching checksum detects a damaged download.
 
 ```sh
 gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.11.0
-```
-
-For **Folio 1.9.1**, the signed record uses the old repository name.
-
-```sh
-gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/folio --signer-workflow mkuziuk/folio/.github/workflows/release.yml --source-ref refs/tags/v1.9.1
 ```
 
 [Build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) verifies the source and build. Apple and Microsoft make separate decisions about whether to allow an app to run.
