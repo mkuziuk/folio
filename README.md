@@ -52,7 +52,7 @@ Bernoulli’s formula in [*Kissing the cheeks of Huygens*, §5.2](https://pure.u
 
 ## Install
 
-[macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.10.1](https://github.com/mkuziuk/rillo/releases/tag/v1.10.1) · [Build from source](docs/distribution.md#build-from-source)
+[macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.10.2](https://github.com/mkuziuk/rillo/releases/tag/v1.10.2) · [Build from source](docs/distribution.md#build-from-source)
 
 **Coming from Folio?** [Install Rillo once](docs/install.md#update-rillo) to switch to the new repository. Rillo opens your existing library in place. The downloads keep their Folio filenames.
 

@@ -103,6 +103,17 @@ export class CodexUpdates {
     const controller = new AbortController()
     const { signal } = controller
     this.pending = controller
+    // A CLI process or registry request may finish after the user cancels.
+    // Restore the controls immediately and let a new check own the next result.
+    if (action === 'check')
+      signal.addEventListener(
+        'abort',
+        () => {
+          this.pending = undefined
+          this.set(previous)
+        },
+        { once: true },
+      )
     let current: string | undefined
     try {
       this.set(
@@ -118,12 +129,14 @@ export class CodexUpdates {
         return this.state
       }
       current = await installed(command, signal)
+      signal.throwIfAborted()
       const latest = action === 'check' ? await latestVersion(signal) : previous.latest!
       signal.throwIfAborted()
       if (!isNewer(latest, current)) {
         this.set({ phase: 'current', current, latest })
       } else {
         const detail = await manualReason(command, signal)
+        signal.throwIfAborted()
         if (detail || action === 'check' || previous.current !== current) {
           this.set({ phase: 'available', current, latest, manual: !!detail, detail })
         } else {
@@ -138,22 +151,21 @@ export class CodexUpdates {
         }
       }
     } catch (error) {
-      if (signal.aborted) this.set(previous)
-      else
-        this.set({
-          phase: 'error',
-          current,
-          detail:
-            error instanceof UpdateError
-              ? error.message
-              : action === 'install'
-                ? 'Couldn’t update Codex CLI. Run “codex update” in a terminal to see what went wrong.'
-                : current
-                  ? 'Couldn’t reach the npm registry. Check your connection and try again.'
-                  : 'Couldn’t read the Codex CLI version. Check your installation.',
-        })
+      if (signal.aborted) return this.state
+      this.set({
+        phase: 'error',
+        current,
+        detail:
+          error instanceof UpdateError
+            ? error.message
+            : action === 'install'
+              ? 'Couldn’t update Codex CLI. Run “codex update” in a terminal to see what went wrong.'
+              : current
+                ? 'Couldn’t reach the npm registry. Check your connection and try again.'
+                : 'Couldn’t read the Codex CLI version. Check your installation.',
+      })
     } finally {
-      this.pending = undefined
+      if (this.pending === controller) this.pending = undefined
     }
     return this.state
   }

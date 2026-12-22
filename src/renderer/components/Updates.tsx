@@ -249,7 +249,8 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
             className="btn toned"
             onClick={() => {
               if (phase === 'checking' || preparing) run('cancel')
-              if (cli.phase === 'checking') void window.folio.updateCodex('cancel').catch(error)
+              // The two "checking" notifications arrive separately.
+              if (checking) void window.folio.updateCodex('cancel').catch(error)
             }}
           >
             Cancel

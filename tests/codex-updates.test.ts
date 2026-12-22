@@ -113,6 +113,22 @@ describe('daily updates', () => {
     expect((await updates.run('check')).phase).toBe('current')
   })
 
+  it('allows a retry immediately and ignores a cancelled registry reply during it', async () => {
+    const { updates } = await fixture()
+    const replies: Array<(r: Response) => void> = []
+    vi.stubGlobal('fetch', () => new Promise<Response>((resolve) => replies.push(resolve)))
+    const check = updates.run('check')
+    await vi.waitFor(() => expect(replies).toHaveLength(1), { timeout: 5000 })
+    expect(await updates.run('cancel')).toEqual({ phase: 'idle' })
+    const retry = updates.run('check')
+    await vi.waitFor(() => expect(replies).toHaveLength(2), { timeout: 5000 })
+    replies[0](Response.json({ name: '@openai/codex', version: '0.180.0' }))
+    await check
+    expect(updates.state.phase).toBe('checking')
+    replies[1](Response.json({ name: '@openai/codex', version: '0.179.0' }))
+    expect(await retry).toMatchObject({ phase: 'current', current: '0.179.0' })
+  })
+
   it('never sends an unknown update subcommand to a legacy chat client', async () => {
     const { updates, calls } = await fixture()
     registry()

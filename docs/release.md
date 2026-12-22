@@ -1,7 +1,8 @@
-**Rillo 1.10.1** starts with an empty shelf and matches the running app’s icon to your theme.
+**Rillo 1.10.2** starts with an empty shelf and matches the running app’s icon to your theme.
 
-- Choose **Light**, **Dark** or **System** in Settings. Rest’s background changes with the theme in the Mac Dock and on Windows and Linux windows.
+- Choose **Light**, **Dark** or **System** in Settings. The theme applies to the Dock icon on macOS and the window icon on Windows and Linux.
 - New libraries start empty. To try the ten classics, choose **Settings → Starter books → Add**. Your existing books, notes and reading progress stay in place.
+- Cancelling a software update check now stops both the Rillo and Codex CLI checks immediately.
 
 **Already using Rillo?** Open **Settings → Software Update** to install this release.
 
