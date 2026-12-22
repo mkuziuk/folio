@@ -373,11 +373,15 @@ kbd {
 .menu,
 .tooltip {
   z-index: 110;
-  animation: pop-in 0.125s ease-out;
   transform-origin: var(--radix-popper-transform-origin);
   max-height: var(--radix-popper-available-height);
   overflow: auto;
   overscroll-behavior: contain;
+}
+/* A quick selection can close the menu before its first animated frame.
+   Let Radix unmount it immediately so it cannot dismiss the next click. */
+:is(.pop, .menu, .tooltip):not([data-state='closed']) {
+  animation: pop-in 0.125s ease-out;
 }
 [data-radix-popper-content-wrapper] {
   z-index: 110 !important;
