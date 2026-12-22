@@ -11,7 +11,7 @@
 
 <p align="center">
   A desktop reader for books, textbooks and research papers.<br>
-  Explore interactive HTML in Codex replies, write on a tablet and pin LaTeX notes to a page.
+  Write on a tablet, explore interactive HTML in Codex replies and pin LaTeX notes to a page.
 </p>
 
 <p align="center">
@@ -21,21 +21,21 @@
   <a href="docs/guide.md#keyboard-shortcuts">Shortcuts</a>
 </p>
 
-## Turn a textbook figure into an interactive graph
-
-<a href="docs/figure-to-graph.webp">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/figure-to-graph.png">
-    <img src="docs/figure-to-graph.webp" width="900" alt="Select Figure 8.8 and ask Codex about the pendulum. Dragging the slider in the HTML reply changes the angle, the graph and the period.">
-  </picture>
-</a>
-
 ## Connect a tablet and write beside your book
 
 <a href="docs/tablet-writing.webp">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/tablet-writing.png">
     <img src="docs/tablet-writing.webp" width="900" alt="Pair a tablet by matching the codes. A handwritten estimate of the error in a Taylor polynomial appears on both screens and stays with page 522.">
+  </picture>
+</a>
+
+## Turn a textbook figure into an interactive graph
+
+<a href="docs/figure-to-graph.webp">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/figure-to-graph.png">
+    <img src="docs/figure-to-graph.webp" width="900" alt="Select Figure 8.8 and ask Codex about the pendulum. Dragging the slider in the HTML reply changes the angle, the graph and the period.">
   </picture>
 </a>
 
