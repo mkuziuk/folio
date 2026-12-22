@@ -50,6 +50,22 @@ const applyTheme = () => {
 applyTheme()
 theme.addEventListener('change', applyTheme)
 
+// iPadOS Scribble can swallow the next quick Pencil stroke, even with
+// touch-action: none and preventDefault on pointerdown. Claim the parallel
+// touch events too, including a pen tap on a tool just before writing.
+const pad = document.getElementById('pad')!
+function keepPencilInput(e: TouchEvent) {
+  if (!e.cancelable || !(e.target instanceof Element)) return
+  const drawing = e.target.matches('.drawing-board')
+  if (drawing && e.type === 'touchmove') return e.preventDefault()
+  if (!drawing && !e.target.closest('[data-pen-tap]')) return
+  const touches = Array.from(e.changedTouches)
+  if (touches.length && touches.every((t) => 'touchType' in t && t.touchType === 'stylus'))
+    e.preventDefault()
+}
+for (const type of ['touchstart', 'touchmove', 'touchend'] as const)
+  pad.addEventListener(type, keepPencilInput, { passive: false })
+
 // Android can omit the synthetic click immediately after a swipe on the
 // canvas. Complete a pen/touch tap on release, ignoring its follow-up click.
 // Mouse, keyboard and assistive activation keep the native button behavior.
@@ -61,6 +77,7 @@ function Button({
   return (
     <button
       type="button"
+      data-pen-tap=""
       {...props}
       onPointerDown={(e) => {
         contact.current =
@@ -537,4 +554,4 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('pad')!).render(<App />)
+createRoot(pad).render(<App />)

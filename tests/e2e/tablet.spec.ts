@@ -440,6 +440,96 @@ async function itemsFor(r: ReaderApp, book: string, id?: string) {
 const saved = (pad: Page) =>
   expect(pad.locator('header [role=status]')).toHaveText('Saved to computer')
 
+test('rapid pen strokes appear and save separately while the first receipt is delayed', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  const receipt = Promise.withResolvers<void>()
+  let holdReplies = false
+  await pad.routeWebSocket('**/ink', (ws) => {
+    const host = ws.connectToServer()
+    host.onMessage(async (message) => {
+      if (holdReplies) await receipt.promise
+      ws.send(message)
+    })
+  })
+  await pair(r, pad)
+  holdReplies = true
+  await draw(pad, 120)
+  await expect.poll(() => itemsFor(r, id)).toHaveLength(1)
+
+  const canvas = pad.locator('.drawing-board')
+  // More than one batch of edits, with no render between contacts.
+  const xs = Array.from({ length: 24 }, (_, i) => 200 + i * 20)
+  await canvas.evaluate((node: HTMLCanvasElement, xs) => {
+    // Synthetic pen events have no system pointer to capture.
+    node.setPointerCapture = () => {}
+    for (const clientX of xs) {
+      const pen = { pointerType: 'pen', pointerId: 23, isPrimary: true, bubbles: true, clientX }
+      node.dispatchEvent(new PointerEvent('pointerdown', { ...pen, buttons: 1, clientY: 350 }))
+      node.dispatchEvent(new PointerEvent('pointerup', { ...pen, clientY: 365 }))
+    }
+    Reflect.deleteProperty(node, 'setPointerCapture')
+  }, xs)
+  await expect(pad.locator('header [role=status]')).toHaveText('Saving…')
+  const visible = await canvas.evaluate((node: HTMLCanvasElement, xs) => {
+    const ctx = node.getContext('2d')!
+    const rect = node.getBoundingClientRect()
+    const scale = node.width / rect.width
+    return xs.filter(
+      (x) => ctx.getImageData((x - rect.x) * scale, (355 - rect.y) * scale, 1, 1).data[3],
+    )
+  }, xs)
+  // A desktop edit lands between the first receipt and the queued batches.
+  // It must survive the next desktop patch after those batches are saved.
+  await r.button('Show tablet canvas').click()
+  await addLabel(r.page, 'Slope')
+  await expect.poll(() => itemsFor(r, id)).toHaveLength(2)
+  receipt.resolve()
+  await saved(pad)
+  expect(visible).toEqual(xs)
+  const strokes = await itemsFor(r, id)
+  expect(strokes).toHaveLength(2 + xs.length)
+  await r.button('Undo drawing').click()
+  await expect(tool(pad, 'Redo drawing')).toBeEnabled()
+  await expect(pad.locator('header em')).toHaveText('Slope')
+  expect(await itemsFor(r, id)).toEqual(strokes.slice(0, -1))
+  await tool(pad, 'Redo drawing').click()
+  await saved(pad)
+  expect(await itemsFor(r, id)).toEqual(strokes)
+})
+
+test('the tablet claims Pencil touches on the drawing surface and tools only', async ({
+  reader: r,
+}) => {
+  await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  const prevented = (selector: string, type: string, touchType: string) =>
+    pad.locator(selector).evaluate(
+      (target, { type, touchType }) => {
+        // WebKit exposes a stylus on the Touch events accompanying the pen pointer.
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.defineProperty(event, 'changedTouches', { value: [{ touchType }] })
+        target.dispatchEvent(event)
+        return event.defaultPrevented
+      },
+      { type, touchType },
+    )
+  const pen = 'button[aria-label="Pen"] svg'
+  expect(await prevented('.drawing-board', 'touchstart', 'stylus')).toBe(true)
+  expect(await prevented('.drawing-board', 'touchmove', 'stylus')).toBe(true)
+  expect(await prevented('.drawing-board', 'touchstart', 'direct')).toBe(false)
+  expect(await prevented(pen, 'touchstart', 'stylus')).toBe(true)
+  expect(await prevented(pen, 'touchend', 'stylus')).toBe(true)
+  expect(await prevented(pen, 'touchstart', 'direct')).toBe(false)
+  await tool(pad, 'Text box').click()
+  await pad.locator('.drawing-board').click({ position: { x: 360, y: 210 } })
+  expect(await prevented('.canvas-text', 'touchstart', 'stylus')).toBe(false)
+  expect(await prevented('.canvas-text', 'touchmove', 'stylus')).toBe(false)
+})
+
 async function addLabel(page: Page, caption: string) {
   await tool(page, 'Text box').click()
   await page.locator('.drawing-board').click({ position: { x: 330, y: 205 } })

@@ -10,6 +10,15 @@ import {
 } from '../shared/tablet'
 import { keyString, newKey, readKey, seal, unseal } from '../shared/tabletWire'
 
+// Keep the validated drawing at each batch boundary. A save receipt can
+// advance the durable frame without replaying and rechecking every stroke.
+type Batch = {
+  actions: DrawingEdit[]
+  bytes: number
+  after: TabletDrawing
+  sent: boolean
+}
+
 // The tab keeps its own key and unacknowledged edits in memory. A new tab
 // (even with the same QR code) cannot take over an approved drawing.
 export class TabletConnection {
@@ -20,8 +29,7 @@ export class TabletConnection {
   private timeout?: number
   private disconnectedAt = Date.now()
   private saved = 0
-  private sent = 0
-  private queue: DrawingEdit[] = []
+  private queue: Batch[] = []
   private revision = 0
   private confirmed?: TabletDrawing
   choices?: CanvasList
@@ -43,7 +51,7 @@ export class TabletConnection {
   drawing?: TabletDrawing
 
   get pending() {
-    return this.queue.length
+    return this.queue.reduce((count, batch) => count + batch.actions.length, 0)
   }
 
   start(changed: () => void) {
@@ -146,7 +154,7 @@ export class TabletConnection {
           ws.send(seal(this.key, { type: 'seen', revision: this.revision, version: this.version }))
         } else if (reply.type === 'restore' && this.drawing) {
           checkCanvas(reply.scene.items)
-          this.acknowledge(reply.seq, true)
+          this.acknowledge(reply.seq)
           this.confirmed = new TabletDrawing(
             reply.scene.items,
             this.drawing.keepInk,
@@ -163,7 +171,7 @@ export class TabletConnection {
           this.pauseWhenIdle()
         } else throw new Error()
         if (this.toolsChanged && this.drawing) this.sendTools()
-        if (this.sent || this.paused || this.switching || (this.picking && !this.choices))
+        if (this.queue[0]?.sent || this.paused || this.switching || (this.picking && !this.choices))
           this.waitForReply()
         this.changed()
       } catch {
@@ -200,18 +208,19 @@ export class TabletConnection {
     this.retry = window.setTimeout(() => this.connect(), 1500)
   }
 
-  private acknowledge(seq: number, restore = false) {
+  private acknowledge(seq: number) {
     if (seq === this.saved) return
-    if (seq !== this.saved + 1 || !this.sent) throw new Error()
+    if (seq !== this.saved + 1 || !this.queue[0]?.sent) throw new Error()
     this.saved = seq
-    const accepted = this.queue.splice(0, this.sent)
-    this.sent = 0
-    if (!restore) for (const action of accepted) this.confirmed!.apply(action)
+    this.confirmed = this.queue.shift()!.after
   }
 
   private rebase() {
     const next = this.confirmed!.fork()
-    for (const action of this.queue) next.apply(action)
+    for (const batch of this.queue) {
+      for (const action of batch.actions) next.apply(action)
+      batch.after = next.fork()
+    }
     this.drawing = next
   }
 
@@ -281,9 +290,20 @@ export class TabletConnection {
     if (this.ended || this.closing || !this.drawing) return
     if (this.pending >= 500)
       throw new Error('Reconnect to save the waiting edits before drawing more.')
+    // Measure UTF-8 bytes, including room for the packet envelope. Never
+    // append to a sent batch, which must stay identical across retries.
+    const bytes = new TextEncoder().encode(JSON.stringify(action)).byteLength + 1
+    const size = 512 + bytes
+    if (size > maxPacket) throw new Error('This edit is too large to send to the computer.')
     this.drawing.apply(action)
-    this.queue.push(action)
-    if (!this.sent) this.flush()
+    const after = this.drawing.fork()
+    const tail = this.queue.at(-1)
+    if (tail && !tail.sent && tail.actions.length < maxActions && tail.bytes + bytes <= maxPacket) {
+      tail.actions.push(action)
+      tail.bytes += bytes
+      tail.after = after
+    } else this.queue.push({ actions: [action], bytes: size, after, sent: false })
+    if (!this.queue[0].sent) this.flush()
     this.changed()
   }
 
@@ -308,22 +328,15 @@ export class TabletConnection {
   }
 
   private flush() {
-    if (!this.pending || !this.connected || this.socket?.readyState !== WebSocket.OPEN) return
-    if (!this.sent) {
-      // Byte lengths matter for non-ASCII labels, especially around a photo.
-      let size = 512
-      for (const edit of this.queue) {
-        size += new TextEncoder().encode(JSON.stringify(edit)).byteLength + 1
-        if (size > maxPacket || this.sent === maxActions) break
-        this.sent++
-      }
-    }
+    const batch = this.queue[0]
+    if (!batch || !this.connected || this.socket?.readyState !== WebSocket.OPEN) return
+    batch.sent = true
     this.socket.send(
       seal(this.key, {
         type: 'edit',
         version: this.version,
         seq: this.saved + 1,
-        actions: this.queue.slice(0, this.sent),
+        actions: batch.actions,
       }),
     )
     this.waitForReply()

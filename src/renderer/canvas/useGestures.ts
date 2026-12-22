@@ -63,7 +63,7 @@ export function useGestures({
   widths,
   color,
   view,
-  items,
+  getItems,
   selected,
   space,
   setView,
@@ -76,7 +76,7 @@ export function useGestures({
   widths: ToolWidths
   color: Ink
   view: View
-  items: CanvasItem[]
+  getItems: () => CanvasItem[]
   selected: number
   space: boolean
   setView: (view: View) => void
@@ -101,7 +101,7 @@ export function useGestures({
   const [cursor, setCursor] = useState('')
   const eraser = useMemo(() => eraserCursor(widths.eraser), [widths.eraser])
   const handle = (point: Point): 'corner' | 0 | 1 | undefined => {
-    const active = items[selected]
+    const active = getItems()[selected]
     if (!active) return
     if (isSegment(active)) {
       const a = endpoint(active, 0),
@@ -154,6 +154,9 @@ export function useGestures({
     canvas.focus({ preventScroll: true })
     const screen = localPoint(canvas, e)
     const start = screenToPage(screen, view)
+    // Another stroke can finish before React renders again. Start from its
+    // committed items so a new stroke cannot look like a replacement.
+    const items = getItems()
     const base = { id: e.pointerId, start, original: items, result: items }
     if (e.button === 1 || space) {
       gesture.current = { ...base, kind: 'pan', view, start: screen }
@@ -262,7 +265,7 @@ export function useGestures({
             ? 'crosshair'
             : grip === 'corner'
               ? 'nwse-resize'
-              : items.some((item) => hit(item, at, 4 / view.zoom))
+              : getItems().some((item) => hit(item, at, 4 / view.zoom))
                 ? 'grab'
                 : '',
         )

@@ -325,7 +325,7 @@ export function CanvasBoard({
     widths,
     color,
     view,
-    items,
+    getItems: () => now.current.items,
     selected,
     space,
     setView,
