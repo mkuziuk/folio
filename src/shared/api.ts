@@ -16,6 +16,7 @@ import type {
   ReferenceFolder,
   ToolRequest,
   ToolResult,
+  VisualLayout,
 } from './model'
 
 import type {
@@ -26,6 +27,14 @@ import type {
   UpdateState,
 } from './updates'
 import type { CanvasItem } from './canvas'
+import type {
+  TabletChange,
+  TabletEvent,
+  TabletInvitation,
+  TabletHandoff,
+  TabletSave,
+  PickerReply,
+} from './tablet'
 import type { SyncAction, SyncStatus } from './sync'
 
 export type MenuCommand =
@@ -86,9 +95,18 @@ export interface Folio {
   getCanvas(book: string, mark: string, key: string): Promise<CanvasItem[]>
   putMark(mark: Mark, expectedCanvas?: string | null): Promise<void>
   removeMark(id: string): Promise<void>
+  startTablet(address?: string): Promise<TabletInvitation>
+  allowTablet(id: string, code: string, target: TabletHandoff): Promise<Mark>
+  changeTablet(id: string, change: TabletChange): Promise<Mark>
+  pauseTablet(id: string, pause: boolean): Promise<void>
+  tabletPicker(id: string, reply: PickerReply): Promise<void>
+  saveTablet(id: string, edit: TabletSave): Promise<Mark | undefined>
+  endTablet(id: string, failed?: boolean): Promise<void>
+  onTablet: Watch<TabletEvent>
   chats(bookId: string): Promise<Chat[]>
   saveChat(chat: Chat): Promise<void>
   history(chatId: string): Promise<Message[]>
+  visualURL(html: string, layout: VisualLayout): Promise<string>
   saveMessage(message: Message, conversation?: Chat): Promise<Message>
   deleteChat(chatId: string): Promise<void>
   openChatState(

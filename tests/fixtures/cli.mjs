@@ -133,6 +133,44 @@ createInterface({ input: process.stdin })
       })
       respond(id, { turn: { id: turnId, status: 'inProgress' } })
       notify('turn/started', { turn: { id: turnId } })
+      if (question === 'Repair a plot')
+        return tool('html_render', {
+          title: 'Broken plot',
+          html: '<canvas></canvas><script>throw new Error("Missing series")</script>',
+        })
+      if (question === 'Make the square interactive' || question === 'Hold after the visual') {
+        return tool('html_preview', {
+          html: `<!doctype html><html><head><style>
+            body { color: var(--foreground); }
+            output { font-weight: bold; color: var(--accent) }
+            button { float: right }
+            @keyframes reveal { from { height: 0 } to { height: 120px } }
+            p { height: 120px; animation: reveal .32s ease; overflow: hidden }
+          </style></head><body>
+            <label>Side <input type="range" min="1" max="9" value="3"></label>
+            <output>9</output>
+            <button type="button">Explain</button>
+            <p hidden>Multiply the side by itself. <math><msup><mi>s</mi><mn>2</mn></msup></math></p>
+            <script>
+              const slider = document.querySelector('input')
+              slider.oninput = () => document.querySelector('output').value = slider.value ** 2
+              document.querySelector('button').onclick = () => {
+                const note = document.querySelector('p')
+                note.hidden = !note.hidden
+              }
+            </script>
+          </body></html>`,
+        })
+      }
+      if (question === 'Just the graph')
+        return tool('html_render', {
+          title: 'Graph only',
+          html: '<svg viewBox="0 0 300 90"><circle cx="150" cy="45" r="32" fill="var(--chart-2)"/></svg>',
+        })
+      if (question === 'Show the HTML source')
+        return finish(
+          'An example.\n\n```html\n<button>Source</button>\n```\n\n<script>throw Error("literal")</script>',
+        )
       if (['Compare CU', 'Read CU notes', 'Check CU'].includes(question)) {
         tool('find_references', { query: question === 'Read CU notes' ? 'заметки' : 'стох' })
         return
@@ -356,6 +394,33 @@ $$\underbrace{a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{
       const text = result.contentItems[0].text
       const hasImage = result.contentItems.some((item) => item.type === 'inputImage')
       audit({ type: 'result', text, hasImage, success: result.success })
+      if (question === 'Repair a plot') {
+        if (!result.success && text.includes('Missing series'))
+          return tool('html_render', {
+            title: 'Oversized plot',
+            html: '<style>body{min-height:100vh}</style><p>Series A</p>',
+          })
+        if (!result.success && text.includes('page height'))
+          return tool('html_render', { title: 'Adjusted plot', html: '<p>Series A</p>' })
+        return finish('Adjusted the plot.')
+      }
+      if (
+        result.success &&
+        (question === 'Make the square interactive' || question === 'Hold after the visual')
+      ) {
+        if (text.startsWith('{'))
+          return tool('html_render', {
+            title: 'Area of a square',
+            previewId: JSON.parse(text).previewId,
+          })
+        if (question === 'Hold after the visual') return
+        timeout = setTimeout(() => finish('The area is $s^2$ [p. 2].'), 1800)
+        return
+      }
+      if (result.success && question === 'Just the graph') {
+        notify('turn/completed', { turn: { id: turnId, status: 'completed', items: [] } })
+        return
+      }
       if (result.success && /^(Updated the same note|Saved a note)/.test(text)) {
         finish('Your note is ready.')
         return

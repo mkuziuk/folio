@@ -147,6 +147,12 @@ export const screenToPage = (p: Point, view: View): Point => ({
   x: (p.x - view.x) / view.zoom,
   y: (p.y - view.y) / view.zoom,
 })
+export function replaceAt<T>(items: T[], index: number, value: T) {
+  const next = items.slice()
+  next[index] = value
+  return next
+}
+
 export function zoomAt(view: View, at: Point, factor: number): View {
   const zoom = clamp(view.zoom * factor, 0.02, 6)
   const point = screenToPage(at, view)

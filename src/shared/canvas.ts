@@ -15,6 +15,16 @@ export type Ink = (typeof inks)[number]
 export type Point = { x: number; y: number }
 export type Rect = Point & { width: number; height: number }
 export const strokeTypes = ['pen', 'highlighter', 'line', 'arrow'] as const
+export type WidthTool = (typeof strokeTypes)[number] | 'eraser'
+export type ToolWidths = Record<WidthTool, number>
+export const defaultWidths: ToolWidths = {
+  pen: 3.2,
+  highlighter: 24,
+  line: 3,
+  arrow: 3,
+  eraser: 12,
+}
+
 export type Stroke = {
   type: (typeof strokeTypes)[number]
   points: number[]
@@ -52,6 +62,23 @@ export const maxCoordinate = 100_000
 const between = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 const coordinate = (value: unknown) => between(value, -maxCoordinate, maxCoordinate)
+export const validStrokeSize = (value: unknown): value is number => between(value, 1, 100)
+export const validStrokePoints = (points: unknown): points is number[] =>
+  Array.isArray(points) &&
+  points.length >= 2 &&
+  points.length <= maxStroke &&
+  points.length % 2 === 0 &&
+  points.every(coordinate)
+
+export function validWidths(value: unknown): value is ToolWidths {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const keys = Object.keys(defaultWidths) as WidthTool[]
+  return (
+    Object.keys(value).length === keys.length &&
+    keys.every((key) => Object.hasOwn(value, key) && validStrokeSize((value as ToolWidths)[key]))
+  )
+}
+
 export const rasterImage = (value: unknown): value is string =>
   typeof value === 'string' &&
   value.length <= maxImageLength &&
@@ -70,12 +97,8 @@ export function checkCanvas(items: CanvasItem[]) {
     if ('points' in item) {
       if (
         !strokeTypes.includes(item.type) ||
-        !Array.isArray(item.points) ||
-        item.points.length < 2 ||
-        item.points.length > maxStroke ||
-        item.points.length % 2 ||
-        !item.points.every(coordinate) ||
-        !between(item.size, 1, 100)
+        !validStrokePoints(item.points) ||
+        !validStrokeSize(item.size)
       )
         throw new Error('Use pairs of x and y coordinates for a stroke.')
       if (isSegment(item)) {

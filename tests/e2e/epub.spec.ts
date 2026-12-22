@@ -224,6 +224,7 @@ test('imports and opens a large EPUB using only the regions needed for reading',
   checkReads(12)
   // A visual question must also work for a chapter the reader never visited.
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await expect(r.button('Close chat')).toBeVisible()
   await r.button('Table of contents').click()
   const middle = await r.page.locator('.chapter-row').nth(27).locator('span').innerText()

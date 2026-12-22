@@ -102,6 +102,7 @@ test('loads PDF assets, receives math from the CLI fixture and follows a citatio
 }) => {
   await r.pdf()
   await r.button('Ask Codex').click()
+  await r.allowSpoilers()
   await r.ask('Refine the partitions')
   const answer = r.page.locator('.chat-answer')
   await expect(answer.locator('math')).toHaveCount(8)

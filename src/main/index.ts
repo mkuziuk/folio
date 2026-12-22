@@ -32,10 +32,12 @@ import { hasDebInstaller } from './updates/linux'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
+import { TabletNotes } from './tabletNotes'
 import { LibrarySync } from './sync/controller'
 import { ProtectedProfile } from './sync/profile'
 import { marker } from './sync/remote'
 import { Codex } from './codex'
+import { isVisualURL, previewVisual, visualResource, visualScheme, visualURL } from './visualFrame'
 import { randomUUID } from 'node:crypto'
 import { WritingSession } from './writing'
 import { FolderGrant } from './referenceFolder'
@@ -60,6 +62,7 @@ const origin = 'folio://app'
 let win: BrowserWindow | null = null
 let iconDark: boolean | undefined
 let storage: Storage
+let tablet: TabletNotes
 let sync: LibrarySync
 let syncReady: Promise<void>
 let reading = ''
@@ -83,6 +86,7 @@ let importController: AbortController | undefined
 let importQueue = Promise.resolve()
 
 protocol.registerSchemesAsPrivileged([
+  { scheme: visualScheme, privileges: { standard: true } },
   {
     scheme: 'folio',
     privileges: {
@@ -111,7 +115,7 @@ const contentTypes: Record<string, string> = {
   '.json': 'application/json',
 }
 const csp =
-  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data:; frame-src rillo-visual://frame; object-src 'none'; base-uri 'none'; form-action 'none'"
 async function localResource(request: Request) {
   try {
     const url = new URL(request.url)
@@ -322,11 +326,18 @@ function createWindow() {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // A reloaded renderer cannot inherit the last document’s access.
   w.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
-    if (isMainFrame && !isSameDocument) codex.close()
+    if (isMainFrame && !isSameDocument) {
+      tablet?.end()
+      codex.close()
+    }
   })
-  w.webContents.on('will-navigate', (e) => e.preventDefault())
+  w.webContents.on('will-frame-navigate', (e) => {
+    if (e.isMainFrame || e.initiator !== w.webContents.mainFrame || !isVisualURL(e.url))
+      e.preventDefault()
+  })
   w.webContents.on('will-attach-webview', (e) => e.preventDefault())
   w.webContents.on('render-process-gone', (_e, info) => {
+    tablet?.end()
     if (info.reason !== 'clean-exit') {
       detachImports()
       codex.close()
@@ -347,6 +358,7 @@ function createWindow() {
   })
   w.on('closed', () => {
     win = null
+    tablet?.end()
     if (reading) sync.changed(true)
     reading = ''
     detachImports()
@@ -472,6 +484,9 @@ const syncWrites = new Set([
   'editDetails',
   'putMark',
   'removeMark',
+  'allowTablet',
+  'changeTablet',
+  'saveTablet',
   'saveChat',
   'saveMessage',
   'deleteChat',
@@ -504,6 +519,7 @@ function installHandlers() {
       library: async () => storage.library,
       update: async (a) => {
         storage.update(a)
+        if (a.type === 'settings' || a.type === 'remove') tablet.libraryChanged()
       },
       choose: async (directory = false) => {
         const owner = focused()
@@ -597,10 +613,24 @@ function installHandlers() {
       },
       getMarks: async (id) => storage.marks(id),
       getCanvas: async (book, mark, key) => storage.canvas(book, mark, key),
-      putMark: async (mark, expected) => storage.putMark(mark, expected),
-      removeMark: async (id) => storage.removeMark(id),
+      putMark: async (mark, expected) => {
+        tablet?.checkWriter(mark.id)
+        storage.putMark(mark, expected)
+      },
+      removeMark: async (id) => {
+        tablet?.checkWriter(id)
+        storage.removeMark(id)
+      },
+      startTablet: (address) => tablet.start(address),
+      allowTablet: async (...args) => tablet.approve(...args),
+      changeTablet: (...args) => tablet.change(...args),
+      pauseTablet: async (...args) => tablet.pause(...args),
+      tabletPicker: async (...args) => tablet.picker(...args),
+      saveTablet: async (...args) => tablet.save(...args),
+      endTablet: async (...args) => tablet.end(...args),
       chats: async (id) => storage.chats(id),
       history: async (id) => storage.history(id),
+      visualURL: async (html, layout) => visualURL(html, layout),
       saveChat: async (chat) => storage.saveChat(chat),
       saveMessage: async (message, conversation) => storage.saveMessage(message, conversation),
       deleteChat: async (id) => storage.deleteChat(id),
@@ -785,20 +815,35 @@ if (!app.requestSingleInstanceLock()) {
   })
   app.whenReady().then(() => {
     storage = new Storage(home, join(assets, 'shelf'))
+    // Tests stay on loopback unless one specific LAN device is selected.
+    const peer = hiddenTest ? process.env.FOLIO_TEST_TABLET_PEER || '127.0.0.1' : undefined
+    tablet = new TabletNotes(
+      storage,
+      join(__dirname, 'tablet'),
+      (event) => send('tablet', event),
+      peer,
+    )
     if (hiddenTest && process.env.FOLIO_TEST_STARTERS === '1') storage.samplesVisible(true)
     codex = new Codex(
       join(home, 'Reading Room'),
       (event) => send('chat', event),
       (request) => send('tool', request),
+      previewVisual,
     )
     protocol.handle('folio', localResource)
-    session.defaultSession.setPermissionRequestHandler((_, permission, cb) =>
-      cb(permission === 'clipboard-sanitized-write'),
+    protocol.handle(visualScheme, visualResource)
+    session.defaultSession.setPermissionRequestHandler((_, permission, cb, details) =>
+      cb(details.isMainFrame && permission === 'clipboard-sanitized-write'),
     )
     session.defaultSession.setPermissionCheckHandler(
-      (_, permission) => permission === 'clipboard-sanitized-write',
+      (_, permission, _origin, details) =>
+        details.isMainFrame && permission === 'clipboard-sanitized-write',
     )
     session.defaultSession.webRequest.onBeforeRequest((details, cb) => {
+      if (details.resourceType === 'subFrame') {
+        cb({ cancel: !isVisualURL(details.url) })
+        return
+      }
       cb({ cancel: !/^(folio:|data:|blob:|devtools:|chrome-extension:)/.test(details.url) })
     })
     const portable =
@@ -844,6 +889,7 @@ if (!app.requestSingleInstanceLock()) {
   })
   let finishing = false
   app.on('will-quit', (event) => {
+    tablet?.end()
     if (!finishing && updates?.state.phase !== 'installing') {
       const finalSync = sync?.finish()
       if (finalSync) {

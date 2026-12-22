@@ -4,6 +4,17 @@ import { boxFor, endpoint, font, lineHeight, overlaps, strokePath, type View } f
 
 type Context = CanvasRenderingContext2D
 export type Pictures = Map<string, HTMLImageElement>
+function roundedRect(
+  ctx: Context,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+) {
+  if (ctx.roundRect) ctx.roundRect(x, y, width, height, radius)
+  else ctx.rect(x, y, width, height)
+}
 const colors = {
   ink: ['#302d29', '#f5f2eb'],
   black: ['#262421', '#262421'],
@@ -90,7 +101,7 @@ function graph(ctx: Context, plot: Plot, dark: boolean) {
   ctx.save()
   ctx.translate(x, y)
   ctx.beginPath()
-  ctx.roundRect(0, 0, width, height, Math.min(width, height) * 0.05)
+  roundedRect(ctx, 0, 0, width, height, Math.min(width, height) * 0.05)
   ctx.fillStyle = dark ? '#262624' : '#fff'
   ctx.fill()
   ctx.strokeStyle = dark ? '#454440' : '#dedbd4'
@@ -105,7 +116,7 @@ function graph(ctx: Context, plot: Plot, dark: boolean) {
   const paint = paperInk(color, dark)
   ctx.fillStyle = paint
   ctx.beginPath()
-  ctx.roundRect(16 * unit, 21 * unit, 18 * unit, 3 * unit, 1.5 * unit)
+  roundedRect(ctx, 16 * unit, 21 * unit, 18 * unit, 3 * unit, 1.5 * unit)
   ctx.fill()
   ctx.fillStyle = inkColor('ink', dark)
   ctx.font = 'italic ' + 18 * unit + 'px Georgia, serif'
@@ -277,7 +288,7 @@ export function paintBoard(
   const b = boxFor(active)
   const corner = inset * k
   ctx.beginPath()
-  ctx.roundRect(b.x - corner, b.y - corner, b.width + 2 * corner, b.height + 2 * corner, 5 * k)
+  roundedRect(ctx, b.x - corner, b.y - corner, b.width + 2 * corner, b.height + 2 * corner, 5 * k)
   ctx.stroke()
   handle(b.x + b.width + corner, b.y + b.height + corner)
 }

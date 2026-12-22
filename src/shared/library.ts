@@ -15,10 +15,17 @@ function chatFontSize(value?: number) {
     : defaultSettings.chatFontSize
 }
 
+// The old global default was false. Only a choice on the book should allow spoilers.
+function appSettings(saved: Partial<Settings> & { preventSpoilers?: boolean }) {
+  const { preventSpoilers: _, ...settings } = saved
+  return settings
+}
+
 export function restoreSettings(settings?: Partial<Settings>): Settings {
   return {
     ...defaultSettings,
-    ...settings,
+    ...appSettings(settings ?? {}),
+    tabletWriting: settings?.tabletWriting === true,
     checkForUpdates: settings?.checkForUpdates ?? defaultSettings.checkForUpdates,
     chatFontSize: chatFontSize(settings?.chatFontSize),
     reader: { ...defaultSettings.reader, ...settings?.reader },
@@ -34,7 +41,7 @@ export function reduceLibrary(library: Library, action: LibraryAction): Library 
   const { books, folders, settings } = library
   switch (action.type) {
     case 'settings': {
-      const next = { ...settings, ...action.settings }
+      const next = { ...settings, ...appSettings(action.settings) }
       next.chatFontSize = chatFontSize(next.chatFontSize)
       return { ...library, settings: next }
     }

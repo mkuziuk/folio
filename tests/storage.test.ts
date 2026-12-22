@@ -76,6 +76,17 @@ describe('library storage', () => {
     await add()
     expect(() => db.canvas(bookId, mark.id, 'version1')).toThrow()
   })
+  it('saves an explicit spoiler choice on the book and rejects non-boolean values', async () => {
+    const { id } = await add()
+    db.update({ type: 'edit', ids: [id], changes: { preventSpoilers: false } })
+    expect(() =>
+      db.update({ type: 'edit', ids: [id], changes: { preventSpoilers: 'false' as never } }),
+    ).toThrow('spoiler')
+    db.close()
+    db = connect()
+    expect(db.book(id).preventSpoilers).toBe(false)
+    expect(db.library.settings).not.toHaveProperty('preventSpoilers')
+  })
   it('persists book navigation separately and rejects ephemeral or invalid panel settings', async () => {
     const { id } = await add()
     const navigation = { tab: 'bookmarks' as const, open: true }

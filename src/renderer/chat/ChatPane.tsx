@@ -550,6 +550,17 @@ export default function ChatPane(props: ChatProps) {
   useLayoutEffect(() => {
     if (open && pin.current) bottom()
   }, [messages, deferred, working?.status, open, problem, width, settings.chatFontSize])
+  // An interactive figure can change height after the answer has arrived.
+  // Follow it only while the reader is already at the bottom of the chat.
+  useLayoutEffect(() => {
+    const body = log.current?.querySelector('.chat-messages')
+    if (!open || !body) return
+    const observer = new ResizeObserver(() => {
+      if (pin.current) bottom()
+    })
+    observer.observe(body)
+    return () => observer.disconnect()
+  }, [open])
   function choose(next?: Chat) {
     if (working || switching) return
     if (!next || chat?.id !== next.id) {
@@ -572,6 +583,9 @@ export default function ChatPane(props: ChatProps) {
     if (!lastQuestion) return
     void ask(lastQuestion.text, lastQuestion.clips ?? [], false, bottom, lastQuestion)
   }
+  // Keep the live answer in the same keyed list as the saved answers. A
+  // slider the reader has already moved must survive the final text event.
+  const timeline = working ? [...messages, working] : messages
 
   return (
     <aside
@@ -664,7 +678,16 @@ export default function ChatPane(props: ChatProps) {
               allowBookSearch={settings.allowBookSearch}
             />
           ) : (
-            messages.map((m, i) => {
+            timeline.map((m, i) => {
+              if ('status' in m)
+                return (
+                  <Answer
+                    key={session.liveReply}
+                    go={jump}
+                    message={{ id: session.liveReply, text: deferred ?? '', visuals: m.visuals }}
+                    progress={m.status}
+                  />
+                )
               if (m.role === 'user')
                 return <UserMessage key={m.id} message={m} go={jump} zoom={enlarge} reuse={reuse} />
               const saved = props.marks.some((mark) => mark.answerId === m.id)
@@ -705,15 +728,6 @@ export default function ChatPane(props: ChatProps) {
                 />
               )
             })
-          )}
-          {working && (
-            <div className="stream-answer" aria-busy="true">
-              {deferred && <Answer go={jump} message={{ id: session.liveReply, text: deferred }} />}
-              <div className="codex-progress" role="status">
-                <Busy size={13} />
-                {working.status}
-              </div>
-            </div>
           )}
           {problem && (
             <div className="chat-problem">
