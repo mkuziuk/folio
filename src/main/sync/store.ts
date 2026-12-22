@@ -81,8 +81,9 @@ export class SyncStore {
     this.db.prepare('UPDATE sync_batches SET pending=0 WHERE library=? AND id=?').run(library, id)
   }
 
-  forget(library: string) {
-    this.db.prepare('DELETE FROM sync_batches WHERE library=?').run(library)
+  clearDownloads(library: string) {
+    // Keep the encrypted checkpoint and outbox for this library. Rejoining
+    // without them would replay the local copy as a second, unrelated history.
     rmSync(this.downloads(library), { force: true, recursive: true })
   }
 

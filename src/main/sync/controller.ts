@@ -287,12 +287,14 @@ export class LibrarySync {
     if (action.type === 'disconnect' || action.type === 'cancelSetup') {
       if (action.type === 'cancelSetup' && this.profile?.key) return
       await this.options.profiles.clear()
-      if (this.profile?.key) this.options.store.forget(this.profile.header.id)
+      const library = this.profile?.key && this.profile.header.id
       this.profile = undefined
-      this.readError = this.sessionOnly = this.dirty = false
+      this.readError = this.sessionOnly = this.dirty = this.urgent = false
       this.engine = undefined
       this.firstChange = undefined
       this.publish({ pending: false, conflicts: 0 })
+      // A file held open by another process must not keep this device connected.
+      if (library) this.options.store.clearDownloads(library)
       return
     }
     if (action.type === 'connect' || action.type === 'folder') {

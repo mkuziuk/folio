@@ -82,6 +82,60 @@ afterEach(async () => {
 })
 
 describe('device setup', () => {
+  it('stays disconnected if a temporary download is still in use', async () => {
+    const db = database('reader')
+    const keys = new Keyring()
+    const { controller } = start(db, keys)
+    await controller.action({ type: 'folder' })
+    vi.spyOn(db.sync, 'clearDownloads').mockImplementationOnce(() => {
+      throw Object.assign(new Error('Busy'), { code: 'EBUSY' })
+    })
+    const state = await controller.action({ type: 'disconnect' })
+    expect(state.phase).toBe('off')
+    expect(state.problem).toBeTruthy()
+    expect(keys.current).toBeUndefined()
+    expect(() => controller.recoveryKey()).toThrow('Unlock')
+  })
+
+  it('resumes the same history after disconnecting and editing the library offline', async () => {
+    const db = database('reader')
+    const { id } = await add(db)
+    const keys = new Keyring()
+    const { controller } = start(db, keys)
+    const rename = (title: string) => db.update({ type: 'edit', ids: [id], changes: { title } })
+    const mark = {
+      bookId: id,
+      id: 'm',
+      type: 'note' as const,
+      page: 1,
+      color: 'yellow' as const,
+      chapter: '',
+      quote: '',
+      created: 1,
+      note: 'First draft',
+    }
+    db.putMark(mark)
+    expect((await controller.action({ type: 'folder' })).lastSync).toBeTruthy()
+    const key = controller.recoveryKey()
+    rename('Second edition')
+    db.putMark({ ...mark, note: 'Final draft' })
+    expect((await controller.action({ type: 'now' })).lastSync).toBeTruthy()
+    expect((await controller.action({ type: 'disconnect' })).phase).toBe('off')
+    expect(keys.current).toBeUndefined()
+    expect(() => controller.recoveryKey()).toThrow('Unlock')
+    rename('My offline edit')
+    expect((await controller.action({ type: 'folder' })).phase).toBe('locked')
+    expect((await controller.action({ type: 'unlock', key })).lastSync).toBeTruthy()
+    const other = database('other')
+    const second = start(other).controller
+    await second.action({ type: 'folder' })
+    expect((await second.action({ type: 'unlock', key })).lastSync).toBeTruthy()
+    for (const storage of [db, other]) {
+      expect(storage.book(id).title).toBe('My offline edit')
+      expect(storage.marks(id)).toEqual([{ ...mark, note: 'Final draft' }])
+    }
+  })
+
   it('approves a new computer even when the two computers are never online together', async () => {
     const source = database('source'),
       dest = database('dest')

@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, rename } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
 import { strFromU8, unzipSync } from 'fflate'
 import type { Chat, Mark, Message } from '../src/shared/model'
+import { defaultWidths } from '../src/shared/canvas'
 import { Storage } from '../src/main/storage'
 import { Engine, createLibrary, inspect, testConnection } from '../src/main/sync/engine'
 import { FolderRemote, type Remote } from '../src/main/sync/remote'
@@ -54,11 +55,40 @@ beforeEach(async () => {
   await createLibrary(remote, vault)
 })
 afterEach(async () => {
+  vi.useRealTimers()
   for (const storage of open.splice(0)) storage.close()
   await rm(tmp, { recursive: true, force: true })
 })
 
 describe('encrypted library handoff', () => {
+  it('keeps book access and drawing preferences on their own computer during sync', async () => {
+    const a = device('A'),
+      b = device('B')
+    const { id } = await add(a.db)
+    const local = {
+      preventSpoilers: false,
+      canvasWidths: { ...defaultWidths, pen: 7 },
+      tabletTools: {
+        pen: 'blue' as const,
+        highlighter: 'yellow' as const,
+        touch: true,
+        widths: { ...defaultWidths, pen: 5 },
+      },
+    }
+    a.db.update({ type: 'edit', ids: [id], changes: local })
+    a.db.update({ type: 'settings', settings: { tabletWriting: true } })
+    await a.sync()
+    await b.sync()
+    for (const key of Object.keys(local)) expect(b.db.book(id)).not.toHaveProperty(key)
+    expect(b.db.library.settings.tabletWriting).toBe(false)
+    b.db.update({ type: 'edit', ids: [id], changes: { favorite: true } })
+    await b.sync()
+    await a.sync()
+    expect(a.db.book(id)).toMatchObject({ ...local, favorite: true })
+    expect(a.db.library.settings.tabletWriting).toBe(true)
+    expect(await remote.list('changes')).toHaveLength(2)
+  })
+
   it('restores book bytes, notes, vectors, preferences, chat media and drafts but no local capabilities', async () => {
     const a = device('A')
     const { id } = await add(a.db)
@@ -325,6 +355,94 @@ describe('encrypted library handoff', () => {
     await a.sync()
     for (const book of a.db.library.books)
       expect(await readFile(a.db.file(book.id, 'original'), 'utf8')).toBe('Version 1')
+  })
+
+  it('keeps only the latest edits when one computer syncs several times before the other reconnects', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const a = device('A'),
+      b = device('B')
+    const { id } = await add(a.db)
+    for (const key of ['note', 'deleted', 'same']) a.db.putMark(note(id, key))
+    a.db.saveChat({ id: 'chat', bookId: id, title: 'Initial', updated: 1 })
+    await a.sync()
+    await b.sync()
+    const edit = async (db: Storage, title: string, page: number) => {
+      db.putMark(note(id, 'note', title))
+      db.putMark(note(id, 'same', page === 10 ? 'Obsolete' : 'Agreed'))
+      if (page === 20) db.removeMark('deleted')
+      else db.putMark(note(id, 'deleted', title + ' vs deletion'))
+      db.saveChat({ id: 'chat', bookId: id, title, updated: page })
+      db.update({
+        type: 'edit',
+        ids: [id],
+        changes: { position: { page, pages: 100, chapter: 'Proofs', fraction: page / 100 } },
+      })
+      const file = join(tmp, 'revision.txt')
+      await writeFile(file, title)
+      const revision = await db.stageRevision(id, file, new AbortController().signal, true)
+      db.commitBookEdit(id, revision.info!.id)
+    }
+    await edit(a.db, 'Obsolete', 10)
+    await a.sync()
+    await edit(a.db, 'A', 20)
+    await a.sync()
+    vi.setSystemTime(Date.now() + 1000)
+    await edit(b.db, 'B', 30)
+    await b.sync()
+    await a.sync()
+    const c = device('C')
+    await c.sync()
+    for (const { db } of [a, b, c]) {
+      const marks = db.marks(id)
+      expect(
+        marks
+          .filter((m) => m.type === 'note')
+          .map((m) => m.note)
+          .sort(),
+      ).toEqual(['A', 'Agreed', 'B', 'B vs deletion'])
+      const pages = marks.filter((m) => m.type === 'bookmark').map((m) => m.page)
+      expect([...pages, db.book(id).position!.page].sort()).toEqual([20, 30])
+      expect(
+        db
+          .chats(id)
+          .map((chat) => chat.updated)
+          .sort(),
+      ).toEqual([20, 30])
+      const files = await Promise.all(
+        db.library.books.map((book) => readFile(db.file(book.id, 'original'), 'utf8')),
+      )
+      expect(files.sort()).toEqual(['A', 'B'])
+    }
+  })
+
+  it('keeps a reader’s edit to a conflict copy when its original branch advances', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const a = device('A'),
+      b = device('B')
+    const { id } = await add(a.db)
+    a.db.putMark(note(id))
+    await a.sync()
+    await b.sync()
+    a.db.putMark(note(id, 'note', 'Early edit'))
+    await a.sync()
+    vi.setSystemTime(Date.now() + 1000)
+    b.db.putMark(note(id, 'note', 'B'))
+    await b.sync()
+    const copy = b.db.marks(id).find((m) => m.note === 'Early edit')!
+    b.db.putMark({ ...copy, note: 'Edited copy' })
+    await b.sync()
+    vi.setSystemTime(Date.now() + 1000)
+    a.db.putMark(note(id, 'note', 'A'))
+    await a.sync()
+    await b.sync()
+    for (const { db } of [a, b]) {
+      expect(
+        db
+          .marks(id)
+          .map((m) => m.note)
+          .sort(),
+      ).toEqual(['A', 'B', 'Edited copy'])
+    }
   })
 
   it('keeps the previous page as a bookmark and a concurrently edited book after deletion', async () => {

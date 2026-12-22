@@ -125,11 +125,38 @@ function keepDraft(sheet: Sheet, book: string, id: string, time: number) {
   sheet.set(key, JSON.stringify({ chat, ...thread }))
 }
 
+// Replay may interleave two offline branches as A1, B1, A2. B1 forks A1,
+// but A2 supersedes A1 on its own branch. Retire only that exact copy,
+// and only while nobody has edited it independently.
+type Copies = Map<
+  string,
+  { book: string; key: string; value: string } | { book: string; signature: string }
+>
+
+function retireCopy(history: History, copies: Copies, source: string) {
+  const copy = copies.get(source)
+  if (!copy) return
+  copies.delete(source)
+  const sheet = history.catalog.get(copy.book)
+  if (!sheet) return
+  if ('key' in copy) {
+    if (sheet.get(copy.key) !== copy.value) return
+    sheet.delete(copy.key)
+  } else {
+    if (signature(sheet) !== copy.signature) return
+    // A later batch may refer to this edition by its own ID.
+    history.deleted.set(copy.book, sheet)
+    history.catalog.delete(copy.book)
+  }
+  history.conflicts--
+}
+
 // Concurrent changes to the same item are replayed in the same order on
 // every machine. Give the other copy a stable ID, including any nested IDs
 // that must be unique in SQLite. An edit also wins against a concurrent delete.
 function saveAlternative(
   history: History,
+  copies: Copies,
   sheet: Sheet,
   book: string,
   change: Change,
@@ -137,13 +164,18 @@ function saveAlternative(
   time: number,
 ) {
   const { key } = change
-  const id = digest(book + '/' + key + '/' + existing)
+  const prefix = book + '/' + key + '/'
+  const id = digest(prefix + existing)
+  const save = (key: string, value: string) => {
+    sheet.set(key, value)
+    copies.set(prefix + digest(existing), { book, key, value })
+  }
   if (key.startsWith('mark/')) {
     const annotation = JSON.parse(existing) as Annotation
     annotation.mark.id = id
-    sheet.set('mark/' + id, JSON.stringify(annotation))
+    save('mark/' + id, JSON.stringify(annotation))
   } else if (key.startsWith('chat/')) {
-    sheet.set('chat/' + id, forkChat(existing, id, book))
+    save('chat/' + id, forkChat(existing, id, book))
   } else if (key === 'file') {
     const edition = JSON.parse(existing) as Edition
     const next = JSON.parse(change.value!) as Edition
@@ -162,6 +194,7 @@ function saveAlternative(
       JSON.stringify((record<string>(sheet, 'title') ?? info.name) + ' (other version)'),
     )
     history.catalog.set(id, copy)
+    copies.set(prefix + digest(existing), { book: id, signature: signature(copy) })
   } else if (key === 'position') {
     const pos = JSON.parse(existing) as Position
     const other = JSON.parse(change.value!) as Position
@@ -178,12 +211,12 @@ function saveAlternative(
       note: 'Reading position on another computer',
       created: time,
     }
-    sheet.set('mark/' + id, JSON.stringify({ mark }))
+    save('mark/' + id, JSON.stringify({ mark }))
   } else return
   history.conflicts++
 }
 
-function apply(history: History, group: Group, time: number) {
+function apply(history: History, copies: Copies, group: Group, time: number) {
   const { book, created, removed, changes } = group
   if (book !== '' && !isObjectId(book)) throw new Error('Invalid sync book.')
   const current = history.catalog.get(book)
@@ -204,8 +237,10 @@ function apply(history: History, group: Group, time: number) {
   for (const change of changes) {
     const { key, before, value } = change
     const actual = sheet.get(key)
-    if (value === (actual ?? null)) continue
     const conflict = before !== (actual === undefined ? null : digest(actual))
+    if (conflict && before && copies.size)
+      retireCopy(history, copies, book + '/' + key + '/' + before)
+    if (value === (actual ?? null)) continue
     if (value === null) {
       if (!conflict) sheet.delete(key)
       else history.conflicts++
@@ -224,7 +259,7 @@ function apply(history: History, group: Group, time: number) {
         JSON.parse(actual).info.editId
       )
         continue
-      saveAlternative(history, sheet, book, change, actual, time)
+      saveAlternative(history, copies, sheet, book, change, actual, time)
     }
     sheet.set(key, value)
   }
@@ -259,6 +294,7 @@ export function advance(previous: History, id: string, batch: Batch, catalog: Ca
 // Late arrivals may sort before an already applied branch, so replay the
 // authenticated local cache in a deterministic topological order.
 export function replay(batches: Map<string, Batch>): History {
+  const copies: Copies = new Map()
   const result: History = {
     catalog: new Map([['', new Map()]]),
     deleted: new Map(),
@@ -285,7 +321,7 @@ export function replay(batches: Map<string, Batch>): History {
       result.heads.delete(parent)
     }
     if (depth !== batch.depth) throw new Error('Invalid sync history.')
-    for (const group of batch.changes) apply(result, group, batch.time)
+    for (const group of batch.changes) apply(result, copies, group, batch.time)
     result.heads.add(id)
     result.depth = depth
   }

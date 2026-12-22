@@ -327,6 +327,7 @@ export function libraryFrom(catalog: Catalog, local: Library): Library {
       folders.push(folder)
     }
   const inFolder = (id: string | null) => folders.some((f) => f.id === id)
+  const localBooks = new Map(local.books.map((book) => [book.id, book]))
   const books: Book[] = []
   for (const [id, sheet] of catalog) {
     if (!id) continue
@@ -336,6 +337,12 @@ export function libraryFrom(catalog: Catalog, local: Library): Library {
     const cover = record<Cover>(sheet, 'cover')
     if (cover && (!Number.isSafeInteger(cover.stamp) || !cover.image)) throw new Error(invalid)
     const book = { ...info(edition.info as Book), cover: cover?.stamp ?? 0 } as Book
+    // Keep book access and each device's drawing tools local, even when a
+    // change elsewhere on the shelf makes us rebuild the whole catalog.
+    const saved = localBooks.get(id)
+    if (saved?.preventSpoilers !== undefined) book.preventSpoilers = saved.preventSpoilers
+    if (saved?.canvasWidths) book.canvasWidths = saved.canvasWidths
+    if (saved?.tabletTools) book.tabletTools = saved.tabletTools
     for (const key of properties)
       if (sheet.has(key)) Object.assign(book, { [key]: record(sheet, key) })
     if (!inFolder(book.folder)) book.folder = null
