@@ -37,6 +37,7 @@ import { packEpub } from './packages'
 import { packMarkdown, type ImportScope } from './markdown'
 import { kindleDocument } from './replica'
 import { calibreCommand } from './platform'
+import { SyncStore } from './sync/store'
 
 // A saved choice never contains a live capability. Only the main process
 // records a user choice or directory identity for this exact conversation.
@@ -104,7 +105,13 @@ export class Storage {
   private staging: string
   private pending = new Map<string, FileInfo>()
   private edits = new Map<string, { bookId: string; expected?: string }>()
+  readonly sync: SyncStore
+  private editingCover = 0
   library: Library
+
+  get busyForSync() {
+    return this.pending.size > 0 || this.editingCover > 0
+  }
 
   constructor(
     userData: string,
@@ -153,6 +160,11 @@ export class Storage {
       : { books: [], folders: [], settings: defaultSettings }
     this.library.settings = restoreSettings(this.library.settings)
     if (!row) this.persist(this.library)
+    this.sync = new SyncStore(this.db, this.booksPath, this, (id) => {
+      const sample = this.samples.find((s) => s.hash === id)
+      if (!sample) throw new Error('The sample book is unavailable.')
+      return join(this.shelf, sample.id + '.epub')
+    })
   }
 
   private persist(next: Library) {
@@ -169,6 +181,7 @@ export class Storage {
   }
 
   private remove(ids: string[], next: Library) {
+    this.sync.invalidateRecords()
     const removed = this.library.books.filter((b) => ids.includes(b.id))
     const previous = this.library
     this.db.exec('BEGIN IMMEDIATE')
@@ -276,7 +289,11 @@ export class Storage {
     if (kind !== 'cover' && 'editId' in info && typeof info.editId === 'string') {
       assertId(info.editId)
       dir = join(dir, info.editId)
-    } else if ('starter' in info && info.starter) {
+    } else if (
+      'starter' in info &&
+      info.starter &&
+      !existsSync(join(dir, 'original.' + info.extension))
+    ) {
       const sample = this.samples.find((s) => s.hash === info.id)
       if (!sample) throw new Error('The sample book is unavailable.')
       return join(this.shelf, sample.id + (kind === 'cover' ? '.jpg' : '.epub'))
@@ -656,15 +673,17 @@ export class Storage {
     if (!changes.title) throw new Error('Please enter a title.')
     if (!meta.cover) return this.update({ type: 'edit', ids: [id], changes })
     const dir = join(this.booksPath, id)
-    await mkdir(dir, { recursive: true, mode: 0o700 })
     const tmp = join(dir, randomUUID())
+    this.editingCover++
     try {
+      await mkdir(dir, { recursive: true, mode: 0o700 })
       await writeFile(tmp, coverBytes(meta.cover))
       await rename(tmp, join(dir, 'cover.jpg'))
+      return this.update({ type: 'edit', ids: [id], changes: { ...changes, cover: Date.now() } })
     } finally {
+      this.editingCover--
       await rm(tmp, { force: true })
     }
-    return this.update({ type: 'edit', ids: [id], changes: { ...changes, cover: Date.now() } })
   }
 
   recognized(id: string) {
@@ -698,6 +717,7 @@ export class Storage {
     return rowValue<CanvasItem[]>(row)
   }
   putMark(mark: Mark, expectedCanvas?: string | null) {
+    this.sync.invalidateRecords()
     this.book(mark.bookId)
     // A saved note must survive deletion of the chat its image came from.
     if (mark.image?.startsWith('folio:'))
@@ -754,12 +774,14 @@ export class Storage {
     }
   }
   removeMark(id: string) {
+    this.sync.invalidateRecords()
     this.db.prepare('DELETE FROM marks WHERE id=?').run(id)
   }
   // New chats inherit preferences from the selected conversation in this
   // book, even when it has no messages yet. Existing chats keep their own
   // settings. Never transfer text, a folder, or a live CLI capability.
   private inheritChatSettings(book: string, chat: string) {
+    this.sync.invalidateRecords()
     const previous = this.book(book).chatId
     if (!previous || previous === chat) return
     const { access, draft } = this.chatState(book, previous)
@@ -794,6 +816,7 @@ export class Storage {
       .run(book, chat, access ? JSON.stringify(access) : null)
   }
   saveDraft(book: string, chat: string, draft: ChatDraft) {
+    this.sync.invalidateRecords()
     this.book(book)
     if (
       !/^[a-zA-Z0-9_-]{1,120}$/.test(chat) ||
@@ -831,6 +854,7 @@ export class Storage {
   // An empty chat is reserved before the first question. Abandoning it
   // must not leave an unreachable permission or unsent draft behind.
   discardEmptyChats(book: string, except: string) {
+    this.sync.invalidateRecords()
     this.db
       .prepare(
         'DELETE FROM chat_state WHERE book=? AND chat!=? AND NOT EXISTS (SELECT 1 FROM chats WHERE id=chat_state.chat AND book=chat_state.book)',
@@ -844,6 +868,7 @@ export class Storage {
       .map(rowValue<Chat>)
   }
   saveChat(chat: Chat) {
+    this.sync.invalidateRecords()
     this.book(chat.bookId)
     this.db
       .prepare(
@@ -946,6 +971,7 @@ export class Storage {
     return { ...clip, image: 'folio://app/media/' + m.bookId + '/' + m.chatId + '/' + hash }
   }
   saveMessage(m: Message, conversation?: Chat) {
+    this.sync.invalidateRecords()
     if (!/^[A-Za-z0-9_-]{1,120}$/.test(m.chatId))
       throw new Error('Invalid conversation identifier.')
     if (
@@ -973,6 +999,7 @@ export class Storage {
     }
   }
   deleteChat(id: string) {
+    this.sync.invalidateRecords()
     this.db.prepare('DELETE FROM chat_state WHERE chat=?').run(id)
     this.db.prepare('DELETE FROM chats WHERE id=?').run(id)
   }
