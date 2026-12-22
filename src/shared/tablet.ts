@@ -115,7 +115,7 @@ type StrokeChanges = Partial<Pick<Stroke, 'points' | 'size' | 'color'>>
 export type DrawingEdit =
   | { type: 'stroke'; id: number; target: number; changes: StrokeChanges }
   | { type: 'add'; id: number; item: CanvasItem }
-  | { type: 'replace'; id: number; target: number; item: CanvasItem }
+  | { type: 'replace'; id: number; target: number; item: CanvasItem; fields?: string[] }
   | { type: 'remove'; id: number; targets: number[] }
   | { type: 'undo' | 'redo'; target: number }
 
@@ -170,8 +170,22 @@ export function readEdits(value: unknown): DrawingEdit[] {
         return invalid()
       return { type, id, target, changes }
     }
-    if (type === 'replace' && keys === 4 && validId(target))
-      return { type, id, target, item: readItem(item) }
+    if (type === 'replace' && validId(target)) {
+      const replacement = readItem(item)
+      if (keys === 4) return { type, id, target, item: replacement }
+      const { fields } = raw
+      if (
+        keys !== 5 ||
+        !Array.isArray(fields) ||
+        fields.length >= Object.keys(replacement).length ||
+        new Set(fields).size !== fields.length ||
+        !fields.every(
+          (key) => typeof key === 'string' && key !== 'type' && Object.hasOwn(replacement, key),
+        )
+      )
+        return invalid()
+      return { type, id, target, item: replacement, fields }
+    }
     if (
       type === 'remove' &&
       keys === 3 &&
@@ -236,7 +250,19 @@ export class TabletDrawing {
       if (before.color !== after.color) changes.color = after.color
       if (Object.keys(changes).length) return { type: 'stroke', id, target: ids[i], changes }
     }
-    return { type: 'replace', id, target: ids[i], item: after }
+    // A tablet can move a label while the reader is still typing. Preserve
+    // unrelated edits made since the gesture's starting frame on either side.
+    if (before.type !== after.type) return { type: 'replace', id, target: ids[i], item: after }
+    const fields = Object.keys(after).filter(
+      (key) => Reflect.get(before, key) !== Reflect.get(after, key),
+    )
+    // A formula and its domain have to remain a valid combination.
+    if (after.type === 'plot') {
+      const formula = ['expression', 'from', 'to']
+      if (formula.some((key) => fields.includes(key)))
+        fields.push(...formula.filter((key) => !fields.includes(key)))
+    }
+    return { type: 'replace', id, target: ids[i], item: after, fields }
   }
 
   checkpoint() {
@@ -273,6 +299,12 @@ export class TabletDrawing {
       if (edit.type === 'stroke') {
         if (!('points' in current)) return invalid()
         changed[index] = { ...current, ...edit.changes }
+      } else if (edit.fields) {
+        if (current.type !== edit.item.type) return invalid()
+        if (!edit.fields.length) return
+        const merged = { ...current }
+        for (const key of edit.fields) Reflect.set(merged, key, Reflect.get(edit.item, key))
+        changed[index] = merged
       } else changed[index] = edit.item
       next = { items: changed, ids }
     } else if (edit.type === 'remove') {

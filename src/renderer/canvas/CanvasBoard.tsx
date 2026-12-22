@@ -501,7 +501,8 @@ export function CanvasBoard({
   }
 
   function setColor(next: Ink) {
-    if (active && 'color' in active) commit(replaceAt(items, selected, { ...active, color: next }))
+    if (active && 'color' in active && active.color !== next)
+      commit(replaceAt(items, selected, { ...active, color: next }))
     if (highlighting) setMarker(next)
     else setPen(next)
     setPalette(false)

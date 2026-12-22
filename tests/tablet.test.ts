@@ -152,6 +152,47 @@ describe('tablet ink', () => {
     expect(() => new TabletDrawing([picture], true).apply(width)).toThrow()
   })
 
+  it('keeps a revised label when a move arrives from an offline tablet', () => {
+    const label = { type: 'text', text: 'f(x) = x', color: 'ink', size: 24, x: 0, y: 0 } as const
+    const desktop = new TabletDrawing([label], true)
+    const tablet = desktop.fork()
+    const moved = { ...label, x: 50, y: 10 }
+    const revised = { ...label, text: 'f(x) = x + 1' }
+    const move = tablet.edit(tablet.scene, [moved], true)
+    const text = desktop.edit(desktop.scene, [revised], false)
+    desktop.apply(text)
+    desktop.apply(readEdits([move])[0])
+    tablet.apply(move)
+    tablet.apply(text)
+    expect(desktop.scene).toEqual(tablet.scene)
+    expect(desktop.items).toEqual([{ ...moved, text: revised.text }])
+    desktop.apply(desktop.history(false)!)
+    expect(desktop.items).toEqual([revised])
+    for (const fields of [1, ['note'], ['type'], ['points'], ['__proto__'], ['x', 'x'], [42]])
+      expect(() => readEdits([{ ...move, fields }])).toThrow()
+    expect(() => new TabletDrawing([picture], true).apply(move)).toThrow()
+  })
+
+  it('merges position independently while keeping each plot domain together', () => {
+    const plot = {
+      type: 'plot',
+      expression: 'x',
+      color: 'ink',
+      x: 0,
+      y: 0,
+      width: 200,
+      height: 200,
+      from: -5,
+      to: 5,
+    } as const
+    const desktop = new TabletDrawing([plot], true)
+    const tablet = desktop.fork()
+    const change = tablet.edit(tablet.scene, [{ ...plot, to: -2 }], true)
+    desktop.apply(desktop.edit(desktop.scene, [{ ...plot, x: 50, from: 2 }], false))
+    desktop.apply(readEdits([change])[0])
+    expect(desktop.items).toEqual([{ ...plot, x: 50, to: -2 }])
+  })
+
   it('keeps object identity across a simultaneous deletion, move and new stroke', () => {
     const second = { ...picture, x: 80 }
     const desktop = new TabletDrawing([picture, second], true)

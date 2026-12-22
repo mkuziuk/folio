@@ -610,6 +610,9 @@ test('reconnect merges offline thickness with a desktop color change on the same
     await page.locator('.drawing-board').click()
     await expect(tool(page, 'Stroke thickness')).toBeEnabled()
   }
+  // Picking the current color must not queue a stale replacement of the line.
+  await tool(pad, 'Ink color').click()
+  await tool(pad, 'Use ink').click()
   await tool(pad, 'Stroke thickness').click()
   await tool(pad, '1 px').click()
   await tool(pad, 'Arrow').click()
