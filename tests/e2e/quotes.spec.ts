@@ -41,7 +41,8 @@ test('quotes only the selected part of a reply and returns to it after restartin
   const excerpt = 'is math $x^2 + y^2 = z^2$ [p. 1].'
   await expect(r.button('Preview Codex quote')).toHaveText('“is math…”')
   await r.button('Send question').click()
-  await expect(r.page.locator('.chat-answer')).toHaveCount(2)
+  // A streaming placeholder can appear before the CLI receives the question.
+  await expect(r.page.locator('.chat-answer[aria-busy="false"]')).toHaveCount(2)
   const sent = (await r.audit()).filter((e) => e.type === 'question').at(-1)
   expect(sent.question).toBe('Can you justify this?')
   expect(sent.references).toEqual([

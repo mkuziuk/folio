@@ -117,7 +117,7 @@ test('keeps large inline math within chat and scrolls sideways only when needed'
     .label('Question for Codex')
     .fill('Explain $\\mathrm{Cov}(W_{t_1},W_{t_2},W_{t_3},W_{t_4},W_{t_5},W_{t_6})$ for $W_t$.')
   await r.button('Send question').click()
-  await expect(r.page.locator('.chat-answer')).toHaveCount(1)
+  await expect(r.page.locator('.chat-answer[aria-busy="false"]')).toHaveCount(1)
   await r.ask('Refine the partitions')
   const formulas = r.page.locator('.chat-question .katex')
   const log = r.page.locator('.chat-log')
