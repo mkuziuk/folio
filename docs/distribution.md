@@ -16,7 +16,7 @@ npm run dist
 npm run test:package
 ```
 
-Packages go to `release/files`. macOS requires Apple silicon, Arm64 Node.js and Xcode Command Line Tools. Windows uses Inno Setup 6. Linux uses `dpkg-deb` and GNU tar. Use `xvfb-run -a npm run test:package` on a headless Linux machine.
+Packages go to `release/files`. macOS requires Apple silicon, Arm64 Node.js and Xcode Command Line Tools. Windows uses Inno Setup 6. Linux uses `dpkg-deb` and GNU tar. Use `xvfb-run -a -s '-noreset -screen 0 1600x1200x24' npm run test:package` on a headless Linux machine.
 
 The package tests run offscreen with a temporary library and a simulated Codex CLI. The full `npm run test:e2e` suite requires macOS tools. On macOS or Linux, `node tests/fixtures/cli-access.mjs "$(command -v codex)"` checks the installed CLI with a temporary home and a local test endpoint.
 

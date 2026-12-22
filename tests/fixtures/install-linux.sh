@@ -14,7 +14,12 @@ test "$(readlink -f /usr/bin/folio-reader)" = /opt/folio/Folio
 test -x /opt/folio/Folio
 test "$(stat -c '%a:%u:%g' /opt/folio/chrome-sandbox)" = 4755:0:0
 test -z "$(find /opt/folio -not -type l -perm /022 -print -quit)"
-FOLIO_TEST_APP=/opt/folio xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
+# A restart can briefly disconnect the last X client. Keep this suite's
+# display alive so a new Electron process never races an X server reset.
+test_package() {
+  FOLIO_TEST_APP="$1" xvfb-run -a -s '-noreset -screen 0 1600x1200x24' npm run test:package
+}
+test_package /opt/folio
 
 # Test the archive independently of the DEB's privileged helper.
 portable="$RUNNER_TEMP/Portable app"
@@ -28,7 +33,7 @@ test ! -e /opt/folio/Folio
 test ! -L /usr/bin/folio-reader
 
 if unshare --user --map-root-user --pid --fork true 2>/dev/null; then
-  FOLIO_TEST_APP="$portable/Folio" xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
+  test_package "$portable/Folio"
 else
   echo 'This runner restricts unprivileged namespaces. Testing the system install path.'
 fi
@@ -65,7 +70,7 @@ grep -Fxq 'Name=Rillo' /usr/local/share/applications/folio-reader.desktop
 grep -Fxq 'Icon=/opt/folio-reader/resources/Rillo.png' /usr/local/share/applications/folio-reader.desktop
 cd "$GITHUB_WORKSPACE"
 cmp dist/Rillo.png /opt/folio-reader/resources/Rillo.png
-FOLIO_TEST_APP=/opt/folio-reader xvfb-run -a -s '-screen 0 1600x1200x24' npm run test:package
+test_package /opt/folio-reader
 sudo /opt/folio-reader/uninstall.sh
 test ! -e /opt/folio-reader
 test ! -L /usr/local/bin/folio-reader

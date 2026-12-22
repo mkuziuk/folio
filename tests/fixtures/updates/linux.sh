@@ -28,4 +28,4 @@ DESKTOP
 update-desktop-database "$XDG_DATA_HOME/applications"
 xdg-mime default folio-test.desktop "$mime" inode/directory
 test "$(xdg-mime query default "$mime")" = folio-test.desktop
-xvfb-run -a -s '-screen 0 1600x1200x24' node tests/fixtures/updates/desktop.mjs "$1"
+xvfb-run -a -s '-noreset -screen 0 1600x1200x24' node tests/fixtures/updates/desktop.mjs "$1"

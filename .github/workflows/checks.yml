@@ -51,7 +51,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && !inputs.updates
     name: Test Linux installation on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    # The DEB, extracted archive and system install each run the packaged suite.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
