@@ -237,6 +237,18 @@ test('only keeps nearby and previously used figures running in a long conversati
   await r.button('Scroll to latest reply').click()
   await expect(last).toHaveValue('61')
   await expect(page.locator('iframe[title="Graph only"]')).toHaveCount(0)
+
+  // Closing one plot from its slider must not take focus back from the
+  // next plot's button if both dialogs close before the next paint.
+  const previous = page.locator('button[aria-description="Plot 19"]')
+  await page.locator('button[aria-description="Plot 20"]').press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Plot 20' })).toBeVisible()
+  await last.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await previous.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Plot 19' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(previous).toBeFocused()
 })
 
 test('isolates scripts from the reader, local data and navigation even with Full access', async ({

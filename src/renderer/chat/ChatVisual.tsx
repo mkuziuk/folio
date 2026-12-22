@@ -138,9 +138,9 @@ export const ChatVisual = memo(function ChatVisual({ visual }: { visual: Visual 
     return () => {
       if (!inline.isConnected || !node.isConnected) return
       inline.moveBefore(node, null)
-      // The frame retains focus on its own. If a dialog button had focus,
-      // restore the keyboard position once the dialog has left the DOM.
-      requestAnimationFrame(() => {
+      // The frame retains focus on its own. Restore button focus after
+      // removal, before another figure can open and close in the same frame.
+      queueMicrotask(() => {
         if (document.activeElement === document.body)
           trigger.current?.focus({ preventScroll: true })
       })
