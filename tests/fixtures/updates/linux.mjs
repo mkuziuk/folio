@@ -1,6 +1,7 @@
 // Only run on a disposable Linux desktop inside the GitHub-hosted X server.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
 import {
   copyFileSync,
   existsSync,
@@ -96,8 +97,10 @@ async function rehearse(app, home, file, release) {
     },
     { lib, file, release },
   )
+  console.log('Scheduled restart with the installed application')
   // Playwright closes the current app via app.quit().
   await app.close()
+  console.log('Closed previous application')
 }
 
 export async function updateLinux({ app, page, kind, folder, home, name, local }) {
@@ -139,6 +142,14 @@ export async function updateLinux({ app, page, kind, folder, home, name, local }
   const expected = helper ? ['--disable-internal-agent', helper, file, hash(file)] : null
   if (folder === '/opt/rillo') expected.push(version)
   const marker = join(profile, 'authorized.json')
+  const timeout = setTimeout(() => {
+    console.error('Timeout installing', name, 'in', folder, 'from PID', child.pid)
+    const log = join(profile, 'restart.log')
+    if (existsSync(log)) console.error(read(log).slice(-2000))
+    spawnSync('ps', ['-eo', 'pid,ppid,stat,etime,comm', '--sort=pid'], { stdio: 'inherit' })
+    process.exit(1)
+  }, 100000)
+  timeout.unref()
   // There is no interactive PolicyKit agent on Xvfb. Exercise cancellation
   // in the public UI before accepting exactly one expected installation.
   // The actual installed helper still stages, verifies and installs the file.
@@ -197,5 +208,6 @@ export async function updateLinux({ app, page, kind, folder, home, name, local }
   else assert(!existsSync(marker))
   if (!local) assert(!existsSync(file), 'Left a completed update in the library')
   await observeLinuxRestart(profile, folder, child.pid, version)
+  clearTimeout(timeout)
   return version
 }
