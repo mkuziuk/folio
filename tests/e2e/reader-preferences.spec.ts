@@ -1,4 +1,4 @@
-import { test, expect } from './app'
+import { test, expect, type ReaderApp } from './app'
 
 test('overlays a zoomed PDF without resizing, repainting or turning its pages', async ({
   reader: r,
@@ -343,12 +343,7 @@ test('expands chat past 700 pixels to the whole window and restores the page fro
   await expect(r.sheet(2)).toBeVisible()
 })
 
-test('pans an enlarged PDF first and turns once on the next swipe at the edge', async ({
-  reader: r,
-}) => {
-  await r.size(920, 660)
-  await r.pdf()
-  await expect(r.button('Lock horizontal position')).toHaveCount(0)
+async function zoomWithScrollbars(r: ReaderApp) {
   // Force permanent scrollbars even on Macs that hide them by default.
   await r.page.addStyleTag({
     content: `
@@ -359,14 +354,24 @@ test('pans an enlarged PDF first and turns once on the next swipe at the edge', 
   await r.button('Page zoom').click()
   await r.menu('300%').click()
   const host = r.page.locator('.fixed-host')
-  const x = () => host.evaluate((el) => el.scrollLeft)
-  await expect.poll(x).toBeGreaterThan(40)
+  await expect.poll(() => host.evaluate((el) => el.scrollLeft)).toBeGreaterThan(40)
   // The new horizontal bar reduces the height available for page fit.
   // Let the reader finish its resize pass before starting the pan.
   await host.evaluate(
     () =>
       new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
   )
+}
+
+test('pans an enlarged PDF first and turns once on the next swipe at the edge', async ({
+  reader: r,
+}) => {
+  await r.size(920, 660)
+  await r.pdf()
+  await expect(r.button('Lock horizontal position')).toHaveCount(0)
+  await zoomWithScrollbars(r)
+  const host = r.page.locator('.fixed-host')
+  const x = () => host.evaluate((el) => el.scrollLeft)
   const center = await x()
   await r.page.mouse.move(400, 300)
   await r.page.mouse.wheel(80, 0)
@@ -395,8 +400,7 @@ test('locks the horizontal position across PDF swipes, scrolling, resize and res
 }) => {
   await r.size(920, 660)
   await r.pdf()
-  await r.button('Page zoom').click()
-  await r.menu('300%').click()
+  await zoomWithScrollbars(r)
   const host = () => r.page.locator('.fixed-host')
   const offset = () =>
     host().evaluate((el) => Math.round((el.scrollLeft * 100) / (el.scrollWidth - el.clientWidth)))
@@ -404,6 +408,7 @@ test('locks the horizontal position across PDF swipes, scrolling, resize and res
   await host().evaluate((el) => (el.scrollLeft = (el.scrollWidth - el.clientWidth) / 4))
   await r.button('Lock horizontal position').click()
   await expect(r.button('Unlock horizontal position')).toHaveAttribute('aria-pressed', 'true')
+  await expect.poll(offset).toBe(25)
   await r.page.mouse.move(440, 300)
   await r.page.mouse.wheel(0, 100)
   await expect.poll(() => host().evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
