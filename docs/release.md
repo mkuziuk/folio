@@ -1,8 +1,10 @@
-**Rillo 1.11.1** fixes a problem that could make quick strokes disappear during [tablet writing](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#write-on-a-tablet-preview).
+**Rillo 1.11.2** lets you move around a [tablet note](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#write-on-a-tablet-preview) with one finger while keeping the same zoom.
 
-- Quick strokes stay separate, even when you start the next one before the screen refreshes.
-- On detailed drawings, the tablet spends less time processing save confirmations while you write.
-- On iPad, Rillo handles Apple Pencil taps on the canvas and drawing tools to help prevent missed strokes.
+- With **Draw with finger** off, drag with one finger to move the canvas and write with your pen.
+- Pinch to zoom. Lift one finger and keep dragging with the other to move at the new zoom.
+- Tap the hand to turn finger drawing on. You can then use two fingers to move the canvas.
+
+Panning changes only your tablet’s view. Your drawing, undo history and view on the computer stay in place.
 
 **Already using Rillo?** If the tablet is connected, wait for **Saved to computer** and end the session. Update Rillo on your computer in **Settings → Software Update**, then pair the tablet again on trusted private Wi-Fi.
 

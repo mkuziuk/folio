@@ -159,9 +159,10 @@ export function Guide({ onClose }: { onClose: () => void }) {
       <p>
         On trusted Wi-Fi, turn on Tablet writing in Settings. Choose Write on tablet in a canvas
         note or after selecting an area. Scan the code with your tablet and check that the numbers
-        match before allowing access to this book’s canvases. Tap the hand to draw with a finger.
-        Choose Shared canvas to edit on the computer. Use the arrow beside it or tap the page label
-        on your tablet to switch notes. Back to book keeps the session open.
+        match before allowing access to this book’s canvases. Drag with one finger to move the
+        canvas. Pinch to zoom. Tap the hand to draw with a finger instead. Choose Shared canvas to
+        edit on the computer. Use the arrow beside it or tap the page label on your tablet to switch
+        notes. Back to book keeps the session open.
       </p>
       <p>
         Paste a screenshot into chat, drop a document there, or choose + → Attach files. Select part

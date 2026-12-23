@@ -62,8 +62,7 @@ export function useGestures({
   tool,
   widths,
   color,
-  view,
-  getItems,
+  getBoard,
   selected,
   space,
   setView,
@@ -75,8 +74,7 @@ export function useGestures({
   tool: Instrument
   widths: ToolWidths
   color: Ink
-  view: View
-  getItems: () => CanvasItem[]
+  getBoard: () => { view: View; items: CanvasItem[] }
   selected: number
   space: boolean
   setView: (view: View) => void
@@ -89,6 +87,7 @@ export function useGestures({
   const [active, setActive] = useState(false)
   const touches = useRef(new Map<number, Point>())
   const pinch = useRef<{ mid: Point; span: number; view: View } | undefined>(undefined)
+  const pendingTap = useRef<number | undefined>(undefined)
   const usedPen = useRef(false)
   function fingers() {
     const [a, b] = touches.current.values()
@@ -97,11 +96,15 @@ export function useGestures({
       span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
     }
   }
+  function resetPinch() {
+    pinch.current = touches.current.size === 2 ? { ...fingers(), view: getBoard().view } : undefined
+  }
   const [preview, setPreview] = useState<CanvasItem[]>()
   const [cursor, setCursor] = useState('')
   const eraser = useMemo(() => eraserCursor(widths.eraser), [widths.eraser])
   const handle = (point: Point): 'corner' | 0 | 1 | undefined => {
-    const active = getItems()[selected]
+    const { items, view } = getBoard()
+    const active = items[selected]
     if (!active) return
     if (isSegment(active)) {
       const a = endpoint(active, 0),
@@ -126,37 +129,36 @@ export function useGestures({
     const erasing = e.pointerType === 'pen' && e.button === 5
     if (tablet) {
       e.preventDefault()
+      tablet.hint('')
       if (e.pointerType === 'touch') {
         // Ignore the palm entirely while a stylus owns the gesture.
         if (gesture.current && !touches.current.has(gesture.current.id)) return
         canvas.setPointerCapture(e.pointerId)
         touches.current.set(e.pointerId, localPoint(canvas, e))
         if (touches.current.size > 1) {
+          pendingTap.current = undefined
           cancel()
-          if (touches.current.size === 2) pinch.current = { ...fingers(), view }
-          tablet.hint('')
+          resetPinch()
           return
         }
-        if (!tablet.touch && tool !== 'select' && tool !== 'text') {
-          if (!usedPen.current) tablet.hint('Tap the hand to draw with a finger.')
+        if (!tablet.touch && tool !== 'select') {
+          // Wait for a tap before placing text or showing the finger drawing hint.
+          pendingTap.current = e.pointerId
           return
         }
       } else if (e.pointerType === 'pen') {
         usedPen.current = true
-        if (touches.current.size) cancel()
-        touches.current.clear()
-        pinch.current = undefined
+        if (touches.current.size) cancelAll()
       }
-      tablet.hint('')
     }
     if (gesture.current || !e.isPrimary || (e.button !== 0 && e.button !== 1 && !erasing)) return
     e.preventDefault()
     canvas.focus({ preventScroll: true })
-    const screen = localPoint(canvas, e)
-    const start = screenToPage(screen, view)
     // Another stroke can finish before React renders again. Start from its
     // committed items so a new stroke cannot look like a replacement.
-    const items = getItems()
+    const { items, view } = getBoard()
+    const screen = localPoint(canvas, e)
+    const start = screenToPage(screen, view)
     const base = { id: e.pointerId, start, original: items, result: items }
     if (e.button === 1 || space) {
       gesture.current = { ...base, kind: 'pan', view, start: screen }
@@ -217,6 +219,7 @@ export function useGestures({
   function previewSegment(snap: boolean) {
     const g = gesture.current
     if (g?.kind !== 'segment') return
+    const { view } = getBoard()
     const { shape, index, end, last, start, original } = g
     const adding = index === original.length
     const fixed = endpoint(shape, end === 0 ? 1 : 0)
@@ -242,11 +245,29 @@ export function useGestures({
     setPreview(g.result)
   }
 
+  // Panning is local to the tablet. Use screen pixels so the paper follows
+  // the finger at any zoom, even when one finger lifts after a pinch.
+  function panWithFinger(e: Input) {
+    if (!tablet || tablet.touch || gesture.current || touches.current.size !== 1) return false
+    const previous = touches.current.get(e.pointerId)
+    if (!previous) return false
+    const point = localPoint(e.currentTarget, e)
+    const dx = point.x - previous.x
+    const dy = point.y - previous.y
+    if (pendingTap.current === e.pointerId && Math.hypot(dx, dy) < 4) return true
+    pendingTap.current = undefined
+    touches.current.set(e.pointerId, point)
+    const { view } = getBoard()
+    if (dx || dy) setView({ ...view, x: view.x + dx, y: view.y + dy })
+    return true
+  }
+
   function pointerMove(e: Input) {
     if (touches.current.has(e.pointerId)) {
+      if (panWithFinger(e)) return
       touches.current.set(e.pointerId, localPoint(e.currentTarget, e))
       const start = pinch.current
-      if (start && touches.current.size === 2) {
+      if (start) {
         const { mid, span } = fingers()
         const v = zoomAt(start.view, start.mid, span / start.span)
         setView({ ...v, x: v.x + mid.x - start.mid.x, y: v.y + mid.y - start.mid.y })
@@ -255,6 +276,7 @@ export function useGestures({
     }
     const g = gesture.current
     if (g && g.id !== e.pointerId) return
+    const { view, items } = getBoard()
     const screen = localPoint(e.currentTarget, e)
     const at = screenToPage(screen, view)
     if (!g) {
@@ -265,7 +287,7 @@ export function useGestures({
             ? 'crosshair'
             : grip === 'corner'
               ? 'nwse-resize'
-              : getItems().some((item) => hit(item, at, 4 / view.zoom))
+              : items.some((item) => hit(item, at, 4 / view.zoom))
                 ? 'grab'
                 : '',
         )
@@ -350,12 +372,28 @@ export function useGestures({
     setPreview(undefined)
     return true
   }
+  function cancelAll() {
+    // On blur or pen takeover the browser may never send the finger's up event.
+    const touching = touches.current.size > 0
+    touches.current.clear()
+    pendingTap.current = undefined
+    pinch.current = undefined
+    return cancel() || touching
+  }
+  function endTouch(e: Input) {
+    if (touches.current.delete(e.pointerId)) resetPinch()
+    if (pendingTap.current === e.pointerId) pendingTap.current = undefined
+  }
   function release(e: Input) {
-    if (touches.current.delete(e.pointerId) && touches.current.size < 2) pinch.current = undefined
+    endTouch(e)
     if (gesture.current?.id === e.pointerId) cancel()
   }
   function pointerUp(e: Input) {
-    if (touches.current.delete(e.pointerId) && touches.current.size < 2) pinch.current = undefined
+    if (panWithFinger(e) && pendingTap.current === e.pointerId) {
+      if (tool === 'text') write(screenToPage(localPoint(e.currentTarget, e), getBoard().view))
+      else if (!usedPen.current) tablet?.hint('Tap the hand to draw with a finger.')
+    }
+    endTouch(e)
     const g = gesture.current
     if (!g || g.id !== e.pointerId) return
     if (g.kind !== 'erase') pointerMove(e)
@@ -367,7 +405,7 @@ export function useGestures({
     gesture,
     preview,
     previewSegment,
-    cancel,
+    cancel: cancelAll,
     cursor:
       gesture.current?.kind === 'pan'
         ? 'grabbing'
