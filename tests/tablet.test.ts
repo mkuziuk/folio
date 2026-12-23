@@ -3,7 +3,7 @@ import type { NetworkInterfaceInfo } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { tabletAddresses, TabletSession } from '../src/main/tablet'
-import { defaultWidths, maxStroke } from '../src/shared/canvas'
+import { cropPicture, defaultWidths, fullImage, maxStroke } from '../src/shared/canvas'
 import { readEdits, readTools, TabletDrawing, type TabletEvent } from '../src/shared/tablet'
 import { keyString, newKey, readKey, seal, unseal } from '../src/shared/tabletWire'
 import { TabletConnection } from '../src/tablet/connection'
@@ -151,6 +151,95 @@ describe('tablet ink', () => {
     ])
       expect(() => readEdits([{ ...width, changes }])).toThrow()
     expect(() => new TabletDrawing([picture], true).apply(width)).toThrow()
+  })
+
+  it('sends a crop without image bytes and applies it to the latest image position', () => {
+    const crop = { ...fullImage, top: 0.25 }
+    const desktop = new TabletDrawing([picture], true)
+    const tablet = desktop.fork()
+    const cropped = cropPicture(picture, crop)
+    const edit = tablet.edit(tablet.scene, [cropped], true)
+    expect(edit).toEqual({ type: 'crop', id: -2, target: 1, crop })
+    const moved = { ...picture, x: 25, y: 50 }
+    desktop.apply(desktop.edit(desktop.scene, [moved], false))
+    desktop.apply(readEdits([edit])[0])
+    expect(desktop.items).toEqual([{ ...moved, y: 66, height: 48, crop }])
+    desktop.apply(desktop.history(false)!)
+    expect(desktop.items).toEqual([moved])
+    desktop.apply(desktop.history(true)!)
+    expect(desktop.items).toEqual([cropPicture(moved, crop)])
+    tablet.apply(edit)
+    const restore = tablet.edit(tablet.scene, [picture], true)
+    desktop.apply(readEdits([restore])[0])
+    expect(desktop.items).toEqual([moved])
+    expect(readEdits([add(cropped)])).toEqual([add(cropped)])
+    expect(() => readEdits([{ ...edit, crop: { ...crop, top: 1 } }])).toThrow()
+    expect(() => readEdits([{ ...edit, src: 'unexpected' }])).toThrow()
+    expect(() => readEdits([add({ ...cropped, crop: { ...crop, extra: 1 } })])).toThrow()
+  })
+
+  it('keeps a crop aligned when an offline move or resize arrives in either order', () => {
+    const crop = { ...fullImage, left: 0.25, top: 0.5 }
+    for (const changed of [
+      { ...picture, x: 25, y: 50 },
+      { ...picture, width: 128, height: 128 },
+    ]) {
+      const desktop = new TabletDrawing([picture], true)
+      const tablet = desktop.fork()
+      const cropped = cropPicture(picture, crop)
+      const trim = desktop.edit(desktop.scene, [cropped], false)
+      const move = tablet.edit(tablet.scene, [changed], true)
+      desktop.apply(trim)
+      desktop.apply(readEdits([move])[0])
+      tablet.apply(move)
+      tablet.apply(trim)
+      expect(desktop.items).toEqual([cropPicture(changed, crop)])
+      expect(desktop.scene).toEqual(tablet.scene)
+      desktop.apply(desktop.history(false)!)
+      expect(desktop.items).toEqual([cropped])
+      desktop.apply(desktop.history(true)!)
+      expect(desktop.scene).toEqual(tablet.scene)
+    }
+  })
+
+  it('resizes around the original crop when the other screen reveals the full image', () => {
+    const cropped = cropPicture(picture, { ...fullImage, left: 0.5 })
+    const desktop = new TabletDrawing([cropped], true)
+    const tablet = desktop.fork()
+    const reveal = desktop.edit(desktop.scene, [picture], false)
+    const resize = tablet.edit(tablet.scene, [{ ...cropped, width: 64, height: 128 }], true)
+    desktop.apply(reveal)
+    desktop.apply(readEdits([resize])[0])
+    tablet.apply(resize)
+    tablet.apply(reveal)
+    expect(desktop.items).toEqual([{ ...picture, x: -32, width: 128, height: 128 }])
+    expect(desktop.scene).toEqual(tablet.scene)
+  })
+
+  it('ignores a stale edit that would shrink a cropped image below the canvas limit', () => {
+    const desktop = new TabletDrawing([picture], true)
+    const tablet = desktop.fork()
+    const cropped = cropPicture(picture, { ...fullImage, top: 0.5 })
+    const small = { ...picture, width: 24, height: 24 }
+    const trim = desktop.edit(desktop.scene, [cropped], false)
+    const resize = tablet.edit(tablet.scene, [small], true)
+    desktop.apply(trim)
+    desktop.apply(readEdits([resize])[0])
+    tablet.apply(resize)
+    tablet.apply(trim)
+    expect(desktop.items).toEqual([cropped])
+    expect(tablet.items).toEqual([small])
+    for (const drawing of [desktop, tablet]) {
+      drawing.apply(drawing.history(false)!)
+      expect(drawing.items).toEqual([picture])
+    }
+  })
+
+  it('still rejects an invalid local image move before sending it to the other screen', () => {
+    const drawing = new TabletDrawing([picture], true)
+    const move = drawing.edit(drawing.scene, [{ ...picture, x: 100001 }], true)
+    expect(() => drawing.apply(move)).toThrow()
+    expect(drawing.history(false)).toBeUndefined()
   })
 
   it('keeps a revised label when a move arrives from an offline tablet', () => {

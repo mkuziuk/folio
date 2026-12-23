@@ -99,7 +99,7 @@ createInterface({ input: process.stdin })
         methods: p.dynamicTools.map((t) => t.name),
         drawingTools: p.dynamicTools
           .filter((t) =>
-            ['plot', 'line', 'arrow'].every((name) =>
+            ['plot', 'line', 'arrow', 'crop'].every((name) =>
               t.inputSchema?.properties?.canvas?.items?.properties?.type?.enum?.includes(name),
             ),
           )
@@ -283,6 +283,11 @@ createInterface({ input: process.stdin })
               width: 200,
             },
           ],
+        })
+      if (question === 'Crop the supplied picture')
+        return tool('update_note', {
+          note: 1,
+          canvas: [{ type: 'crop', item: 6, crop: { left: 0.2, top: 0, right: 1, bottom: 0.7 } }],
         })
       if (question === 'Note on selection')
         return tool('add_note', { text: 'On the selected words', color: 'mint' })

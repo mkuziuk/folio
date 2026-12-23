@@ -3,7 +3,9 @@ import {
   isSegment,
   maxStroke,
   type CanvasItem,
+  type Crop,
   type Ink,
+  type Picture,
   type Point,
   type Segment,
   type Stroke,
@@ -12,8 +14,11 @@ import {
 import { clamp } from '../../shared/model'
 import {
   boxFor,
+  cropEdge,
+  cropHandles,
   endpoint,
   hit,
+  inset,
   moveBy,
   rounded,
   replaceAt,
@@ -23,7 +28,6 @@ import {
   segmentEnd,
   type View,
 } from './geometry'
-import { inset } from './paint'
 
 export type Instrument = 'select' | Stroke['type'] | 'text' | 'eraser'
 type Gesture = {
@@ -36,9 +40,17 @@ type Gesture = {
   | { kind: 'segment'; index: number; end: 0 | 1; shape: Segment; last: Point }
   | { kind: 'erase'; last: Point; radius: number }
   | { kind: 'pan' }
+  | { kind: 'crop'; index: number; shape: Picture; edge: keyof Crop }
   | { kind: 'move' | 'resize'; index: number }
 )
 type Input = PointerEvent<HTMLCanvasElement>
+type Grip = 'corner' | keyof Crop | 0 | 1
+
+function gripCursor(grip: Grip) {
+  if (typeof grip === 'number') return 'crosshair'
+  if (grip === 'corner') return 'nwse-resize'
+  return grip === 'left' || grip === 'right' ? 'ew-resize' : 'ns-resize'
+}
 
 export function localPoint(element: HTMLElement, point: { clientX: number; clientY: number }) {
   const box = element.getBoundingClientRect()
@@ -105,7 +117,7 @@ export function useGestures({
   const [preview, setPreview] = useState<CanvasItem[]>()
   const [cursor, setCursor] = useState('')
   const eraser = useMemo(() => eraserCursor(widths.eraser), [widths.eraser])
-  const handle = (point: Point): 'corner' | 0 | 1 | undefined => {
+  const handle = (point: Point): Grip | undefined => {
     const { items, view } = getBoard()
     const active = items[selected]
     if (!active) return
@@ -119,13 +131,27 @@ export function useGestures({
       if (Math.min(d1, d2) <= radius) return d1 < d2 ? 0 : 1
       return
     }
-    const box = boxFor(active)
+    const { x, y, width, height } = boxFor(active)
     const offset = inset / view.zoom
-    if (
-      Math.hypot(point.x - box.x - box.width - offset, point.y - box.y - box.height - offset) <
-      (tablet ? 17 : 11) / view.zoom
-    )
-      return 'corner'
+    const radius = (tablet ? 17 : 11) / view.zoom
+    const corner = Math.hypot(point.x - x - width - offset, point.y - y - height - offset)
+    if (active.type !== 'image') return corner < radius ? 'corner' : undefined
+    // On a small picture the targets can overlap. Keep the centre available
+    // for moving, and let the nearest handle win around the edges.
+    let distance = Math.min(radius, Math.hypot(point.x - x - width / 2, point.y - y - height / 2))
+    let grip: Grip | undefined
+    if (corner < distance) {
+      grip = 'corner'
+      distance = corner
+    }
+    for (const handle of cropHandles(active, view.zoom)) {
+      const d = Math.hypot(point.x - handle.x, point.y - handle.y)
+      if (d < distance) {
+        grip = handle.edge
+        distance = d
+      }
+    }
+    return grip
   }
   function pointerDown(e: Input) {
     const canvas = e.currentTarget
@@ -210,11 +236,12 @@ export function useGestures({
       const shape = items[index]
       if (typeof grip === 'number' && isSegment(shape)) {
         gesture.current = { ...base, kind: 'segment', index, end: grip, shape, last: start }
-        setCursor('crosshair')
+      } else if (typeof grip === 'string' && grip !== 'corner' && shape.type === 'image') {
+        gesture.current = { ...base, kind: 'crop', index, shape, edge: grip }
       } else {
         gesture.current = { ...base, kind: grip === 'corner' ? 'resize' : 'move', index }
-        setCursor(grip === 'corner' ? 'nwse-resize' : 'grabbing')
       }
+      setCursor(grip === undefined ? 'grabbing' : gripCursor(grip))
     }
     setActive(true)
     canvas.setPointerCapture(e.pointerId)
@@ -299,13 +326,11 @@ export function useGestures({
       if (tool === 'select') {
         const grip = handle(at)
         setCursor(
-          typeof grip === 'number'
-            ? 'crosshair'
-            : grip === 'corner'
-              ? 'nwse-resize'
-              : items.some((item) => hit(item, at, 4 / view.zoom))
-                ? 'grab'
-                : '',
+          grip !== undefined
+            ? gripCursor(grip)
+            : items.some((item) => hit(item, at, 4 / view.zoom))
+              ? 'grab'
+              : '',
         )
       }
       return
@@ -322,7 +347,11 @@ export function useGestures({
     }
     const dx = at.x - g.start.x,
       dy = at.y - g.start.y
-    if (g.kind === 'draw') {
+    if (g.kind === 'crop') {
+      const delta = g.edge === 'left' || g.edge === 'right' ? dx : dy
+      const next = Math.abs(delta) * view.zoom < 2 ? g.shape : cropEdge(g.shape, g.edge, delta)
+      g.result = next === g.shape ? g.original : replaceAt(g.original, g.index, next)
+    } else if (g.kind === 'draw') {
       const path = g.stroke.points
       const x = rounded(at.x),
         y = rounded(at.y)

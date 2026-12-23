@@ -33,7 +33,8 @@ Choose **Notes → Add canvas note** or **⌘N → Canvas**. A sketch and Markdo
 [Watch the canvas demo](canvas-notes.webp) · [Figure source and license](credits.md#readme-demos)
 
 - **Pen (P)** and **Highlighter (H)** remember separate thicknesses. Hold **Shift** for straight strokes. **Line (L)** and **Arrow (A)** snap to angles with **Shift**.
-- **Text box (T)** adds labels. **Shift-Return** inserts a line and **Return** finishes. Use **Insert image (I)**, paste or drop a picture.
+- **Text box (T)** adds labels. **Shift-Return** inserts a line and **Return** finishes.
+- Use **Insert image (I)**, paste or drop a picture. Drag an edge handle to crop it or drag back out to reveal the original. The note keeps the full image.
 - **Plot function (G)** previews expressions like `sin(πx/6)` or `exp(-x^2)`. Choose the x range and select **Plot**. Angles use radians.
 - **Select and move (V)** moves objects and resizes them by a corner. Double-click labels and plots to edit. Hold **Space** and drag to pan. Use **+**, **−** and **0** to zoom or fit. Save with **⌘Return**.
 

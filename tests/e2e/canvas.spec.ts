@@ -37,8 +37,10 @@ async function picture(r: ReaderApp, how: 'drop' | 'paste', target = '.drawing-b
     canvas.width = 240
     canvas.height = 140
     const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, 240, 140)
     ctx.fillStyle = '#374ef2'
-    ctx.fillRect(4, 4, 232, 132)
+    ctx.fillRect(40, 0, 200, 100)
     ctx.fillStyle = '#fff'
     ctx.font = '20px sans-serif'
     ctx.fillText('Harbor', 50, 60)
@@ -502,6 +504,102 @@ test('pastes, drops and resizes images without importing books, and rejects inva
   expect((await r.shelf()).books.length).toBe(count)
 })
 
+test('crops pasted margins, resizes the remaining diagram and can reveal the source after restart', async ({
+  reader: r,
+}) => {
+  const book = await startNote(r)
+  await picture(r, 'paste')
+  const hint = r.page.locator('.canvas-hint')
+  await expect(hint).toContainText('crop')
+  const b = (await board(r).boundingBox())!
+  const x = b.width / 2,
+    y = b.height / 2
+  const alpha = (dx: number, dy: number) =>
+    board(r).evaluate(
+      (el, [dx, dy]) => {
+        const c = el as HTMLCanvasElement
+        const scale = c.width / c.clientWidth
+        return c
+          .getContext('2d')!
+          .getImageData(c.width / 2 + dx * scale, c.height / 2 + dy * scale, 1, 1).data[3]
+      },
+      [dx, dy],
+    )
+  // Preview follows the edge, and Escape discards the entire gesture.
+  const mouse = r.page.mouse
+  await mouse.move(b.x + x, b.y + y + 76)
+  await expect(board(r)).toHaveCSS('cursor', 'ns-resize')
+  await mouse.down()
+  await mouse.move(b.x + x, b.y + y + 36)
+  await expect.poll(() => alpha(0, 55)).toBe(0)
+  await r.page.keyboard.press('Escape')
+  await mouse.up()
+  await expect.poll(() => alpha(0, 55)).toBe(255)
+  await drag(r, x, y + 76, x + 20, y + 36)
+  await expect.poll(() => alpha(0, 55)).toBe(0)
+  await r.button('Undo drawing').click()
+  await expect.poll(() => alpha(0, 55)).toBe(255)
+  await r.button('Redo drawing').click()
+  await expect.poll(() => alpha(0, 55)).toBe(0)
+  await board(r).click()
+  await drag(r, x - 126, y - 20, x - 86, y - 20)
+  await board(r).click({ position: { x: x - 100, y } })
+  await expect(hint).toHaveCount(0)
+  await board(r).click()
+  await drag(r, x + 126, y + 36, x + 226, y + 86)
+  await drag(r, x, y, x + 20, y + 10)
+  await r.button('Read').click()
+  const preview = r.page.locator('.read-canvas img')
+  // A scaled-down copy of the full bitmap would still be white here.
+  const red = await preview.evaluate(async (el: HTMLImageElement) => {
+    await el.decode()
+    const ctx = document.createElement('canvas').getContext('2d')!
+    ctx.drawImage(el, 0, 0, 100, 100)
+    return ctx.getImageData(12, 80, 1, 1).data[0]
+  })
+  expect(red).toBeLessThan(100)
+  await r.button('Save').click()
+  await expect(r.button('Read note on page 1')).toBeVisible()
+  const [mark] = await r.marks(book.id)
+  const [image] = await art(r, mark)
+  expect(image).toMatchObject({
+    type: 'image',
+    x: 420,
+    y: 210,
+    width: 300,
+    height: 150,
+    crop: { left: 40 / 240, top: 0, right: 1, bottom: 100 / 140 },
+  })
+  if (image.type !== 'image') throw Error('Expected the cropped image')
+  const file = r.path('diagram.md')
+  await r.saveTo(file)
+  await r.button('Export').click()
+  await expect
+    .poll(async () => {
+      const markdown = await readFile(file, 'utf8').catch(() => '')
+      return markdown.includes(mark.canvas!.preview) && !markdown.includes(image.src)
+    })
+    .toBe(true)
+  await r.restart()
+  await r.open(book.title)
+  await r.button('Read note on page 1').click()
+  await r.button('Edit canvas').click()
+  await board(r).click()
+  await r.button('Zoom canvas in').click()
+  const fit = (await board(r).boundingBox())!
+  const u = fit.width / 2,
+    v = fit.height / 2 + 8 * 1.2
+  await drag(r, u - 186, v, u - 300, v)
+  await drag(r, u - 36, v + 96, u - 36, v + 200)
+  await r.button('Save').click()
+  await expect(board(r)).toHaveCount(0)
+  const [updated] = await r.marks(book.id)
+  expect(updated.id).toBe(mark.id)
+  expect(await art(r, updated)).toEqual([
+    { ...image, crop: undefined, x: 360, width: 360, height: 210 },
+  ])
+})
+
 test('composites live pen strokes on a file image and keeps the view while reading', async ({
   reader: r,
 }) => {
@@ -726,13 +824,28 @@ test('Codex creates an editable canvas, updates the same note, uses shared image
   await expect(r.page.locator('.chat-pane img').last()).toBeVisible()
   await r.ask('Use the supplied picture')
   const [withPhoto] = await r.marks(book.id)
-  expect((await art(r, withPhoto)).at(-1)).toMatchObject({ type: 'image', width: 200, x: 610 })
+  const photo = (await art(r, withPhoto)).at(-1)
+  expect(photo).toMatchObject({ type: 'image', width: 200, x: 610 })
+  await r.ask('Crop the supplied picture')
+  const [trimmed] = await r.marks(book.id)
+  expect(trimmed.id).toBe(withPhoto.id)
+  expect(await art(r, trimmed)).toEqual([
+    ...items,
+    {
+      ...photo,
+      x: 650,
+      width: 160,
+      height: 81.7,
+      crop: { left: 0.2, top: 0, right: 1, bottom: 0.7 },
+    },
+  ])
   await r.button('Add a reference').click()
   await r.page.locator('.add-context > button').filter({ hasText: 'Notes & bookmarks' }).click()
   await r.page.locator('.attach-marks button').first().click()
   await r.ask('Explain this note')
   const question = (await r.audit()).filter((e) => e.type === 'question').at(-1)
   expect(question.images).toBeGreaterThan(0)
+  expect(question.savedNotes[0].canvas).toContain('#6 image [650,120,160,82] crop')
   expect(question.references.some((c: { text: string }) => c.text.includes('Amplitude'))).toBe(true)
   expect(JSON.stringify(question)).not.toContain('base64')
 })

@@ -159,11 +159,12 @@ const noteFields = {
       properties: {
         type: {
           type: 'string',
-          enum: ['text', 'plot', 'image', ...strokeTypes, 'move', 'remove'],
+          enum: ['text', 'plot', 'image', ...strokeTypes, 'crop', 'move', 'remove'],
         },
         item: {
           type: 'integer',
-          description: 'Existing object number in the saved canvas. Required for move and remove.',
+          description:
+            'Existing object number in the saved canvas. Required for crop, move and remove.',
         },
         x: { type: 'number' },
         y: { type: 'number' },
@@ -196,6 +197,19 @@ const noteFields = {
           type: 'integer',
           description:
             'Image only. Number of an attached screenshot, page image, clipping or image reference.',
+        },
+        crop: {
+          type: 'object',
+          description:
+            'Visible edges as fractions of the original image, measured from the top left. Use type crop with item to adjust an existing image in place. With type image, x, y and width place the full image before cropping. Left 0, top 0, right 1, bottom 1 restores it.',
+          additionalProperties: false,
+          required: ['left', 'top', 'right', 'bottom'],
+          properties: {
+            left: { type: 'number' },
+            top: { type: 'number' },
+            right: { type: 'number' },
+            bottom: { type: 'number' },
+          },
         },
         width: { type: 'number', description: 'Plot or image width. Defaults to 420.' },
         height: { type: 'number', description: 'Plot height. Defaults to 270.' },
