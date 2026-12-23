@@ -134,17 +134,7 @@ function drawMask(ctx: Context, mask: Mask, left = 0, top = 0) {
   ctx.drawImage(canvas, 0, 0, width, height, x - left, y - top, width, height)
 }
 
-// Accumulate passes at full strength before applying opacity to their union.
-// Reuse two independent surfaces for fresh and previously applied coverage,
-// touching only the visible bounds of the strokes.
-const masks = new WeakMap<Context, Context>()
-const exclusions = new WeakMap<Context, Context>()
-function coverage(
-  ctx: Context,
-  items: MarkerItem[],
-  { previous, base, occluders }: Coverage & { occluders?: Pictures } = {},
-): Mask | undefined {
-  const strokes = items.filter((item) => 'points' in item)
+function maskBounds(ctx: Context, strokes: Stroke[], base?: Mask) {
   if (!strokes.length) return
   const b = strokeBounds(strokes)
   const { a, d, e, f } = ctx.getTransform()
@@ -154,20 +144,45 @@ function coverage(
   const bottom = Math.max(Math.ceil((b.y + b.height) * d + f), base ? base.y + base.height : 0)
   const width = Math.min(ctx.canvas.width, right) - x
   const height = Math.min(ctx.canvas.height, bottom) - y
-  if (width <= 0 || height <= 0) return
+  if (width > 0 && height > 0) return { x, y, width, height }
+}
 
+// Accumulate passes at full strength before applying opacity to their union.
+// Reuse two independent surfaces for fresh and previously applied coverage,
+// touching only the visible bounds of the strokes.
+const masks = new WeakMap<Context, Context>()
+const exclusions = new WeakMap<Context, Context>()
+function coverage(
+  ctx: Context,
+  items: MarkerItem[],
+  { previous, base, occluders, keep }: Coverage & { occluders?: Pictures; keep?: Mask } = {},
+): Mask | undefined {
+  const bounds =
+    keep ??
+    maskBounds(
+      ctx,
+      items.filter((item) => 'points' in item),
+      base,
+    )
+  if (!bounds) return
+  const { x, y, width, height } = bounds
+  const { a, d, e, f } = ctx.getTransform()
   const cache = occluders ? exclusions : masks
-  let mask = cache.get(ctx)
+  let mask = keep ? keep.canvas.getContext('2d')! : cache.get(ctx)
   if (!mask) {
     mask = document.createElement('canvas').getContext('2d')!
     cache.set(ctx, mask)
   }
   const { canvas } = mask
-  // Grow in blocks to avoid resizing the canvas on every pointer move.
-  if (canvas.width < width) canvas.width = Math.ceil(width / 128) * 128
-  if (canvas.height < height) canvas.height = Math.ceil(height / 128) * 128
+  // Grow in blocks while drawing. Retire a full-board buffer once the
+  // next stroke is much smaller to avoid copying it on every color change.
+  const w = Math.ceil(width / 128) * 128
+  const h = Math.ceil(height / 128) * 128
+  const shrink = canvas.width * canvas.height > 8 * w * h
+  if (shrink || canvas.width < width) canvas.width = w
+  if (shrink || canvas.height < height) canvas.height = h
   mask.save()
-  mask.clearRect(0, 0, width, height)
+  if (!keep) mask.clearRect(0, 0, width, height)
   if (base) drawMask(mask, base, x, y)
   mask.setTransform(a, 0, 0, d, e - x, f - y)
   for (const item of items) {
@@ -314,11 +329,35 @@ export function paint(
   const photos = items.filter((item) => item.type === 'image')
   const overPhoto = (item: CanvasItem) => photos.some((photo) => overlaps(photo, boxFor(item)))
   const highlights = new Map<Ink, MarkerItem[]>()
+  // Replaying the same intersecting strokes at every color change costs
+  // quadratic time. Keep their coverage up to 4 MiB across all colors.
+  const incremental = new Map<Ink, Mask | undefined>()
+  let pixelsLeft = 1024 * 1024
   function previousCoverage(color: Ink, area?: Rect) {
     const history = highlights.get(color)
     if (!history) return
-    const relevant = area ? history.filter((item) => overlaps(area, boxFor(item))) : history
-    return coverage(ctx, relevant, { occluders: pictures })
+    let keep = incremental.get(color)
+    const relevant =
+      area && !keep ? history.filter((item) => overlaps(area, boxFor(item))) : history
+    if (area && relevant.length >= 8 && !incremental.has(color)) {
+      const strokes = items.filter(
+        (s): s is Stroke => s.type === 'highlighter' && s.color === color,
+      )
+      const bounds = maskBounds(ctx, strokes)
+      if (bounds && bounds.width * bounds.height <= pixelsLeft) {
+        const canvas = document.createElement('canvas')
+        canvas.width = bounds.width
+        canvas.height = bounds.height
+        pixelsLeft -= bounds.width * bounds.height
+        keep = { ...bounds, canvas }
+      }
+      incremental.set(color, keep)
+    }
+    if (!keep) return coverage(ctx, relevant, { occluders: pictures })
+    // Once cached, only the newly added strokes and occluders need tracing.
+    coverage(ctx, history, { occluders: pictures, keep })
+    history.length = 0
+    return keep
   }
   const groups: (Marker & { strokes: Stroke[] })[] = []
   function flush() {
@@ -331,8 +370,8 @@ export function paint(
     }
     groups.length = 0
   }
-  // Multiplication on paper and screen in dark mode both commute, even
-  // where colors intersect. Preserve order when a photo uses source-over.
+  // Multiply and screen commute on paper. Keep source-over in stroke
+  // order on photos and avoid spanning distant marks between colors.
   function addHighlight(item: Stroke) {
     const photo = overPhoto(item)
     for (let i = groups.length - 1; i >= 0; i--) {
@@ -341,8 +380,7 @@ export function paint(
         group.strokes.push(item)
         return
       }
-      if ((photo || group.photo) && group.strokes.some((s) => overlaps(boxFor(s), boxFor(item))))
-        break
+      if (photo || group.photo) break
     }
     groups.push({ color: item.color, photo, strokes: [item] })
   }
@@ -385,6 +423,10 @@ export function paint(
       }
     }
   } finally {
+    // A live gesture may still need its color's coverage.
+    for (const [color, mask] of incremental) {
+      if (mask && next?.color !== color) mask.canvas.width = 0
+    }
     ctx.restore()
   }
 }

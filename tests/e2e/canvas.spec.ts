@@ -167,6 +167,19 @@ test('keeps the mix of two highlighter colors on a picture when retracing one co
   expect(await sample()).toEqual(mixed)
   await drag(r, x - 60, y, x + 100, y)
   expect(await sample()).toEqual(mixed)
+  // Repeated color changes reuse cached coverage. An opaque picture
+  // inserted afterwards must clear it for a fresh pass.
+  for (let i = 0; i < 16; i++) {
+    await r.button('Ink color').click()
+    await r.button(i % 2 ? 'Use yellow' : 'Use blue').click()
+    await board(r).click({ position: { x, y } })
+  }
+  expect(await sample()).toEqual(mixed)
+  await picture(r, 'drop')
+  await expect(r.button('Select and move')).toHaveAttribute('aria-pressed', 'true')
+  await board(r).press('h')
+  await drag(r, x - 80, y, x + 80, y)
+  expect(await sample()).toEqual(yellow)
 })
 
 test('remembers each tool width per book and changes selected strokes in one undo step', async ({
