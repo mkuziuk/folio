@@ -181,9 +181,10 @@ export function Guide({ onClose }: { onClose: () => void }) {
         On trusted Wi-Fi, turn on Tablet writing in Settings. Choose Write on tablet in any note or
         tap the tablet icon beside Add note after selecting text or an image. Scan the code and
         check that the numbers match before allowing access to this book’s canvases and clippings.
-        Choose Write on tablet again to switch notes, or tap the page label on the tablet to pick a
-        note. Drag with one finger to move the canvas, pinch to zoom or tap the hand to draw with a
-        finger. Choose Shared canvas to edit on the computer. Back to book keeps the session open.
+        Choose Write on tablet again or tap the tablet’s page label to switch notes. Scroll
+        vertically with one finger. Tap the hand to draw with a finger and scroll with two. Tap the
+        lock beside the zoom percentage to move sideways or pinch to zoom. Choose Shared canvas to
+        edit on the computer. Back to book keeps the session open.
       </p>
       <p>
         Paste a screenshot into chat, drop a document there, or choose + → Attach files. Select part

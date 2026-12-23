@@ -117,6 +117,7 @@ test('tablet writing is opt-in, saves editable ink and keeps the original page',
   const pad = await tablet(r)
   const origin = await pair(r, pad)
   expect(await r.marks(id)).toHaveLength(0)
+  await viewLock(pad).click()
   await expect(pad.getByRole('button', { name: 'Draw with finger' })).toHaveAttribute(
     'aria-pressed',
     'false',
@@ -165,6 +166,7 @@ test('tablet writing is opt-in, saves editable ink and keeps the original page',
   await r.button('Add canvas note').click()
   const again = await tablet(r)
   await pair(r, again)
+  await expect(viewLock(again)).toHaveAttribute('aria-pressed', 'true')
   await expect(again.getByRole('button', { name: 'Draw with finger' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -300,6 +302,7 @@ test('starts a new page without another scan and waits for the pen to lift', asy
   const id = await enable(r)
   const pad = await tablet(r)
   const origin = await pair(r, pad)
+  await viewLock(pad).click()
   await r.go(2)
   await r.button('Show tablet canvas').click()
   await pad.mouse.move(150, 280)
@@ -312,6 +315,7 @@ test('starts a new page without another scan and waits for the pen to lift', asy
   await pad.mouse.move(290, 330, { steps: 10 })
   await pad.mouse.up()
   await expect(pad.locator('header strong')).toContainText('2')
+  await expect(viewLock(pad)).toHaveAttribute('aria-pressed', 'false')
   await expect(pad.getByRole('button', { name: 'Undo' })).toBeDisabled()
   expect(await r.marks(id)).toMatchObject([{ page: 1, type: 'note' }])
   await draw(pad, 320)
@@ -415,6 +419,7 @@ test('a note removed during pairing stays removed and no drawing is sent', async
 })
 
 const tool = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const viewLock = (pad: Page) => tool(pad, 'Lock horizontal scrolling and zoom')
 async function gesture(page: Page, x: number, y: number, u: number, v: number) {
   const box = (await page.locator('.drawing-board').boundingBox())!
   await page.mouse.move(box.x + x, box.y + y)
@@ -466,6 +471,143 @@ async function tabletInput(pad: Page) {
   return { input, touch }
 }
 
+test('the tablet locks horizontal motion and zoom without moving the canvas on toggle', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  const { input, touch } = await tabletInput(pad)
+  const lock = viewLock(pad)
+  const scale = pad.locator('.pad-zoom')
+  await expect(lock).toHaveAttribute('aria-pressed', 'true')
+  await expect(scale).toHaveText('100%')
+  const [x, y] = await position(pad)
+  await touch('touchStart', [300, 320])
+  await touch('touchMove', [390, 260])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([x, y - 60])
+
+  await touch('touchStart', [300, 300], [500, 300])
+  await touch('touchMove', [250, 300], [550, 300])
+  await touch('touchEnd')
+  await expect(scale).toHaveText('100%')
+  expect(await position(pad)).toEqual([x, y - 60])
+
+  const button = (await lock.boundingBox())!
+  await touch('touchStart', [button.x + button.width / 2, button.y + button.height / 2])
+  await touch('touchEnd')
+  await expect(lock).toHaveAttribute('aria-pressed', 'false')
+  expect(await position(pad)).toEqual([x, y - 60])
+  await expect(scale).toHaveText('100%')
+  await touch('touchStart', [300, 320])
+  await touch('touchMove', [390, 260])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([x + 90, y - 120])
+  await touch('touchStart', [300, 300], [500, 300])
+  await touch('touchMove', [250, 300], [550, 300])
+  await expect(scale).toHaveText('150%')
+  const [zoomX, zoomY] = await position(pad)
+
+  // Relock with both fingers down. The next move must not jump back to
+  // the view from the start of the pinch.
+  await lock.press('Enter')
+  await expect(lock).toHaveAttribute('aria-pressed', 'true')
+  expect(await position(pad)).toEqual([zoomX, zoomY])
+  await touch('touchMove', [200, 300], [600, 300])
+  await touch('touchEnd')
+  expect(await position(pad)).toEqual([zoomX, zoomY])
+  await expect(scale).toHaveText('150%')
+  await tool(pad, 'Draw with finger').click()
+  // Both the distance between the fingers and their midpoint change.
+  await touch('touchStart', [300, 300], [500, 300])
+  await touch('touchMove', [225, 380], [675, 380])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([zoomX, zoomY + 80])
+  await expect(scale).toHaveText('150%')
+  await expect(tool(pad, 'Undo drawing')).toBeDisabled()
+  expect(await r.marks(id)).toHaveLength(0)
+
+  await touch('touchStart', [300, 320])
+  await touch('touchMove', [420, 320])
+  await touch('touchEnd')
+  await saved(pad)
+  expect(await itemsFor(r, id)).toMatchObject([{ type: 'pen' }])
+  expect(await position(pad)).toEqual([zoomX, zoomY + 80])
+
+  // With finger drawing on, Text still waits for a tap before editing.
+  // A two-finger scroll must follow the resized canvas, not the old view.
+  await tool(pad, 'Text box').click()
+  await touch('touchStart', [300, 300], [500, 300])
+  await pad.locator('.drawing-board').evaluate((node) => {
+    node.style.width = 'calc(100% - 80px)'
+  })
+  await expect.poll(() => position(pad)).toEqual([zoomX - 40, zoomY + 80])
+  await touch('touchMove', [280, 350], [600, 350])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([zoomX - 40, zoomY + 130])
+  await expect(scale).toHaveText('150%')
+  await expect(pad.locator('.canvas-text')).toHaveCount(0)
+  await touch('touchStart', [300, 320])
+  await touch('touchEnd')
+  await expect(pad.locator('.canvas-text')).toBeFocused()
+  await input.detach()
+})
+
+test('the tablet lock leaves desktop pan and zoom independent on a shared canvas', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await r.button('Show tablet canvas').click()
+  await expect(r.page.locator('.tablet-mirror .drawing-board')).toBeVisible()
+  await expect(viewLock(r.page)).toHaveCount(0)
+  const scroll = (page: Page) =>
+    page.locator('.drawing-board').dispatchEvent('wheel', { deltaX: 45, deltaY: 10 })
+  const [x, y] = await position(pad)
+  await scroll(pad)
+  await expect.poll(() => position(pad)).toEqual([x, y - 10])
+  await r.button('Zoom canvas in').click()
+  await expect(r.button('Actual size')).toHaveText('120%')
+  const [left, top] = await position(r.page)
+  await scroll(r.page)
+  await expect.poll(() => position(r.page)).toEqual([left - 45, top - 10])
+
+  await viewLock(pad).click()
+  await scroll(pad)
+  await expect.poll(() => position(pad)).toEqual([x - 45, y - 20])
+  await viewLock(pad).click()
+  const board = pad.locator('.drawing-board')
+  await board.dispatchEvent('wheel', { ctrlKey: true, deltaY: -35 })
+  await board.press('=')
+  await board.press('0')
+  await scroll(pad)
+  await expect.poll(() => position(pad)).toEqual([x - 45, y - 30])
+  await expect(pad.locator('.pad-zoom')).toHaveText('100%')
+  expect(await position(r.page)).toEqual([left - 45, top - 10])
+  await expect(r.button('Actual size')).toHaveText('120%')
+  expect(await r.marks(id)).toHaveLength(0)
+
+  // Keep the locked view for an image already on screen. Fit the drawing
+  // if the same image arrives outside the viewport.
+  await viewLock(pad).click()
+  await tool(pad, 'Zoom canvas in').click()
+  await viewLock(pad).click()
+  const at = await position(pad)
+  await r.label('Choose canvas image').setInputFiles('resources/icon/Rillo.png')
+  await saved(pad)
+  expect(await position(pad)).toEqual(at)
+  await expect(pad.locator('.pad-zoom')).toHaveText('120%')
+  await r.button('Undo drawing').click()
+  await expect(tool(pad, 'Redo drawing')).toBeEnabled()
+  await board.dispatchEvent('wheel', { deltaY: 1000 })
+  await expect.poll(() => position(pad)).toEqual([at[0], at[1] - 1000])
+  await r.button('Redo drawing').click()
+  await saved(pad)
+  await expect(pad.locator('.pad-zoom')).toHaveText('100%')
+})
+
 test('one finger pans at the current zoom without editing the shared note', async ({
   reader: r,
 }) => {
@@ -474,6 +616,7 @@ test('one finger pans at the current zoom without editing the shared note', asyn
   await pair(r, pad)
   const { input, touch } = await tabletInput(pad)
   const scale = tool(pad, 'Actual size')
+  await viewLock(pad).click()
   await tool(pad, 'Zoom canvas in').click()
   await expect(scale).toHaveText('120%')
   const [x, y] = await position(pad)
@@ -516,6 +659,7 @@ test('a finger can keep moving after a pinch without placing text', async ({ rea
   const id = await enable(r)
   const pad = await tablet(r)
   await pair(r, pad)
+  await viewLock(pad).click()
   await tool(pad, 'Text box').click()
   const [x, y] = await position(pad)
   await pad.locator('.drawing-board').evaluate((node: HTMLCanvasElement) => {
@@ -850,6 +994,7 @@ test('the tablet can select, move, recolor, label, plot and insert a picture int
   const pad = await tablet(r)
   await pair(r, pad)
   await r.button('Show tablet canvas').click()
+  await viewLock(pad).click()
   for (const name of [
     'Select and move',
     'Pen',

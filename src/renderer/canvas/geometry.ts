@@ -185,6 +185,19 @@ export function overlaps(a: Rect, b: Rect, pad = 0) {
   )
 }
 
+// Leave room for the drawing tools and zoom controls.
+export function objectOverflow(object: Rect, view: View, width: number, height: number) {
+  const left = object.x * view.zoom + view.x,
+    top = object.y * view.zoom + view.y
+  return Math.max(
+    0,
+    28 - left,
+    left + object.width * view.zoom - width + 28,
+    72 - top,
+    top + object.height * view.zoom - height + 60,
+  )
+}
+
 /** Place a pasted image or a new plot close to the middle without covering a
  * previous sketch. Explicit drops and edits keep their exact coordinates. */
 export function placeObject<T extends Rect & CanvasItem>(
@@ -213,15 +226,7 @@ export function placeObject<T extends Rect & CanvasItem>(
     )
   }
   const cost = (p: Point) => {
-    const left = p.x * view.zoom + view.x,
-      top = p.y * view.zoom + view.y
-    const overflow = Math.max(
-      0,
-      28 - left,
-      left + object.width * view.zoom - width + 28,
-      72 - top,
-      top + object.height * view.zoom - height + 60,
-    )
+    const overflow = objectOverflow({ ...object, ...p }, view, width, height)
     return { overflow, score: overflow * 10 + Math.hypot(p.x - x, p.y - y) * view.zoom }
   }
   const best = candidates.sort((a, b) => cost(a).score - cost(b).score)[0]

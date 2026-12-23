@@ -43,8 +43,8 @@ Use trusted private Wi-Fi. The tablet page loads over local HTTP, so someone con
 
 1. Enable **Settings → Tablet writing**. Select text, a highlight, an image or an area and click the [tablet icon beside Add note](tablet-selection.png). You can also choose **Write on tablet** in [Read](tablet-read.png), Edit or [Canvas](tablet-continue.png).
 2. Scan the code or copy the pairing link. Match all six digits on both screens before choosing **Allow tablet**. **Save and allow** also saves your draft or clipping. Invitations expire after two minutes.
-3. Write with the pen. Drag one finger to move the canvas and pinch to zoom. Tap the hand for finger drawing, then use two fingers to move. Choose **Shared canvas** on the computer to draw together or **Back to book** to read.
-4. Choose **Write on tablet** on another note to save your edits and switch without scanning again. For an image, **Add to p. …** appends it to the current canvas instead.
+3. Write with the pen and scroll vertically with one finger. Tap the hand to draw with a finger and scroll with two. To move sideways or pinch to zoom, tap the lock beside the zoom percentage. Tap it again to lock the new view on the tablet only.
+4. On the computer, choose **Shared canvas** to draw together or **Back to book** to read. Choose **Write on tablet** on another note to save your edits and switch without scanning again. For an image, **Add to p. …** appends it to the current canvas instead.
 5. Tap the [page label on the tablet](tablet-picker.png) or the arrow beside **Shared canvas** to switch notes. Newly saved notes appear even before you draw. Blank canvases stay in the list for this session and join Notes with the first stroke.
 6. Wait for **Saved to computer**, then **End session**. Leaving the book or disabling tablet writing ends access. If disconnected, keep the tab open and reconnect within five minutes or download a picture. Reloading can lose pending edits.
 
