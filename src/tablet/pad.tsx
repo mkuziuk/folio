@@ -20,6 +20,8 @@ import {
   Hand,
   ImagePlus,
   Layers,
+  Lock,
+  LockOpen,
   Maximize,
   Minus,
   Monitor,
@@ -182,6 +184,7 @@ function PadControls({
   removeSelected,
   touch,
   toggleTouch,
+  navigationHint,
   typing,
   finish,
   hint,
@@ -203,12 +206,14 @@ function PadControls({
       <Icon size={id === 'line' ? 19 : 22} />
     </Tool>
   )
-  const locked = connection.paused || connection.closing || connection.switching
+  const { paused, closing, switching, viewLocked } = connection
+  const busy = importing || paused || closing || switching
+  const percent = Math.round(scale * 100) + '%'
   if (connection.ended) return null
   return (
     <>
       {more && <div className="dismiss-tools" onPointerDown={() => setMore(false)} />}
-      <div className="bar" role="toolbar" aria-label="Drawing tools" inert={importing || locked}>
+      <div className="bar" role="toolbar" aria-label="Drawing tools" inert={busy}>
         {tools.slice(0, 4).map(instrument)}
         <div className={'extra-tools' + (more ? ' expanded' : '')}>
           {extra.map(instrument)}
@@ -293,7 +298,7 @@ function PadControls({
       </div>
       {actions &&
         createPortal(
-          <div className="pad-actions" inert={importing || locked}>
+          <div className="pad-actions" inert={busy}>
             <Tool label="Draw with finger" pressed={touch} onClick={toggleTouch}>
               <Hand size={21} />
             </Tool>
@@ -307,19 +312,32 @@ function PadControls({
           </div>,
           actions,
         )}
-      <div className="pad-zoom" inert={importing || locked}>
-        <Tool label="Zoom canvas out" onClick={() => zoom(1 / 1.2)}>
-          <Minus size={17} />
-        </Tool>
-        <Tool label="Actual size" onClick={() => zoom(1 / scale)}>
-          {Math.round(scale * 100)}%
-        </Tool>
-        <Tool label="Zoom canvas in" onClick={() => zoom(1.2)}>
-          <Plus size={17} />
-        </Tool>
-        <hr />
-        <Tool label="Fit drawing" onClick={fit}>
-          <Maximize size={18} />
+      <div className="pad-zoom" inert={busy}>
+        {viewLocked ? (
+          <span>{percent}</span>
+        ) : (
+          <>
+            <Tool label="Zoom canvas out" onClick={() => zoom(1 / 1.2)}>
+              <Minus size={17} />
+            </Tool>
+            <Tool label="Actual size" onClick={() => zoom(1 / scale)}>
+              {percent}
+            </Tool>
+            <Tool label="Zoom canvas in" onClick={() => zoom(1.2)}>
+              <Plus size={17} />
+            </Tool>
+            <hr />
+            <Tool label="Fit drawing" onClick={fit}>
+              <Maximize size={18} />
+            </Tool>
+          </>
+        )}
+        <Tool
+          label="Lock horizontal scrolling and zoom"
+          pressed={viewLocked}
+          onClick={() => connection.toggleViewLock()}
+        >
+          {viewLocked ? <Lock size={18} /> : <LockOpen size={18} />}
         </Tool>
       </div>
       {(active || typing) && (
@@ -354,11 +372,7 @@ function PadControls({
               : touch
                 ? 'Draw with a finger or pen'
                 : 'Write with your pen'}
-          <small>
-            {touch
-              ? 'Use two fingers to move and zoom.'
-              : 'Drag with one finger to move. Pinch to zoom.'}
-          </small>
+          <small>{navigationHint}</small>
         </div>
       )}
       {hint && (
@@ -450,6 +464,7 @@ function Board({ drawing }: { drawing: TabletDrawing }) {
       <ActionBar value={bar}>
         <CanvasBoard
           visible
+          viewLocked={connection.viewLocked}
           start={drawing.items}
           controls={PadControls}
           live={{

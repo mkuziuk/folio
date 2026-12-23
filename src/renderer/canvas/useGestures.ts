@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   isSegment,
   maxStroke,
@@ -35,7 +35,7 @@ type Gesture = {
   | { kind: 'draw'; stroke: Stroke }
   | { kind: 'segment'; index: number; end: 0 | 1; shape: Segment; last: Point }
   | { kind: 'erase'; last: Point; radius: number }
-  | { kind: 'pan'; view: View }
+  | { kind: 'pan' }
   | { kind: 'move' | 'resize'; index: number }
 )
 type Input = PointerEvent<HTMLCanvasElement>
@@ -81,7 +81,7 @@ export function useGestures({
   select: (index: number) => void
   write: (point: Point) => void
   commit: (items: CanvasItem[]) => void
-  tablet?: { touch: boolean; hint: (message: string) => void }
+  tablet?: { touch: boolean; viewLocked: boolean; hint: (message: string) => void }
 }) {
   const gesture = useRef<Gesture | null>(null)
   const [active, setActive] = useState(false)
@@ -99,6 +99,8 @@ export function useGestures({
   function resetPinch() {
     pinch.current = touches.current.size === 2 ? { ...fingers(), view: getBoard().view } : undefined
   }
+  // A lock change during a pinch starts from the current fingers and view.
+  useLayoutEffect(resetPinch, [tablet?.viewLocked])
   const [preview, setPreview] = useState<CanvasItem[]>()
   const [cursor, setCursor] = useState('')
   const eraser = useMemo(() => eraserCursor(widths.eraser), [widths.eraser])
@@ -161,7 +163,7 @@ export function useGestures({
     const start = screenToPage(screen, view)
     const base = { id: e.pointerId, start, original: items, result: items }
     if (e.button === 1 || space) {
-      gesture.current = { ...base, kind: 'pan', view, start: screen }
+      gesture.current = { ...base, kind: 'pan', start: screen }
       setCursor('grabbing')
     } else if (erasing || tool === 'eraser') {
       gesture.current = {
@@ -245,8 +247,18 @@ export function useGestures({
     setPreview(g.result)
   }
 
-  // Panning is local to the tablet. Use screen pixels so the paper follows
-  // the finger at any zoom, even when one finger lifts after a pinch.
+  // Translate in screen pixels at any scale. A locked pinch follows only
+  // the vertical motion of the midpoint, without zooming about either finger.
+  function pan(view: View, from: Point, to: Point, factor = 1) {
+    const locked = tablet?.viewLocked
+    const base = locked || factor === 1 ? view : zoomAt(view, from, factor)
+    const x = locked ? base.x : base.x + (to.x - from.x)
+    const y = base.y + (to.y - from.y)
+    const current = getBoard().view
+    if (x !== current.x || y !== current.y || base.zoom !== current.zoom)
+      setView({ x, y, zoom: base.zoom })
+  }
+
   function panWithFinger(e: Input) {
     if (!tablet || tablet.touch || gesture.current || touches.current.size !== 1) return false
     const previous = touches.current.get(e.pointerId)
@@ -257,8 +269,7 @@ export function useGestures({
     if (pendingTap.current === e.pointerId && Math.hypot(dx, dy) < 4) return true
     pendingTap.current = undefined
     touches.current.set(e.pointerId, point)
-    const { view } = getBoard()
-    if (dx || dy) setView({ ...view, x: view.x + dx, y: view.y + dy })
+    pan(getBoard().view, previous, point)
     return true
   }
 
@@ -269,8 +280,7 @@ export function useGestures({
       const start = pinch.current
       if (start) {
         const { mid, span } = fingers()
-        const v = zoomAt(start.view, start.mid, span / start.span)
-        setView({ ...v, x: v.x + mid.x - start.mid.x, y: v.y + mid.y - start.mid.y })
+        pan(start.view, start.mid, mid, span / start.span)
         return
       }
     }
@@ -295,7 +305,8 @@ export function useGestures({
       return
     }
     if (g.kind === 'pan') {
-      setView({ ...g.view, x: g.view.x + screen.x - g.start.x, y: g.view.y + screen.y - g.start.y })
+      pan(view, g.start, screen)
+      g.start = screen
       return
     }
     if (g.kind === 'segment') {

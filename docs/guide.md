@@ -43,7 +43,7 @@ Use trusted private Wi-Fi. The tablet page loads over local HTTP, so someone con
 
 1. Enable **Settings → Tablet writing**. Open a canvas or select a diagram and choose **Write on tablet**.
 2. Scan the code or copy the pairing link. Match all six digits on both screens before choosing **Allow tablet**. **Save and allow** also saves your draft or clipping. Invitations expire after two minutes.
-3. Write with the pen. Drag one finger to move the canvas and pinch to zoom. Tap the hand for finger drawing, then use two fingers to move.
+3. Write with the pen and scroll vertically with one finger. Tap the hand to draw with a finger and scroll with two. To move sideways or pinch to zoom, tap the lock beside the zoom percentage. Tap it again to lock the new view on the tablet only.
 4. On the computer, choose **Shared canvas** to draw together or **Back to book** to read. **Select area → Add to p. …** sends a clipping. Tap the tablet’s page label to switch notes or start a new canvas.
 5. Wait for **Saved to computer**, then **End session**. Leaving the book or disabling tablet writing ends access. If disconnected, keep the tab open and reconnect within five minutes or download a picture. Reloading can lose pending edits.
 

@@ -44,6 +44,9 @@ export class TabletConnection {
   closing = false
   paused = false
   version = 0
+  // Keep the view lock for this tablet session, including canvas switches.
+  // Unlike the drawing tools it never travels to the computer.
+  viewLocked = true
   tools: TabletTools = { pen: 'ink', highlighter: 'yellow', touch: false }
   ended = ''
   code = ''
@@ -261,6 +264,11 @@ export class TabletConnection {
     this.choices = undefined
     this.socket.send(seal(this.key, { type: 'choose', key, version: this.version }))
     this.waitForReply()
+    this.changed()
+  }
+
+  toggleViewLock() {
+    this.viewLocked = !this.viewLocked
     this.changed()
   }
 
