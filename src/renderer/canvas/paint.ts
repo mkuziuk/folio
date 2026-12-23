@@ -1,6 +1,23 @@
-import { isSegment, type CanvasItem, type Ink, type Plot, type Stroke } from '../../shared/canvas'
+import {
+  isSegment,
+  type CanvasItem,
+  type Ink,
+  type Picture,
+  type Plot,
+  type Rect,
+  type Stroke,
+} from '../../shared/canvas'
 import { samplePlot } from '../../shared/plot'
-import { boxFor, endpoint, font, lineHeight, overlaps, strokePath, type View } from './geometry'
+import {
+  boxFor,
+  endpoint,
+  extent,
+  font,
+  lineHeight,
+  overlaps,
+  strokePath,
+  type View,
+} from './geometry'
 
 type Context = CanvasRenderingContext2D
 export type Pictures = Map<string, HTMLImageElement>
@@ -50,21 +67,13 @@ export function paperInk(color: Ink, dark: boolean, overPhoto = false) {
   const hidden = dark ? color === 'black' : color === 'white'
   return inkColor(hidden && !overPhoto ? 'ink' : color, dark)
 }
-function drawStroke(ctx: Context, item: Stroke, dark: boolean, overPhoto: boolean) {
-  const { size, color, type } = item
+function traceStroke(ctx: Context, item: Stroke) {
   const points = strokePath(item)
-  ctx.save()
-  const marker = type === 'highlighter'
-  // Blend over existing ink without obscuring fine lines or type.
-  if (marker)
-    ctx.globalCompositeOperation = overPhoto ? 'source-over' : dark ? 'screen' : 'multiply'
-  ctx.strokeStyle = ctx.fillStyle = marker ? markers[color] : paperInk(color, dark, overPhoto)
-  ctx.globalAlpha = marker ? (dark ? 0.39 : 0.46) : 1
-  ctx.lineWidth = size
+  ctx.lineWidth = item.size
   ctx.lineJoin = ctx.lineCap = 'round'
   ctx.beginPath()
   if (points.length === 2) {
-    ctx.arc(points[0], points[1], size / 2, 0, Math.PI * 2)
+    ctx.arc(points[0], points[1], item.size / 2, 0, Math.PI * 2)
     ctx.fill()
   } else {
     ctx.moveTo(points[0], points[1])
@@ -78,6 +87,105 @@ function drawStroke(ctx: Context, item: Stroke, dark: boolean, overPhoto: boolea
     ctx.lineTo(points.at(-2)!, points.at(-1)!)
     ctx.stroke()
   }
+}
+
+function drawInk(ctx: Context, item: Stroke, dark: boolean, overPhoto: boolean) {
+  ctx.save()
+  ctx.globalAlpha = 1
+  ctx.strokeStyle = ctx.fillStyle = paperInk(item.color, dark, overPhoto)
+  traceStroke(ctx, item)
+  ctx.restore()
+}
+
+type Marker = { color: Ink; photo: boolean }
+type Mask = Rect & { canvas: HTMLCanvasElement }
+// The base can be extended before blending. Previous coverage is already
+// visible beneath other items, so it must be subtracted instead.
+type Coverage = { base?: Mask; previous?: Mask }
+type MarkerItem = Stroke | Picture | Plot
+
+function strokeBounds(strokes: Stroke[]) {
+  return strokes.length === 1 ? boxFor(strokes[0]) : extent(strokes)
+}
+
+function drawMask(ctx: Context, mask: Mask, left = 0, top = 0) {
+  const { canvas, x, y, width, height } = mask
+  ctx.drawImage(canvas, 0, 0, width, height, x - left, y - top, width, height)
+}
+
+// Accumulate passes at full strength before applying opacity to their union.
+// Reuse two independent surfaces for fresh and previously applied coverage,
+// touching only the visible bounds of the strokes.
+const masks = new WeakMap<Context, Context>()
+const exclusions = new WeakMap<Context, Context>()
+function coverage(
+  ctx: Context,
+  items: MarkerItem[],
+  { previous, base, occluders }: Coverage & { occluders?: Pictures } = {},
+): Mask | undefined {
+  const strokes = items.filter((item) => 'points' in item)
+  if (!strokes.length) return
+  const b = strokeBounds(strokes)
+  const { a, d, e, f } = ctx.getTransform()
+  const x = Math.max(0, Math.min(Math.floor(b.x * a + e), base?.x ?? Infinity))
+  const y = Math.max(0, Math.min(Math.floor(b.y * d + f), base?.y ?? Infinity))
+  const right = Math.max(Math.ceil((b.x + b.width) * a + e), base ? base.x + base.width : 0)
+  const bottom = Math.max(Math.ceil((b.y + b.height) * d + f), base ? base.y + base.height : 0)
+  const width = Math.min(ctx.canvas.width, right) - x
+  const height = Math.min(ctx.canvas.height, bottom) - y
+  if (width <= 0 || height <= 0) return
+
+  const cache = occluders ? exclusions : masks
+  let mask = cache.get(ctx)
+  if (!mask) {
+    mask = document.createElement('canvas').getContext('2d')!
+    cache.set(ctx, mask)
+  }
+  const { canvas } = mask
+  // Grow in blocks to avoid resizing the canvas on every pointer move.
+  if (canvas.width < width) canvas.width = Math.ceil(width / 128) * 128
+  if (canvas.height < height) canvas.height = Math.ceil(height / 128) * 128
+  mask.save()
+  mask.clearRect(0, 0, width, height)
+  if (base) drawMask(mask, base, x, y)
+  mask.setTransform(a, 0, 0, d, e - x, f - y)
+  for (const item of items) {
+    if ('points' in item) {
+      mask.strokeStyle = mask.fillStyle = markers[item.color]
+      traceStroke(mask, item)
+    } else {
+      // A pasted image or a graph can hide earlier ink. Knock out only the
+      // covered pixels so a later highlighter still works over that content.
+      const { x, y, width, height } = item
+      mask.globalCompositeOperation = 'destination-out'
+      if (item.type === 'image') {
+        const image = occluders?.get(item.src)
+        if (image) mask.drawImage(image, x, y, width, height)
+      } else {
+        mask.beginPath()
+        roundedRect(mask, x, y, width, height, Math.min(width, height) * 0.05)
+        mask.fill()
+      }
+      mask.globalCompositeOperation = 'source-over'
+    }
+  }
+  if (previous) {
+    mask.resetTransform()
+    mask.globalCompositeOperation = 'destination-out'
+    drawMask(mask, previous, x, y)
+  }
+  mask.restore()
+  return { canvas, x, y, width, height }
+}
+
+function blend(ctx: Context, mask: Mask | undefined, dark: boolean, photo: boolean) {
+  if (!mask) return
+  ctx.save()
+  ctx.resetTransform()
+  ctx.imageSmoothingQuality = 'high'
+  ctx.globalCompositeOperation = photo ? 'source-over' : dark ? 'screen' : 'multiply'
+  ctx.globalAlpha = dark ? 0.39 : 0.46
+  drawMask(ctx, mask)
   ctx.restore()
 }
 
@@ -175,13 +283,59 @@ function graph(ctx: Context, plot: Plot, dark: boolean) {
   ctx.restore()
 }
 
-export function paint(ctx: Context, items: CanvasItem[], pictures: Pictures, dark: boolean) {
+export function paint(
+  ctx: Context,
+  items: CanvasItem[],
+  pictures: Pictures,
+  dark: boolean,
+  next?: Marker,
+): (Marker & Coverage) | undefined {
   const photos = items.filter((item) => item.type === 'image')
   const overPhoto = (item: CanvasItem) => photos.some((photo) => overlaps(photo, boxFor(item)))
+  const highlights = new Map<Ink, MarkerItem[]>()
+  function previousCoverage(color: Ink, area?: Rect) {
+    const history = highlights.get(color)
+    if (!history) return
+    const relevant = area ? history.filter((item) => overlaps(area, boxFor(item))) : history
+    return coverage(ctx, relevant, { occluders: pictures })
+  }
+  const groups: (Marker & { strokes: Stroke[] })[] = []
+  function flush() {
+    for (const { color, photo, strokes } of groups) {
+      const previous = previousCoverage(color, strokeBounds(strokes))
+      blend(ctx, coverage(ctx, strokes, { previous }), dark, photo)
+      const history = highlights.get(color) ?? []
+      history.push(...strokes)
+      highlights.set(color, history)
+    }
+    groups.length = 0
+  }
+  // Independent marks can share a layer. Leave the order of every
+  // intersection with a different color or blend mode untouched.
+  function addHighlight(item: Stroke) {
+    const photo = overPhoto(item)
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const group = groups[i]
+      if (group.color === item.color && group.photo === photo) {
+        group.strokes.push(item)
+        return
+      }
+      if (group.strokes.some((s) => overlaps(boxFor(s), boxFor(item)))) break
+    }
+    groups.push({ color: item.color, photo, strokes: [item] })
+  }
   ctx.save()
   try {
     ctx.imageSmoothingQuality = 'high'
     for (const item of items) {
+      if (item.type === 'highlighter') {
+        addHighlight(item)
+        continue
+      }
+      if (groups.length) flush()
+      if (item.type === 'image' || item.type === 'plot') {
+        for (const history of highlights.values()) history.push(item)
+      }
       if (item.type === 'image') {
         const img = pictures.get(item.src)
         if (img) ctx.drawImage(img, item.x, item.y, item.width, item.height)
@@ -193,7 +347,20 @@ export function paint(ctx: Context, items: CanvasItem[], pictures: Pictures, dar
         for (const [i, line] of text.split('\n').entries())
           ctx.fillText(line, x, y + (i + 0.5) * size * lineHeight)
       } else if (item.type === 'plot') graph(ctx, item, dark)
-      else drawStroke(ctx, item, dark, overPhoto(item))
+      else drawInk(ctx, item, dark, overPhoto(item))
+    }
+    // Keep a compatible trailing group opaque during a gesture. Rasterize
+    // older coverage once, so pointer moves only trace the new stroke.
+    const last = groups.at(-1)
+    const group =
+      next && last?.color === next.color && last.photo === next.photo ? groups.pop() : undefined
+    flush()
+    if (next) {
+      return {
+        ...next,
+        base: group && coverage(ctx, group.strokes),
+        previous: previousCoverage(next.color),
+      }
     }
   } finally {
     ctx.restore()
@@ -201,10 +368,14 @@ export function paint(ctx: Context, items: CanvasItem[], pictures: Pictures, dar
 }
 
 export const inset = 6
-// Reuse a single backing surface per board. Store only an immutable scene
-// while drawing, so a long sketch costs one compositing
-// pass per pointer move instead of retracing every earlier stroke.
-type Layer = { bitmap: HTMLCanvasElement; scene?: CanvasItem[]; view?: View; dark?: boolean }
+// Cache the immutable scene and its trailing marker coverage during a stroke.
+type Layer = {
+  bitmap: HTMLCanvasElement
+  scene?: CanvasItem[]
+  view?: View
+  dark?: boolean
+  pending?: Marker & Coverage
+}
 const layers = new WeakMap<HTMLCanvasElement, Layer>()
 
 export function paintBoard(
@@ -236,10 +407,14 @@ export function paintBoard(
       layers.set(canvas, layer)
     }
     const { bitmap } = layer
+    const next = last.type === 'highlighter' ? last.color : undefined
+    const photo = base.some((item) => item.type === 'image' && overlaps(item, boxFor(last)))
     if (
       layer.scene !== base ||
       layer.view !== view ||
       layer.dark !== dark ||
+      layer.pending?.color !== next ||
+      (next && layer.pending?.photo !== photo) ||
       bitmap.width !== width ||
       bitmap.height !== height
     ) {
@@ -249,21 +424,21 @@ export function paintBoard(
       back.resetTransform()
       back.clearRect(0, 0, width, height)
       transform(back)
-      paint(back, base, pictures, dark)
+      layer.pending = paint(back, base, pictures, dark, next ? { color: next, photo } : undefined)
       layer.scene = base
       layer.view = view
       layer.dark = dark
     }
     ctx.drawImage(bitmap, 0, 0)
     transform(ctx)
-    drawStroke(
-      ctx,
-      last,
-      dark,
-      base.some((item) => item.type === 'image' && overlaps(item, boxFor(last))),
-    )
+    if (layer.pending) {
+      blend(ctx, coverage(ctx, [last], layer.pending), dark, photo)
+    } else drawInk(ctx, last, dark, photo)
   } else {
-    if (layer) layer.scene = undefined
+    if (layer) {
+      layer.scene = undefined
+      layer.pending = undefined
+    }
     transform(ctx)
     paint(ctx, items, pictures, dark)
   }

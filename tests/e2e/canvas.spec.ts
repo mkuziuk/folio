@@ -26,6 +26,14 @@ async function drag(r: ReaderApp, x: number, y: number, u: number, v: number) {
   await mouse.move(b.x + u, b.y + v, { steps: 10 })
   await mouse.up()
 }
+function pixelsAt(r: ReaderApp, ...points: [number, number][]) {
+  return board(r).evaluate((el, points) => {
+    const c = el as HTMLCanvasElement
+    const ctx = c.getContext('2d')!
+    const ratio = c.width / c.clientWidth
+    return points.map(([x, y]) => [...ctx.getImageData(x * ratio, y * ratio, 1, 1).data])
+  }, points)
+}
 async function picture(r: ReaderApp, how: 'drop' | 'paste', target = '.drawing-board') {
   await r.page.locator(target).evaluate(async (el, method) => {
     const canvas = document.createElement('canvas')
@@ -51,6 +59,98 @@ async function picture(r: ReaderApp, how: 'drop' | 'paste', target = '.drawing-b
     }
   }, how)
 }
+
+test('keeps self-crossings and separate highlighter passes even while drawing and after restart', async ({
+  reader: r,
+}) => {
+  const book = await startNote(r)
+  const b = (await board(r).boundingBox())!
+  const mouse = r.page.mouse
+  const x = b.width / 2,
+    y = b.height / 2
+  const move = (dx: number, dy = 0) => mouse.move(b.x + x + dx, b.y + y + dy)
+  // Sample the single pass, its self-intersection, the overlap and the extension.
+  const samples = () => pixelsAt(r, [x - 130, y], [x - 70, y], [x, y], [x + 120, y])
+  await board(r).press('h')
+  await move(-180)
+  await mouse.down()
+  await move(40)
+  await move(40, -80)
+  await move(-70, -80)
+  await move(-70, 80)
+  await expect.poll(async () => (await pixelsAt(r, [x - 70, y + 50]))[0][3]).toBeGreaterThan(0)
+  const [single] = await samples()
+  expect(single[3]).toBeGreaterThan(90)
+  expect(single[3]).toBeLessThan(128)
+  const first = [single, single, single, [0, 0, 0, 0]]
+  await expect.poll(samples).toEqual(first)
+  await mouse.up()
+  await r.button('Stroke thickness').click()
+  await r.button('36 px').click()
+  await move(-20)
+  await mouse.down()
+  await move(180)
+  const both = [single, single, single, single]
+  await expect.poll(samples).toEqual(both)
+  await mouse.up()
+  await expect.poll(samples).toEqual(both)
+  await r.button('Undo drawing').click()
+  await expect.poll(samples).toEqual(first)
+  await r.button('Redo drawing').click()
+  await expect.poll(samples).toEqual(both)
+  await r.button('Save').click()
+  await expect(r.button('Read note on page 1')).toBeVisible()
+  await r.restart()
+  const [mark] = await r.marks(book.id)
+  expect(await art(r, mark)).toMatchObject([
+    { type: 'highlighter', color: 'yellow', size: 24 },
+    { type: 'highlighter', color: 'yellow', size: 36 },
+  ])
+  await r.open(book.title)
+  await r.button('Read note on page 1').click()
+  await r.button('Edit canvas').click()
+  await expect.poll(samples).toEqual(both)
+  await board(r).click({ position: { x: x + 120, y } })
+  await r.button('Ink color').click()
+  await r.button('Use blue').click()
+  const edited = await samples()
+  expect(edited[0]).toEqual(single)
+  expect(edited[2][3]).toBeGreaterThan(single[3])
+  expect(edited[3]).not.toEqual(single)
+  await board(r).press('Delete')
+  await expect.poll(samples).toEqual(first)
+})
+
+test('keeps the mix of two highlighter colors on a picture when retracing one color', async ({
+  reader: r,
+}) => {
+  await startNote(r)
+  const x = 180,
+    y = 180
+  const sample = () => pixelsAt(r, [x - 50, y], [x, y])
+  // A highlight hidden behind the dropped image must not block a fresh pass.
+  await board(r).press('h')
+  await drag(r, x - 65, y, x - 35, y)
+  await picture(r, 'drop')
+  await expect(r.button('Select and move')).toHaveAttribute('aria-pressed', 'true')
+  const original = await sample()
+  await board(r).press('h')
+  await drag(r, x - 80, y, x + 80, y)
+  const yellow = await sample()
+  expect(yellow[0]).not.toEqual(original[0])
+  await r.button('Ink color').click()
+  await r.button('Use blue').click()
+  await drag(r, x, y - 45, x, y + 45)
+  const mixed = await sample()
+  expect(mixed[0]).toEqual(yellow[0])
+  expect(mixed[1]).not.toEqual(yellow[1])
+  await r.button('Ink color').click()
+  await r.button('Use yellow').click()
+  await board(r).click({ position: { x, y } })
+  expect(await sample()).toEqual(mixed)
+  await drag(r, x - 60, y, x + 100, y)
+  expect(await sample()).toEqual(mixed)
+})
 
 test('remembers each tool width per book and changes selected strokes in one undo step', async ({
   reader: r,
