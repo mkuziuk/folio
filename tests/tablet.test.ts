@@ -266,6 +266,28 @@ async function start() {
   return { origin, url, key, invitation, connect, reply, pair }
 }
 
+async function connectedPad() {
+  const { origin, invitation } = await start()
+  vi.stubGlobal('location', new URL('/#' + keyString(invitation), origin))
+  vi.stubGlobal('history', { replaceState() {} })
+  vi.stubGlobal('document', new EventTarget())
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
+  vi.stubGlobal(
+    'WebSocket',
+    class extends WebSocket {
+      constructor(url: string) {
+        super(url, { origin })
+      }
+    },
+  )
+  const pad = new TabletConnection()
+  pad.start(() => {})
+  await vi.waitFor(() => expect(pad.code).toHaveLength(6))
+  session.approve(pad.code, 'note', page)
+  await vi.waitFor(() => expect(pad.drawing).toBeDefined())
+  return pad
+}
+
 describe('local tablet host', () => {
   it('prefers physical private IPv4 addresses and only binds to a listed address', async () => {
     const nic = (address: string, internal = false) =>
@@ -361,27 +383,10 @@ describe('local tablet host', () => {
   })
 
   it('confirms queued strokes after a lost receipt without applying them again', async () => {
-    const { origin, invitation } = await start()
-    vi.stubGlobal('location', new URL('/#' + keyString(invitation), origin))
-    vi.stubGlobal('history', { replaceState() {} })
-    vi.stubGlobal('document', new EventTarget())
-    vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
-    vi.stubGlobal(
-      'WebSocket',
-      class extends WebSocket {
-        constructor(url: string) {
-          super(url, { origin })
-        }
-      },
-    )
-    const pad = new TabletConnection()
+    const pad = await connectedPad()
     const desktop = new TabletDrawing(page.items, false)
     const edits = () => events.filter((e) => e.type === 'edit')
     try {
-      pad.start(() => {})
-      await vi.waitFor(() => expect(pad.code).toHaveLength(6))
-      session.approve(pad.code, 'note', page)
-      await vi.waitFor(() => expect(pad.drawing).toBeDefined())
       for (let i = 0; i < 21; i++)
         pad.edit({ type: 'add', id: -2 - i, item: { ...ink, points: [i, 42] } })
       expect(pad.pending).toBe(21)
@@ -401,6 +406,31 @@ describe('local tablet host', () => {
       }
       expect(pad.drawing!.scene).toEqual(desktop.scene)
       expect(pad.drawing!.undo).toEqual(desktop.undo)
+    } finally {
+      pad.finish('Done')
+    }
+  })
+
+  it('keeps the previous page locked if the connection drops just after agreeing to switch', async () => {
+    const pad = await connectedPad()
+    try {
+      pad.list()
+      await vi.waitFor(() => expect(events.at(-1)?.type).toBe('list'))
+      await session.change('second', () => {
+        window.dispatchEvent(new Event('offline'))
+        return { ...page, page: 8, items: [] }
+      })
+      expect(pad.connected).toBe(false)
+      expect(pad.paused).toBe(true)
+      pad.edit(stroke)
+      expect(pad.pending).toBe(0)
+      window.dispatchEvent(new Event('online'))
+      await vi.waitFor(() => expect(pad.version).toBe(2))
+      expect(pad.paused).toBe(false)
+      expect(pad.drawing!.items).toEqual([])
+      pad.edit(stroke)
+      await vi.waitFor(() => expect(events.at(-1)?.type).toBe('edit'))
+      expect(pad.pending).toBe(1)
     } finally {
       pad.finish('Done')
     }

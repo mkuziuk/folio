@@ -1,12 +1,15 @@
 import type { Mark } from '../../shared/model'
 import {
   canvasOnly,
+  sameNote,
   pageSize,
   TabletDrawing,
   type CanvasChoice,
   type CanvasList,
   type DrawingEdit,
+  type NoteSnapshot,
   type Scene,
+  type TabletHandoff,
 } from '../../shared/tablet'
 import type { CanvasItem } from '../../shared/canvas'
 import type { Pictures } from '../canvas/paint'
@@ -22,6 +25,59 @@ export type BookCanvases = {
 type Write = { scene: Scene } & (
   { seq: number; actions?: never } | { actions: DrawingEdit[]; seq?: never }
 )
+
+// Keep the stored position for conflict checks. The page the reader shows
+// can be different after resizing or reflowing a book.
+export function tabletNote(
+  mark: Mark,
+  page: number,
+  pdf: boolean,
+  original?: Mark,
+  changed = false,
+): TabletHandoff {
+  return {
+    mark,
+    page,
+    pdf,
+    save: changed || (!original && !!(mark.note || mark.image || mark.canvas)),
+    original: original && {
+      note: original.note,
+      color: original.color,
+      page: original.page,
+      offset: original.offset,
+      revision: original.canvas?.key,
+    },
+  }
+}
+
+export async function prepareTablet(target: TabletHandoff) {
+  const { mark } = target
+  if (mark.canvas) {
+    const { readCanvas } = await import('../canvas/document')
+    return { target, items: await readCanvas(mark) }
+  }
+  if (mark.image && !target.original?.revision) {
+    const { pictureFrom, canvasNote } = await import('../canvas/document')
+    const { center } = await import('../canvas/geometry')
+    const clipping = await pictureFrom(mark.image, center)
+    const items = [clipping]
+    // Keep a saved clipping as an image until it gains ink, even if its
+    // private text was edited just before sharing.
+    if (target.original) return { target: { ...target, clipping }, items }
+    const canvas = await canvasNote(items)
+    return { target: { ...target, mark: { ...mark, canvas } }, items }
+  }
+  return { target, items: [] }
+}
+
+function noteKind(mark: Mark, draft: boolean): CanvasChoice['kind'] {
+  if (mark.canvas) return 'Drawing'
+  if (mark.answerId) return 'Saved answer'
+  if (mark.image) return 'Clipping'
+  if (mark.quote || mark.span || mark.boxes?.length)
+    return mark.note || draft ? 'Passage note' : 'Highlight'
+  return mark.note ? 'Page note' : 'Blank canvas'
+}
 
 // Keep the picker small even on a book with hundreds of illustrated notes.
 // Only reduced copies of canvas previews travel to the other screen.
@@ -39,8 +95,13 @@ async function thumbnail(preview: string) {
 
 export class SharedNote {
   drawing: TabletDrawing
+  mark: Mark
+  page: number
+  readonly pdf: boolean
   private readonly keys = new Map<string, string>()
   private readonly anchors = new Map<string, Mark>()
+  // Empty canvases belong only to this session until their first stroke.
+  private readonly drafts = new Map<string, Mark>()
   private readonly previews = new Map<string, string>()
   private readonly pictures: Pictures = new Map()
   private readonly queue: Write[] = []
@@ -53,15 +114,18 @@ export class SharedNote {
 
   constructor(
     readonly id: string,
-    public mark: Mark,
-    public page: number,
-    readonly pdf: boolean,
+    target: TabletHandoff,
     items: CanvasItem[],
     private book: () => BookCanvases,
     private changed: () => void,
     private error: (error: unknown) => void,
   ) {
+    const { mark, page, pdf } = target
+    this.mark = mark
+    this.page = page
+    this.pdf = pdf
     this.drawing = new TabletDrawing(items, !!mark.canvas && canvasOnly(mark))
+    if (!target.original && !target.save) this.drafts.set(mark.id, mark)
   }
 
   get pending() {
@@ -80,10 +144,27 @@ export class SharedNote {
 
   async list(offset = 0): Promise<CanvasList> {
     const { marks, blank, pageFor } = this.book()
-    const others = marks.filter(
-      (m) => m.id !== this.mark.id && m.bookId === this.mark.bookId && m.canvas,
-    )
-    const all = [this.mark, ...others]
+    const notes = new Map(this.drafts)
+    for (const mark of marks) {
+      if (mark.bookId === this.mark.bookId && mark.type !== 'bookmark') notes.set(mark.id, mark)
+    }
+    notes.delete(this.mark.id)
+    const all = [this.mark, ...[...notes.values()].sort((a, b) => b.created - a.created)]
+    // Use the reflowed page, but measure only the visible rows. Number
+    // otherwise identical notes without exposing their text or quotes.
+    const rows = all.slice(offset, offset + pageSize).map((mark) => ({
+      mark,
+      page: mark === this.mark ? this.page : pageFor(mark),
+      kind: noteKind(mark, this.drafts.has(mark.id)),
+    }))
+    const numbers = new Map<Mark, number>()
+    const groups = Map.groupBy(rows, ({ page, kind }) => page + ':' + kind)
+    for (const group of groups.values()) {
+      if (group.length > 1 && group[0].kind !== 'Drawing')
+        group
+          .sort((a, b) => a.mark.created - b.mark.created)
+          .forEach(({ mark }, i) => numbers.set(mark, i + 1))
+    }
     // Bind New to the position printed on the button, even if the reader
     // turns a page while the tablet's picker stays open.
     const add = blank && { key: crypto.randomUUID(), page: blank.page }
@@ -92,7 +173,7 @@ export class SharedNote {
       this.anchors.set(add.key, blank.create())
     }
     const choices: CanvasChoice[] = []
-    for (const mark of all.slice(offset, offset + pageSize)) {
+    for (const { mark, page, kind } of rows) {
       const { canvas } = mark
       let preview = canvas && this.previews.get(canvas.key)
       if (canvas && !preview) {
@@ -103,16 +184,16 @@ export class SharedNote {
           this.previews.set(canvas.key, preview)
         }
       }
-      const active = mark.id === this.mark.id
       choices.push({
         key: this.key(mark),
-        page: active ? this.page : pageFor(mark),
-        active,
-        label:
-          canvas?.label
-            ?.split(/ · |\n/, 1)[0]
-            .trim()
-            .slice(0, 90) || 'Blank canvas',
+        page,
+        active: mark.id === this.mark.id,
+        kind,
+        number: numbers.get(mark),
+        label: canvas?.label
+          ?.split(/ · |\n/, 1)[0]
+          .trim()
+          .slice(0, 90),
         preview,
       })
     }
@@ -122,11 +203,14 @@ export class SharedNote {
   async select(key: string) {
     const anchor = this.anchors.get(key)
     if (anchor) return this.switchTo(undefined, anchor)
-    const found = this.book().marks.find(
-      (m) => m.bookId === this.mark.bookId && m.canvas && this.keys.get(m.id) === key,
+    const { marks, pageFor } = this.book()
+    const found = marks.find(
+      (m) => m.bookId === this.mark.bookId && m.type !== 'bookmark' && this.keys.get(m.id) === key,
     )
-    if (!found) throw new Error('This canvas is no longer available.')
-    return this.switchTo(found)
+    if (found) return this.switchTo(found)
+    const draft = Array.from(this.drafts.values()).find((m) => this.keys.get(m.id) === key)
+    if (!draft) throw new Error('This note is no longer available.')
+    return this.handoff(tabletNote(draft, pageFor(draft), this.pdf))
   }
 
   setWriting(active: boolean) {
@@ -168,6 +252,8 @@ export class SharedNote {
         if (this.closed) return
         this.book().reflect(this.mark.id, saved)
         this.mark = saved ?? { ...this.mark, canvas: undefined }
+        if (saved) this.drafts.delete(saved.id)
+        else this.drafts.set(this.mark.id, this.mark)
       }
     } catch (e) {
       if (!this.closed) {
@@ -198,7 +284,8 @@ export class SharedNote {
           }
         })
       await this.saving
-      if (!this.closed) await change()
+      if (this.closed) throw new Error('This tablet session has ended.')
+      await change()
     } finally {
       this.changing = false
       this.idle = undefined
@@ -207,46 +294,48 @@ export class SharedNote {
   }
 
   async switchTo(existing?: Mark, anchor?: Mark) {
-    if (existing?.id === this.mark.id) return
-    if (this.offline) throw new Error('Reconnect the tablet to switch canvases.')
     const { pageFor, blank } = this.book()
     const mark = existing ?? anchor ?? blank?.create()
-    if (!mark || mark.bookId !== this.mark.bookId || (existing && !existing.canvas))
-      throw new Error('Choose a canvas in this book.')
-    const page = existing ? pageFor(mark) : mark.page
+    if (!mark) throw new Error('Choose a note in this book.')
+    if (mark.id === this.mark.id) return
+    return this.handoff(tabletNote(mark, existing ? pageFor(mark) : mark.page, this.pdf, existing))
+  }
+
+  async handoff(draft: TabletHandoff) {
+    if (this.offline) throw new Error('Reconnect the tablet to switch notes.')
     await this.transition(async () => {
-      const items = mark.canvas
-        ? await window.rillo.getCanvas(mark.bookId, mark.id, mark.canvas.key)
-        : []
-      if (this.closed) return
-      const next = await window.rillo.changeTablet(
-        this.id,
-        mark.canvas
-          ? { type: 'open', id: mark.id, revision: mark.canvas.key, page, pdf: this.pdf }
-          : { type: 'blank', mark, page, pdf: this.pdf },
-      )
+      const { target, items } = await prepareTablet(draft)
+      const next = await window.rillo.changeTablet(this.id, { type: 'handoff', ...target })
       this.anchors.clear()
-      this.page = page
+      this.page = target.page
       this.mark = next
       this.drawing = new TabletDrawing(items, !!next.canvas && canvasOnly(next))
       this.pictures.clear()
+      if (target.save) this.book().reflect(next.id, next)
+      else if (!target.original) this.drafts.set(next.id, next)
     })
   }
 
   // Keep the tablet's viewport and undo history when only the private
   // text changes. A move, a replacement drawing or removing the last
   // bit of text changes the shared page or its blank-canvas rules.
-  async revise(mark: Mark, revision: string | null, textOnly: boolean) {
+  async revise(mark: Mark, revision: string | null, original?: NoteSnapshot) {
     await this.transition(async () => {
+      // The tablet may have picked an open editor's note in the meantime.
+      // New ink is independent of private text, color and placement.
+      if (original && !sameNote(this.mark, original))
+        throw new Error('This note changed. Reopen it before saving.')
+      const textOnly = !!original && !mark.canvas?.items && (mark.canvas?.key ?? null) === revision
       if (
         textOnly &&
-        this.mark.note &&
-        mark.note &&
+        !canvasOnly(this.mark) &&
+        !canvasOnly(mark) &&
         this.mark.page === mark.page &&
         this.mark.offset === mark.offset
       ) {
         const { id, note, color } = mark
         this.mark = await window.rillo.changeTablet(this.id, { type: 'text', id, note, color })
+        this.drafts.delete(id)
         this.book().reflect(id, this.mark)
         return
       }
@@ -262,6 +351,7 @@ export class SharedNote {
       const items = next.canvas ? (mark.canvas?.items ?? this.drawing.items) : []
       this.mark = next
       this.page = page
+      this.drafts.delete(next.id)
       this.drawing = new TabletDrawing(items, !!next.canvas && canvasOnly(next))
       this.book().reflect(mark.id, next)
     })

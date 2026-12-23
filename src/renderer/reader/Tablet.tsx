@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, useReducer } from 'react'
 import { Check, ChevronDown, Copy, Layers, Tablet, WifiOff } from 'lucide-react'
-import type { CanvasItem } from '../../shared/canvas'
 import { errorMessage, type Mark } from '../../shared/model'
 import {
   type TabletEvent,
@@ -11,12 +10,11 @@ import {
 import { CanvasList } from '../canvas/CanvasList'
 import { Busy, Modal, Pop, useCurrent } from '../components/UI'
 import { useApp } from '../state'
-import { SharedNote, type BookCanvases } from './tabletSession'
+import { prepareTablet, SharedNote, type BookCanvases } from './tabletSession'
 import './tablet.css'
 
 const SharedEditor = lazy(() => import('./SharedEditor'))
-type Handoff = TabletHandoff & { items: CanvasItem[] }
-export type AllowTablet = (id: string, code: string, handoff: Handoff) => Promise<void>
+export type WriteOnTablet = (target: TabletHandoff, mirror?: boolean) => Promise<boolean>
 
 function SwitchCanvas({ session, compact = false }: { session: SharedNote; compact?: boolean }) {
   const { error } = useApp()
@@ -79,28 +77,32 @@ export function useTablet(
   const [session, show] = useState<SharedNote>()
   const [, refresh] = useReducer((x) => x + 1, 0)
   const [mirror, setMirror] = useState(false)
-  const allow: AllowTablet = async (id, code, { items, ...target }) => {
-    const { mark, page, pdf } = target
-    const current = new SharedNote(
-      id,
-      mark,
-      page,
-      pdf,
-      items,
-      () => callbacks.current.book,
-      refresh,
-      error,
-    )
+  const [request, setRequest] = useState<{
+    target: TabletHandoff
+    resolve: (allowed: boolean) => void
+  }>()
+  async function allow(id: string, code: string, draft: TabletHandoff) {
+    const { target, items } = await prepareTablet(draft)
+    const current = new SharedNote(id, target, items, () => callbacks.current.book, refresh, error)
     live.current = current
     try {
       current.mark = await window.rillo.allowTablet(id, code, target)
-      if (target.save) book.reflect(mark.id, current.mark)
+      if (target.save) book.reflect(target.mark.id, current.mark)
       if (live.current === current) show(current)
     } catch (e) {
       if (live.current === current) live.current = undefined
       throw e
     }
   }
+
+  // useMarks puts the latest edit first. Refresh an open picker when a
+  // highlight becomes a note, without reloading previews for every stroke.
+  const latest = book.marks[0]
+  const other = latest?.id === session?.mark.id ? undefined : latest
+  useEffect(() => {
+    if (session)
+      void window.rillo.tabletPicker(session.id, { type: 'notesChanged' }).catch(() => {})
+  }, [session, book.marks.length, other, session?.mark.type])
 
   useEffect(() => {
     async function receive(event: TabletEvent) {
@@ -183,31 +185,63 @@ export function useTablet(
         .catch(error)
     } else setMirror(true)
   }
-  async function save(mark: Mark, expected?: string | null, textOnly = false) {
+  async function save(mark: Mark, expected?: string | null, original?: Mark) {
     const current = live.current
     if (!current || current.mark.id !== mark.id) return callbacks.current.book.put(mark, expected)
     try {
-      await current.revise(mark, expected ?? null, textOnly && !mark.canvas?.items)
+      await current.revise(mark, expected ?? null, original)
       return true
     } catch (e) {
       callbacks.current.error(e)
       return false
     }
   }
+  const write: WriteOnTablet = async (target, showCanvas = false) => {
+    if (!session) return new Promise((resolve) => setRequest({ target, resolve }))
+    const active = target.mark.id === session.mark.id
+    if (active) {
+      if (target.save) {
+        await session.revise(target.mark, target.original?.revision ?? null, target.original)
+      }
+    } else await session.handoff(target)
+    if (live.current !== session) return false
+    if (showCanvas || active) setMirror(true)
+    else alert('Opened on tablet')
+    return true
+  }
+  function finishPairing(allowed: boolean) {
+    request?.resolve(allowed)
+    setRequest(undefined)
+  }
   return {
-    allow,
+    write,
+    pairing: request && (
+      <PairTablet
+        cancel={() => finishPairing(false)}
+        done={() => finishPairing(true)}
+        allow={(id, code) => allow(id, code, request.target)}
+        saving={request.target.save}
+      />
+    ),
     open,
     save,
-    create: () => {
-      if (session)
-        void session
-          .switchTo()
-          .then(() => {
-            if (live.current === session) setMirror(true)
-          })
-          .catch(error)
-    },
+    create:
+      session && !session.offline
+        ? () =>
+            void session
+              .switchTo()
+              .then(() => {
+                if (live.current === session) setMirror(true)
+              })
+              .catch(error)
+        : undefined,
     mark: session?.mark.id,
+    recolor: session
+      ? (color: Mark['color']) => {
+          const { mark } = session
+          void save({ ...mark, color }, mark.canvas?.key ?? null, mark)
+        }
+      : undefined,
     add:
       session && !session.offline && !session.changing
         ? {
@@ -255,15 +289,13 @@ export function useTablet(
   }
 }
 
-export function PairTablet({
-  prepare,
+function PairTablet({
   allow,
   saving,
   cancel,
   done,
 }: {
-  prepare: () => Promise<Handoff>
-  allow: AllowTablet
+  allow: (id: string, code: string) => Promise<void>
   saving: boolean
   cancel: () => void
   done: () => void
@@ -315,8 +347,7 @@ export function PairTablet({
     if (!invitation || busy) return
     setBusy(true)
     try {
-      const handoff = await prepare()
-      await allow(invitation.id, code, handoff)
+      await allow(invitation.id, code)
       owner.current = ''
       done()
     } catch (e) {
@@ -353,8 +384,9 @@ export function PairTablet({
             {code.slice(0, 3)} {code.slice(3)}
           </strong>
           <p>
-            Check that the codes match. This tablet can view and edit canvas notes in this book
-            until you end the session. Text notes and the book stay on this computer.
+            Check that the codes match. This tablet can choose notes by page, view clippings and
+            edit canvases in this book until you end the session. Note text and the book stay on
+            this computer.
           </p>
         </>
       ) : (
@@ -382,7 +414,7 @@ export function PairTablet({
             </label>
           )}
           <p className="tablet-info">
-            Share this book’s canvas notes over local HTTP. The code expires in two minutes.
+            Share this book’s canvases over local HTTP. The code expires in two minutes.
           </p>
         </>
       )}

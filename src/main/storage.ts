@@ -733,12 +733,16 @@ export class Storage {
     if (!row) throw new Error('This canvas changed or was removed. Reopen the note.')
     return rowValue<CanvasItem[]>(row)
   }
+  // A saved note must survive deletion of the chat its image came from.
+  resolveMarkImage(mark: Mark) {
+    return mark.image?.startsWith('rillo:')
+      ? { ...mark, image: this.readImage(mark.image, mark.bookId) }
+      : mark
+  }
   putMark(mark: Mark, expectedCanvas?: string | null) {
     this.sync.invalidateRecords()
     this.book(mark.bookId)
-    // A saved note must survive deletion of the chat its image came from.
-    if (mark.image?.startsWith('rillo:'))
-      mark = { ...mark, image: this.readImage(mark.image, mark.bookId) }
+    mark = this.resolveMarkImage(mark)
     // Keep original images and vectors out of the reader's initial marks query.
     // A book or note deletion cascades to its artwork. Recoloring a highlight
     // updates the metadata without replacing the row and losing that artwork.
