@@ -100,8 +100,6 @@ jobs:
       attestations: read
     env:
       RILLO_TEST_UPGRADE: ${{ inputs.baseline }}
-      BASE_COMMIT: 25a7849c7f8950e138ec7dc65a46bd06d9dcc6ae
-      RILLO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.11.3' }}
     strategy:
       fail-fast: false
       matrix:
@@ -121,6 +119,7 @@ jobs:
           node-version: 26
           architecture: ${{ matrix.arch }}
           cache: npm
+      - run: node tests/fixtures/updates/baseline.mjs
       - run: npm ci
       # Test library restoration before the new packages have attestations.
       # Published and candidate runs use the in-app updater instead.
@@ -196,8 +195,6 @@ jobs:
       attestations: read
     env:
       RILLO_TEST_UPGRADE: ${{ inputs.baseline }}
-      BASE_COMMIT: 25a7849c7f8950e138ec7dc65a46bd06d9dcc6ae
-      RILLO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.11.3' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -208,6 +205,7 @@ jobs:
           architecture: arm64
           cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
           package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+      - run: node tests/fixtures/updates/baseline.mjs
       - run: npm ci
       - name: Require a disposable Mac with no installed reader
         shell: bash

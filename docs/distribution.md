@@ -21,7 +21,9 @@ Run `node scripts/icon-art.mjs` after changing the [launcher artwork](../resourc
 
 ## Releases
 
-Update the npm version, [Mac instructions](install.md#build-on-your-mac), README, [release notes](release.md) and upgrade baseline. Push the reviewed release branch. On the maintainer’s Apple silicon Mac, start the [package and upgrade rehearsals](../scripts/rehearse-release.mjs) in separate terminals. Leave both running.
+Check the latest published tag with `gh release view --json tagName --jq .tagName`. Fetch the tag and pin its version and full commit in [the upgrade tests](../tests/fixtures/updates/baseline.mjs). Keep earlier pins. The tests choose the newest pinned version older than the checkout.
+
+Update the npm version and lockfile without tagging. Update the [Mac instructions](install.md#build-on-your-mac), README and [release notes](release.md). Push the reviewed release branch. On the maintainer’s Apple silicon Mac, use `nvm use` and start the [package and upgrade rehearsals](../scripts/rehearse-release.mjs) in separate terminals. Leave both running.
 
 ```sh
 npm run release:rehearse
@@ -32,7 +34,7 @@ Windows and Linux start immediately on GitHub. Each command gives GitHub two min
 
 Set `RILLO_MAC_WAIT_SECONDS` to change the wait (0–840 seconds). Use `0` to skip the hosted Mac, for example `RILLO_MAC_WAIT_SECONDS=0 npm run release:rehearse`. Each local job uses its own VM. On a smaller Mac, run the commands one at a time.
 
-Wait for both commands to pass on Apple silicon and both x64 and Arm64 on Windows and Linux. Merge the reviewed PR and push the matching `vX.Y.Z` tag. The tag can reuse all nine tested downloads for up to two days when it points to the rehearsed commit or a merge whose second parent is that commit and whose Git tree is identical. A changed tree, missing package or expired rehearsal triggers a full native build.
+Wait for both commands to pass on Apple silicon and both x64 and Arm64 on Windows and Linux. Merge the reviewed PR with a merge commit. Verify that its second parent is the rehearsed commit and `git diff --exit-code HEAD^2 HEAD` is clean on the merge. Push the matching `vX.Y.Z` tag within two days. The tag can reuse all nine tested downloads on that merge or the exact rehearsed commit. A changed tree, missing package or expired rehearsal triggers a full native build.
 
 The tag run checks the version, verifies the artifact digests and compares all nine SHA-256 checksums with the rehearsal. Any mismatch stops publication. Only a tag push creates [build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) and publishes. To test reuse on a branch without publishing, run `gh workflow run release.yml --ref "$(git branch --show-current)" -f verify_rehearsal=true`. This check fails if there is no match.
 
@@ -50,16 +52,22 @@ The [updater](../src/main/updates/release.ts) matches the asset digest to GitHub
 
 ### Testing a public upgrade
 
-Pin the previous version and commit in [Checks](../.github/workflows/checks.yml). Before tagging, `npm run release:upgrades` checks upgrades from the previous release and the Linux restart paths. For a fully hosted run, use the two branch commands below instead. Run both tagged checks after publication.
+Before tagging, `npm run release:upgrades` checks upgrades from the previous release and the Linux restart paths. For a fully hosted run, use the two branch commands below instead.
 
 ```sh
 gh workflow run checks.yml --ref "$(git branch --show-current)" -f updates=true -f baseline=previous-to-checkout
 gh workflow run checks.yml --ref "$(git branch --show-current)" -f updates=true -f baseline=linux-restart
-gh workflow run checks.yml --ref v1.11.4 -f updates=true -f baseline=published
-gh workflow run checks.yml --ref v1.11.4 -f updates=true -f baseline=candidate
 ```
 
-Test library restoration from 1.11.3 against the checkout. After publication, exercise the in-app updater from 1.11.3 and a disposable candidate build. Check the PDF, page, notes, editable strokes, chats, drafts and access settings.
+After publication, verify the release assets and run both tagged checks from the released checkout.
+
+```sh
+tag="v$(node -p 'require("./package.json").version')"
+gh workflow run checks.yml --ref "$tag" -f updates=true -f baseline=published
+gh workflow run checks.yml --ref "$tag" -f updates=true -f baseline=candidate
+```
+
+Verify that updates from the previous release and a disposable candidate build restore the PDF, page, notes, editable strokes, chats, drafts and access settings.
 
 ## macOS
 
