@@ -12,32 +12,30 @@ export interface Profile {
   pairing?: Pairing
   interval: SyncInterval
   lastSync?: number
-  paused?: boolean
   needsBackup?: boolean
   creating?: 'new' | 'reserved'
   needsPassword?: boolean
 }
 
 export interface Profiles {
-  load(allowPrompt?: boolean, signal?: AbortSignal): Promise<Profile | undefined>
+  load(): Promise<Profile | undefined>
   save(profile: Profile): Promise<boolean>
   clear(): Promise<void>
 }
 
-export class KeychainAccessNeeded extends Error {}
+interface Protection {
+  seal(value: string): Promise<Buffer | undefined>
+  open(bytes: Buffer): Promise<{ result: string; shouldReEncrypt?: boolean }>
+}
 
-// Never use Electron's Linux plaintext fallback or ask for system keychain
-// access on an opt-out launch. An unavailable keyring permits session use.
-export class ProtectedProfile implements Profiles {
-  constructor(
-    private file: string,
-    private getStorage?: () => SafeStorage,
-    private canReadQuietly?: () => Promise<boolean>,
-  ) {}
+const unavailable = 'Secure storage is unavailable. Your saved sync settings haven’t changed.'
 
-  private async secureStorage() {
-    const storage = this.getStorage?.()
-    if (!storage || !(await storage.isAsyncEncryptionAvailable())) return
+// Windows and Linux only. Resolve Electron's encryptor on first use and
+// never write credentials with the Linux plaintext fallback.
+export function systemProtection(getStorage: () => SafeStorage): Protection {
+  async function available() {
+    const storage = getStorage()
+    if (!(await storage.isAsyncEncryptionAvailable())) return
     if (
       process.platform === 'linux' &&
       ['basic_text', 'unknown'].includes(storage.getSelectedStorageBackend())
@@ -45,52 +43,47 @@ export class ProtectedProfile implements Profiles {
       return
     return storage
   }
+  return {
+    seal: async (value) => (await available())?.encryptStringAsync(value),
+    async open(bytes) {
+      const storage = await available()
+      if (!storage) throw new Error(unavailable)
+      return storage.decryptStringAsync(bytes)
+    },
+  }
+}
 
-  async load(allowPrompt = false, signal?: AbortSignal) {
-    // Nothing in an ordinary reading session needs to initialize the OS
-    // credential store. Inspect the local profile before resolving Electron's
-    // native module, including when a failed copy left a directory or link.
+export class ProtectedProfile implements Profiles {
+  constructor(
+    private file: string,
+    private protection?: Protection,
+  ) {}
+
+  async load() {
     const info = lstatSync(this.file, { throwIfNoEntry: false })
     if (!info) return
-    if (!info.isFile() || !info.size) throw new Error('Invalid sync settings.')
-    const bytes = await readFile(this.file)
-    signal?.throwIfAborted()
-    if (!allowPrompt && this.canReadQuietly) {
-      // Initializing Electron's encryptor can itself show an authorization
-      // dialog. If the check fails, leave the protected file untouched.
-      const allowed = await Promise.resolve()
-        .then(this.canReadQuietly)
-        .catch(() => false)
-      if (allowed !== true) throw new KeychainAccessNeeded()
-    }
-    signal?.throwIfAborted()
-    // Keep an unreadable profile distinct from an authorization failure.
-    // Parsing and any re-encryption happen only after a successful decrypt.
-    let decrypted
-    try {
-      const storage = await this.secureStorage()
-      if (!storage) throw new Error('Unlock your system keychain to resume sync.')
-      decrypted = await storage.decryptStringAsync(bytes)
-    } catch (error) {
-      if (allowPrompt) throw new KeychainAccessNeeded()
-      throw error
-    }
-    const { result, shouldReEncrypt } = decrypted
-    const profile: Profile = JSON.parse(result)
-    if (shouldReEncrypt && !signal?.aborted) await this.save(profile)
+    if (!info.isFile() || !info.size || info.size > 1024 * 1024)
+      throw new Error('Invalid sync settings.')
+    if (!this.protection) throw new Error(unavailable)
+    const { result, shouldReEncrypt } = await this.protection.open(await readFile(this.file))
+    // Preserve a previously explicit pause as a manual schedule. Subsequent
+    // saves use only the schedule, so choosing Automatic always takes effect.
+    const { paused, ...profile }: Profile & { paused?: boolean } = JSON.parse(result)
+    if (paused) profile.interval = 'manual'
+    if (shouldReEncrypt) await this.save(profile)
     return profile
   }
 
   async save(profile: Profile) {
-    const storage = await this.secureStorage()
-    if (!storage) {
-      if (lstatSync(this.file, { throwIfNoEntry: false }))
-        throw new Error('Unlock your system keychain to save sync settings.')
+    const bytes = await this.protection?.seal(JSON.stringify(profile))
+    if (!bytes) {
+      if (lstatSync(this.file, { throwIfNoEntry: false })) throw new Error(unavailable)
       return false
     }
-    const bytes = await storage.encryptStringAsync(JSON.stringify(profile))
     const scratch = this.file + '.tmp'
-    await writeFile(scratch, bytes, { mode: 0o600, flush: true })
+    // Never follow a stale link or inherit permissions from an old file.
+    await rm(scratch, { force: true })
+    await writeFile(scratch, bytes, { mode: 0o600, flag: 'wx', flush: true })
     await rename(scratch, this.file)
     return true
   }

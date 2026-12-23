@@ -25,8 +25,8 @@ export interface Remote {
 }
 
 // A cloud-backed folder can block a filesystem call long after cancellation.
-// Stop waiting for the result so local choices (pause, disconnect, cancel
-// pairing) can be saved before quit. Providers still receive the same signal
+// Stop waiting for the result so local choices (manual schedule, disconnect,
+// cancel pairing) can be saved before quit. Providers still receive the same signal
 // for cleanup. A late reply cannot advance the interrupted sync.
 export function interruptible(remote: Remote): Remote {
   const { signal } = remote

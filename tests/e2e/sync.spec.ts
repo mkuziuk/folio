@@ -1,7 +1,19 @@
-import { mkdir, rename, readdir } from 'node:fs/promises'
-import { test, expect } from './app'
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { test, expect, type ReaderApp } from './app'
 
 test.use({ starterBooks: false })
+
+async function confirmBackup(r: ReaderApp) {
+  await r.button('I’ve Saved It').click()
+  await expect(r.page.locator('.sync-value')).toHaveCount(0)
+  await expect
+    .poll(() => r.page.evaluate(() => window.rillo.syncStatus()))
+    .toMatchObject({
+      phase: 'ready',
+      needsBackup: false,
+    })
+  await expect(r.button('Sync Now')).toBeEnabled()
+}
 
 test('sets up a detected folder and restores an offline library on a second computer', async ({
   reader: r,
@@ -28,26 +40,38 @@ test('sets up a detected folder and restores an offline library on a second comp
   await r.button('Set Up Sync').click()
   await expect(r.button('Use Koofr Folder')).toBeVisible()
   await r.button('Use Koofr Folder').click()
-  // Hidden profiles have no OS keychain. No cloud data is written until the key is saved.
   await expect(r.button('Show Recovery Key')).toBeVisible()
-  expect(await readdir(r.path('Koofr'))).toEqual([])
+  // Session-only connections must wait for a backup before writing to the folder.
+  const setup = await r.page.evaluate(() => window.rillo.syncStatus())
+  if (setup.sessionOnly) {
+    expect(await readdir(r.path('Koofr'))).toEqual([])
+    await expect(r.page.getByText('This connection lasts until you quit Rillo.')).toBeVisible()
+  } else {
+    await expect(r.page.locator('.sync-account').getByRole('status')).toContainText(
+      'Saved to folder',
+    )
+  }
   await r.button('Show Recovery Key').click()
   const key = await r.page.locator('.sync-value code').innerText()
   expect(key.length).toBe(43)
-  await r.button('I’ve Saved It').click()
-  await expect(r.page.locator('.sync-value')).toHaveCount(0)
+  await confirmBackup(r)
   expect(JSON.stringify(await r.page.evaluate(() => window.rillo.syncStatus())).includes(key)).toBe(
     false,
   )
-  await expect(r.button('Sync Now')).toBeVisible()
   await expect(r.page.locator('.sync-account').getByRole('status')).toContainText('Saved to folder')
   await r.label('Sync schedule').selectOption('manual')
   await expect(r.label('Sync schedule')).toHaveValue('manual')
-  await r.button('Pause Sync').click()
-  await expect(r.page.locator('.sync-account').getByRole('status')).toHaveText('Sync paused')
-  await r.button('Resume').click()
-  await expect(r.button('Sync Now')).toBeVisible()
-  expect(await readdir(r.path('Koofr', 'Rillo', 'changes'))).toHaveLength(1)
+  await expect(r.page.getByRole('button', { name: /Pause|Resume|Unlock Sync/ })).toHaveCount(0)
+  await r.page.evaluate(
+    (id) => window.rillo.update({ type: 'edit', ids: [id], changes: { author: 'A. Reader' } }),
+    book.id,
+  )
+  const changes = () => readdir(r.path('Koofr', 'Rillo', 'changes'))
+  expect(await changes()).toHaveLength(1)
+  await r.button('Sync Now').click()
+  await expect.poll(changes).toHaveLength(2)
+  await expect(r.button('Sync Now')).toBeEnabled()
+  await expect(r.label('Sync schedule')).toHaveValue('manual')
 
   await r.label('Sync schedule').selectOption('auto')
   await expect(r.label('Sync schedule')).toHaveValue('auto')
@@ -62,7 +86,15 @@ test('sets up a detected folder and restores an offline library on a second comp
   await r.button('Settings').click()
   await r.button('Set Up Sync').click()
   await r.button('Use Koofr Folder').click()
-  await expect(r.button('Request Approval')).toBeVisible()
+  await r.button('Request Approval').click()
+  await expect(r.button('Check Approval')).toBeEnabled({ timeout: 30000 })
+  await expect(
+    r.page.getByText(
+      setup.sessionOnly
+        ? 'Keep Rillo open until this computer is approved.'
+        : 'Valid for 24 hours. Rillo checks automatically.',
+    ),
+  ).toBeVisible()
   await r.button('Use recovery key').click()
   await r.label('Recovery key').fill('incorrect')
   await r.button('Unlock Library').click()
@@ -70,10 +102,10 @@ test('sets up a detected folder and restores an offline library on a second comp
   expect((await r.shelf()).books).toHaveLength(0)
   await r.label('Recovery key').fill(key)
   await r.button('Unlock Library').click()
-  await expect(r.button('Sync Now')).toBeVisible()
+  await expect(r.button('Sync Now')).toBeEnabled()
   await r.button('Close').click()
   expect((await r.shelf()).books.map((b) => b.id)).toEqual([book.id])
-  expect((await r.shelf()).books[0].favorite).toBe(true)
+  expect((await r.shelf()).books[0]).toMatchObject({ author: 'A. Reader', favorite: true })
   await r.open(book.title)
   await expect(r.page.locator('.flow-host').first()).toContainText('A convergent series')
   await expect(r.page.locator('.chat-question')).toContainText('Second seminar')
@@ -124,18 +156,27 @@ test('keeps app passwords private, handles login errors and offers a custom fold
   await r.button('Other options').click()
   await r.menu('Choose a synced folder…').click()
   await r.button('Show Recovery Key').click()
-  await r.button('I’ve Saved It').click()
-  await expect(r.button('Sync Now')).toBeVisible()
+  await confirmBackup(r)
+  // Hold a progress update on screen independently of the local folder's speed.
+  const ready = await r.page.evaluate(() => window.rillo.syncStatus())
+  const show = (status: typeof ready) =>
+    r.app.evaluate(({ BrowserWindow }, next) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('rillo:sync-status', next)
+    }, status)
+  await show({ ...ready, phase: 'syncing', message: 'Uploading books…' })
+  await expect(r.page.locator('.sync-account').getByRole('status')).toHaveText('Uploading books…')
+  await expect(r.button('Sync Now')).toBeDisabled()
+  await expect(r.page.getByRole('button', { name: /Pause|Resume|Unlock Sync/ })).toHaveCount(0)
+  await show(ready)
+  await expect(r.button('Sync Now')).toBeEnabled()
   await r.button('Disconnect…').click()
   await r.button('Disconnect').click()
   await expect(r.button('Connect Koofr')).toBeVisible()
   expect(await readdir(r.path('Cloud Drive', 'Rillo'))).toContain('library.rillo')
 })
 
-test('keeps the shelf usable until the reader explicitly unlocks Mac sync', async ({
-  reader: r,
-}) => {
-  test.skip(process.platform !== 'darwin', 'macOS Keychain')
+test('keeps the shelf quiet and the old Mac connection intact on reopen', async ({ reader: r }) => {
+  test.skip(process.platform !== 'darwin', 'Mac sync profiles')
   await r.page.evaluate(async () => {
     for (const name of ['Math', 'Physics', 'Papers']) {
       await window.rillo.update({
@@ -145,57 +186,25 @@ test('keeps the shelf usable until the reader explicitly unlocks Mac sync', asyn
     }
     await window.rillo.update({ type: 'settings', settings: { appScale: 150 } })
   })
-  await r.restart()
+  await r.app.close()
+  const file = r.path('data', 'Library Sync')
+  const legacy = Buffer.from('opaque old connection')
+  await writeFile(file, legacy)
+  await r.start()
   await r.size(760, 540)
-  // Only replace the IPC responses in the disposable, offscreen test app.
-  // Never involve the machine’s real login Keychain.
-  await r.app.evaluate(({ ipcMain, BrowserWindow }) => {
-    const view = BrowserWindow.getAllWindows()[0].webContents
-    const locked = { phase: 'paused', interval: 'auto', needsKeychain: true }
-    let attempts = 0
-    ipcMain.removeHandler('rillo:syncStatus')
-    ipcMain.removeHandler('rillo:syncAction')
-    ipcMain.handle('rillo:syncStatus', () => locked)
-    ipcMain.handle('rillo:syncAction', async (_, action) => {
-      if (action.type !== 'authorizeKeychain') throw Error('Unexpected sync request')
-      attempts++
-      view.send('rillo:sync-status', { ...locked, message: 'Waiting for Keychain access…' })
-      await new Promise<void>((resolve) => ipcMain.once('test:answer', () => resolve()))
-      const state =
-        attempts === 1
-          ? { ...locked, problem: 'Sync is still locked.' }
-          : { phase: 'ready', provider: 'folder', interval: 'auto' }
-      view.send('rillo:sync-status', state)
-      return state
-    })
-    view.send('rillo:sync-status', locked)
-  })
-  const notice = r.button('Sync paused. Open Library Sync')
-  await expect(notice).toBeInViewport({ ratio: 1 })
+  expect((await r.page.evaluate(() => window.rillo.syncStatus())).phase).toBe('off')
+  await expect(r.page.getByRole('dialog')).toHaveCount(0)
+  await expect(r.page.locator('.toast')).toHaveCount(0)
+  await expect(r.page.locator('.shelf-sidebar').getByText(/sync/i)).toHaveCount(0)
   await expect(r.button('Settings')).toBeInViewport({ ratio: 1 })
   const folders = r.page.locator('.folder-tab')
   await expect(folders.nth(1)).toBeInViewport({ ratio: 0.9 })
   await folders.last().scrollIntoViewIfNeeded()
   await expect(folders.last()).toBeInViewport({ ratio: 0.9 })
-  await expect(r.page.getByRole('dialog')).toHaveCount(0)
   await r.button('Settings').click()
-  await expect(r.page.getByText('Sync paused · Keychain access needed')).toBeVisible()
-  await r.button('Manage Sync').click()
-  const unlock = r.button('Unlock Sync')
-  await expect(unlock).toBeEnabled()
-  await r.page.keyboard.press('Escape')
-  await notice.click()
-  await expect(unlock).toBeEnabled()
-  for (let i = 0; i < 2; i++) {
-    await unlock.click()
-    await expect(unlock).toBeDisabled()
-    await expect(r.button('Disconnect…')).toBeDisabled()
-    await r.app.evaluate(({ ipcMain }) => ipcMain.emit('test:answer'))
-    if (i === 0) {
-      await expect(r.page.locator('.sync-dialog [role=alert]')).toHaveText('Sync is still locked.')
-      await expect(unlock).toBeEnabled()
-    }
-  }
-  await expect(r.button('Sync Now')).toBeVisible()
-  await expect(notice).toHaveCount(0)
+  await r.button('Set Up Sync').click()
+  await expect(r.button('Connect Koofr')).toBeEnabled()
+  await expect(r.page.getByText(/Keychain|Sync paused|Unlock Sync/i)).toHaveCount(0)
+  await r.button('Close').click()
+  expect(await readFile(file)).toEqual(legacy)
 })
