@@ -24,6 +24,34 @@ export interface Remote {
   available(): Promise<number | undefined>
 }
 
+// A cloud-backed folder can block a filesystem call long after cancellation.
+// Stop waiting for the result so local choices (pause, disconnect, cancel
+// pairing) can be saved before quit. Providers still receive the same signal
+// for cleanup. A late reply cannot advance the interrupted sync.
+export function interruptible(remote: Remote): Remote {
+  const { signal } = remote
+  async function wait<T>(start: () => Promise<T>) {
+    signal.throwIfAborted()
+    const interrupted = Promise.withResolvers<never>()
+    const cancel = () => interrupted.reject(signal.reason)
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      return await Promise.race([start(), interrupted.promise])
+    } finally {
+      signal.removeEventListener('abort', cancel)
+    }
+  }
+  return {
+    signal,
+    create: (folder) => wait(() => remote.create(folder)),
+    read: (path, limit) => wait(() => remote.read(path, limit)),
+    put: (path, bytes) => wait(() => remote.put(path, bytes)),
+    list: (folder) => wait(() => remote.list(folder)),
+    remove: (path) => wait(() => remote.remove(path)),
+    available: () => wait(() => remote.available()),
+  }
+}
+
 export function endpoint(login: SyncLogin) {
   let url: URL
   try {

@@ -81,3 +81,6 @@ ELECTRON_RUN_AS_NODE=1 swift tests/fixtures/launch-mac.swift
 
 # Exercise successful and failed launches with the packaged Electron runtime.
 RILLO_TEST_BUNDLE_ID=app.rillo.reader swift tests/fixtures/focus.swift node tests/fixtures/update-mac.mjs
+
+# Require a real automatic upload after relaunch with the same Mac signature.
+node tests/fixtures/updates/keychain-mac.mjs

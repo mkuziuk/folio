@@ -9,7 +9,12 @@ import {
   sortBooks,
 } from '../src/shared/library'
 import { findInText, passageExcerpt } from '../src/renderer/reader/text'
-import { bookPageLimits, chatPanelWidth, pageSwipe } from '../src/renderer/reader/viewer'
+import {
+  bookPageLimits,
+  chatPanelWidth,
+  horizontalPosition,
+  pageSwipe,
+} from '../src/renderer/reader/viewer'
 
 function book(id: string, properties: Partial<Book> = {}): Book {
   return {
@@ -226,6 +231,19 @@ describe('desktop layout', () => {
 })
 
 describe('reader gestures and layout', () => {
+  it('keeps the PDF center, edges and reading column through a second page fit', () => {
+    const position = (left: number, range: number) =>
+      horizontalPosition({ scrollWidth: 910 + range, clientWidth: 910, scrollLeft: left })
+    expect(position(0, 0)).toBe(0.5)
+    expect(position(200, 399)).toBe(0.5)
+    expect(position(0, 399)).toBe(0)
+    expect(position(399, 399)).toBe(1)
+    expect(position(1, 1)).toBe(1)
+    expect(position(100, 400)).toBe(0.25)
+    expect(position(-3, 399)).toBe(0)
+    expect(position(402, 399)).toBe(1)
+  })
+
   it('reserves one turn per swipe and ignores momentum after a pan', () => {
     const swipe = pageSwipe()
     expect(swipe(100, 0, true)).toBe('pan')

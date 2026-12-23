@@ -5,7 +5,7 @@ import { advance, changesSince, replay, type Batch, type Catalog, type History }
 import { Objects, type Report } from './objects'
 import { marker, missing, type Remote } from './remote'
 import type { CanApply, Packet, SyncStore } from './store'
-import { header, Vault } from './vault'
+import { header, type Header, Vault } from './vault'
 
 const compress = promisify(gzip)
 const expand = promisify(gunzip)
@@ -17,14 +17,26 @@ export async function inspect(remote: Remote) {
   return data && header(data)
 }
 
-export async function reserveLibrary(remote: Remote) {
-  if (!(await remote.create(''))) {
-    if (await inspect(remote))
-      throw new Error('Another computer already created this library. Connect again.')
-    throw new Error(
-      'A Rillo folder already exists without its library key. Wait for it to finish syncing or choose an empty folder.',
-    )
+function matches(h: Header | null, vault: Vault) {
+  return h?.id === vault.header.id && h.proof === vault.header.proof
+}
+
+export class ReservationConflict extends Error {}
+
+// Only an acknowledged creation grants permission to initialize a folder.
+// A retry may instead discover a complete library matching the saved key.
+export async function reserveLibrary(remote: Remote, recovery?: Vault) {
+  if (await remote.create('')) return true
+  const existing = await inspect(remote)
+  if (existing) {
+    if (recovery && matches(existing, recovery)) return false
+    throw new ReservationConflict('Another computer already created this library. Connect again.')
   }
+  throw new ReservationConflict(
+    recovery
+      ? 'Couldn’t verify the Rillo folder. If it’s yours and empty, move it aside and sync again.'
+      : 'A Rillo folder already exists without its library key. Wait for it to finish syncing or choose an empty folder.',
+  )
 }
 
 // Only the device which reserved this folder may resume an interrupted
@@ -40,8 +52,7 @@ export async function createLibrary(remote: Remote, vault: Vault, reserved = fal
 }
 
 export async function verify(remote: Remote, vault: Vault) {
-  const h = await inspect(remote)
-  if (!h || h.id !== vault.header.id || h.proof !== vault.header.proof) throw new Error(missing)
+  if (!matches(await inspect(remote), vault)) throw new Error(missing)
 }
 
 export async function testConnection(remote: Remote, vault: Vault) {

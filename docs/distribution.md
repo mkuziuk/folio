@@ -34,11 +34,11 @@ Pin the previous version and commit in [Checks](../.github/workflows/checks.yml)
 ```sh
 gh workflow run checks.yml --ref "$(git branch --show-current)" -f updates=true -f baseline=previous-to-checkout
 gh workflow run checks.yml --ref "$(git branch --show-current)" -f updates=true -f baseline=linux-restart
-gh workflow run checks.yml --ref v1.11.3 -f updates=true -f baseline=published
-gh workflow run checks.yml --ref v1.11.3 -f updates=true -f baseline=candidate
+gh workflow run checks.yml --ref v1.11.4 -f updates=true -f baseline=published
+gh workflow run checks.yml --ref v1.11.4 -f updates=true -f baseline=candidate
 ```
 
-Test a seeded 1.11.2 library against the checkout and published builds. The candidate uses a disposable older version to exercise discovery and installation. Check the PDF, page, notes, editable strokes, chats, drafts and access settings.
+Test library restoration from 1.11.3 against the checkout. After publication, exercise the in-app updater from 1.11.3 and a disposable candidate build. Check the PDF, page, notes, editable strokes, chats, drafts and access settings.
 
 ## macOS
 
