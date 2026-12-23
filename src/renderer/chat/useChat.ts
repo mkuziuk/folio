@@ -21,7 +21,7 @@ import { useCurrent } from '../components/UI'
 import { useUpdates } from '../components/UpdateCenter'
 import type { BookPages, ReadingState, ViewPort } from '../reader/viewer'
 import { bookPageLimits } from '../reader/viewer'
-import { saveInPlace, saveNote, saveRevision } from './writing'
+import { saveInPlace, saveNote, saveRevision, type PutNote } from './writing'
 import { consultReference } from './reference'
 import { streamBlocks } from './stream'
 import { visualLayout } from './ChatVisual'
@@ -109,7 +109,7 @@ export function useChat(
   reading: ReadingState,
   port: ViewPort,
   resetDraft: () => void,
-  putNote: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>,
+  putNote: PutNote,
   marks: Mark[],
 ) {
   const app = useApp()

@@ -1070,6 +1070,35 @@ test('editing private note text while the tablet draws preserves the newer ink',
   await expect(r.button('Show tablet canvas')).toBeHidden()
 })
 
+test('Codex color edits preserve the active clipping', async ({ reader: r }) => {
+  const id = await enable(r)
+  await r.button('Cancel').click()
+  await r.page.keyboard.press('Escape')
+  const pad = await tablet(r)
+  await selectArea(r, 1)
+  await r.button('Add note').click()
+  await r.label('Note').fill('About the passage')
+  await r.button('Save').click()
+  await expect.poll(() => r.marks(id)).toHaveLength(1)
+  const [before] = await r.marks(id)
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Read note on page 1').first().click()
+  await pair(r, pad)
+  await r.button('Ask Codex').click()
+  await r.button('Full access').click()
+  await r.button('Add a reference').click()
+  await r.page.locator('.add-context > button').filter({ hasText: 'Notes & bookmarks' }).click()
+  await r.page.locator('.attach-marks button').first().click()
+  await r.ask('Recolor my note')
+  expect(await r.marks(id)).toEqual([{ ...before, color: 'purple' }])
+  await draw(pad, 180)
+  await saved(pad)
+  expect(await itemsFor(r, id, before.id)).toMatchObject([{ type: 'image' }, { type: 'pen' }])
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toEqual([{ ...before, color: 'purple' }])
+})
+
 test('an authorized Codex drawing revision updates the paired page and preserves later pen edits', async ({
   reader: r,
 }) => {
