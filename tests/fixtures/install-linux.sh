@@ -14,6 +14,7 @@ for size in 16 24 32 48 64 128 256 512; do
 done
 cmp dist/Rillo.png /usr/share/icons/hicolor/512x512/apps/app.rillo.reader.png
 cmp dist/Rillo.png /opt/rillo/resources/Rillo.png
+test "$(stat -c '%a:%u:%g' /opt/rillo/update-deb.sh)" = 755:0:0
 test "$(readlink -f /usr/bin/rillo-reader)" = /opt/rillo/Rillo
 test -x /opt/rillo/Rillo
 test "$(stat -c '%a:%u:%g' /opt/rillo/chrome-sandbox)" = 4755:0:0
@@ -78,6 +79,7 @@ grep -Fxq 'StartupWMClass=app.rillo.reader' /usr/local/share/applications/app.ri
 grep -Fxq 'Icon=/opt/rillo-reader/resources/Rillo.png' /usr/local/share/applications/app.rillo.reader.desktop
 cd "$GITHUB_WORKSPACE"
 cmp dist/Rillo.png /opt/rillo-reader/resources/Rillo.png
+bash tests/fixtures/update-archive.sh
 test_package /opt/rillo-reader
 sudo /opt/rillo-reader/uninstall.sh
 test ! -e /opt/rillo-reader

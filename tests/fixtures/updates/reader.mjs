@@ -284,7 +284,8 @@ export async function prepare(page, kind) {
   await button(page, 'Settings').click()
   await button(page, 'Check for Updates').click()
   const { latest } = await stage('available')
-  await button(page, kind === 'mac' ? 'Prepare Update' : 'Download Update').click()
+  const restart = kind === 'mac' || kind === 'deb' || kind === 'tar'
+  await button(page, restart ? 'Prepare Update' : 'Download Update').click()
   await stage('ready')
   return latest
 }

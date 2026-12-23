@@ -89,6 +89,8 @@ async function linux() {
   await cp(app, target, { recursive: true })
   await chmod(target, 0o755)
   await chmod(join(target, 'chrome-sandbox'), 0o4755)
+  await copyFile('resources/packaging/update-deb.sh', join(target, 'update-deb.sh'))
+  await chmod(join(target, 'update-deb.sh'), 0o755)
   await symlink('/opt/rillo/Rillo', join(bin, 'rillo-reader'))
   await writeFile(join(desktop, launcher), menu)
   // Some Linux icon themes do not index the 512px directory. Supply the
@@ -111,6 +113,7 @@ async function linux() {
       'Maintainer: Rillo <33465753+mkuziuk@users.noreply.github.com>',
       'Homepage: ' + homepage,
       'Installed-Size: ' + size,
+      'Recommends: pkexec | policykit-1',
       'Depends: libasound2, libatk-bridge2.0-0, libatk1.0-0, libc6, libcairo2, libcups2, libdbus-1-3, libdrm2, libexpat1, libgbm1, libglib2.0-0, libgtk-3-0, libnspr4, libnss3, libpango-1.0-0, libx11-6, libxcb1, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxkbcommon0, libxrandr2, xdg-utils',
       'Description: Rillo desktop book reader',
       ' Read and organize books, PDFs and Markdown, annotate passages and',
@@ -134,6 +137,7 @@ async function linux() {
   )
   await copyFile('resources/packaging/install-linux.txt', join(portable, 'INSTALL.txt'))
   await copyFile('resources/packaging/uninstall-linux.sh', join(portable, 'uninstall.sh'))
+  await copyFile('resources/packaging/update-linux.py', join(portable, 'update.py'))
   const entries = await readdir(portable, { recursive: true, withFileTypes: true })
   const paths = entries
     .filter((entry) => !entry.isDirectory())

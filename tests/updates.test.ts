@@ -14,7 +14,7 @@ import {
 import * as network from '../src/main/updates/network'
 import { Updates } from '../src/main/updates/controller'
 import { installedMac } from '../src/main/updates/mac'
-import { hasDebInstaller } from '../src/main/updates/linux'
+import * as linux from '../src/main/updates/linux'
 import bundle from './fixtures/updates/v1.11.1.json'
 
 const proof = { attestations: [{ bundle }] }
@@ -89,22 +89,6 @@ describe('stable Rillo updates', () => {
     }
     expect(() => fileName('mac', 'arm')).toThrow()
     expect(() => updateKind('freebsd', false)).toThrow()
-  })
-  it('checks for a DEB handler before asking the desktop to open the package', async () => {
-    const file = '/home/me/Downloads/Rillo 1.3.0/Rillo-Linux-x64.deb'
-    const type = 'application/vnd.debian.binary-package'
-    const query = vi.fn().mockResolvedValueOnce(type).mockResolvedValueOnce('gdebi.desktop')
-    expect(await hasDebInstaller(file, query)).toBe(true)
-    expect(query.mock.calls).toEqual([
-      ['filetype', file],
-      ['default', type],
-    ])
-    query.mockResolvedValueOnce('application/x-deb').mockResolvedValueOnce('')
-    expect(await hasDebInstaller(file, query)).toBe(false)
-    query.mockResolvedValueOnce('application/octet-stream')
-    expect(await hasDebInstaller(file, query)).toBe(false)
-    query.mockRejectedValueOnce(new Error('xdg-mime unavailable'))
-    expect(await hasDebInstaller(file, query)).toBe(false)
   })
   it('only updates an installed Mac bundle', () => {
     if (process.platform === 'win32') return
@@ -202,12 +186,15 @@ describe('stable Rillo updates', () => {
       const fetcher = vi.fn(async () => new Response(new Uint8Array(bytes)))
       vi.stubGlobal('fetch', fetcher)
       const open = vi.fn(async (_file: string) => '')
+      const install = vi.spyOn(linux, 'installLinux').mockResolvedValue(undefined)
+      const linuxTarget = kind === 'deb' ? '/opt/rillo/Rillo' : '/opt/rillo-reader/Rillo'
       const reveal = vi.fn()
       const quit = vi.fn()
       let busy = true
       const controller = new Updates({
         current: '1.2.1',
         kind,
+        linuxTarget,
         arch: 'x64',
         open,
         reveal,
@@ -225,6 +212,7 @@ describe('stable Rillo updates', () => {
       await writeFile(changed, Buffer.alloc(bytes.length))
       expect((await controller.run('install')).phase).toBe('error')
       expect(open).not.toHaveBeenCalled()
+      expect(install).not.toHaveBeenCalled()
       expect(reveal).not.toHaveBeenCalled()
       expect(quit).not.toHaveBeenCalled()
       busy = true
@@ -241,23 +229,37 @@ describe('stable Rillo updates', () => {
       }
       expect((await controller.run('install')).detail).toContain('Finish')
       expect(open).not.toHaveBeenCalled()
+      expect(install).not.toHaveBeenCalled()
       expect(reveal).not.toHaveBeenCalled()
       expect(quit).not.toHaveBeenCalled()
       busy = false
-      if (kind === 'setup' || kind === 'deb') {
+      if (kind === 'deb' || kind === 'tar') {
+        install.mockRejectedValueOnce(new linux.RetryLinuxInstall('Installation canceled.'))
+        expect(await controller.run('install')).toMatchObject({
+          phase: 'ready',
+          detail: 'Installation canceled.',
+        })
+        expect(await readFile(file)).toEqual(bytes)
+        expect(quit).not.toHaveBeenCalled()
+        await controller.run('install')
+        expect(install).toHaveBeenLastCalledWith(
+          file,
+          linuxTarget,
+          expect.objectContaining({ name }),
+        )
+        expect(quit).toHaveBeenCalledTimes(1)
+        expect(reveal).not.toHaveBeenCalled()
+        expect(open).not.toHaveBeenCalled()
+        expect(await readdir(downloads)).toEqual([])
+      } else if (kind === 'setup') {
         open.mockResolvedValueOnce('No default installer')
         const fallback = await controller.run('install')
         expect(fallback.phase).toBe('ready')
-        if (kind === 'deb') {
-          expect(fallback.detail).toContain('sudo apt install ./' + name)
-          expect(reveal).not.toHaveBeenCalled()
-          await controller.run('reveal')
-        }
         expect(reveal).toHaveBeenCalledWith(file)
         expect(quit).not.toHaveBeenCalled()
         await controller.run('install')
         expect(open).toHaveBeenLastCalledWith(file)
-        expect(quit).toHaveBeenCalledTimes(kind === 'setup' ? 1 : 0)
+        expect(quit).toHaveBeenCalledTimes(1)
       } else {
         await controller.run('install')
         expect(reveal).toHaveBeenCalledWith(file)

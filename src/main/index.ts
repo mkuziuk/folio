@@ -28,7 +28,6 @@ import { Updates } from './updates/controller'
 import { CodexUpdates } from './updates/codex'
 import { updateKind } from './updates/release'
 import { installedMac } from './updates/mac'
-import { hasDebInstaller } from './updates/linux'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
@@ -363,7 +362,12 @@ function createWindow() {
     w.once('ready-to-show', () => {
       if (!w.isDestroyed()) w.show()
     })
-  w.on('close', () => {
+  w.on('close', (event) => {
+    // Let the authorized installer finish before retiring its staged file.
+    if (updates?.installingLinux) {
+      event.preventDefault()
+      return
+    }
     try {
       const { width, height } = w.getNormalBounds()
       writeFileSync(storeBounds, JSON.stringify({ width, height }))
@@ -876,20 +880,29 @@ if (!app.requestSingleInstanceLock()) {
       current: app.getVersion(),
       arch: process.arch,
       macTarget: app.isPackaged && !hiddenTest ? installedMac(process.execPath) : undefined,
-      downloads: () => app.getPath('downloads'),
+      linuxTarget:
+        process.platform === 'linux' && app.isPackaged && !hiddenTest
+          ? process.execPath
+          : undefined,
+      downloads: () =>
+        process.platform === 'linux' ? join(home, 'Updates') : app.getPath('downloads'),
       status: publishUpdates,
       busy: () => !!importController || codex.busy || codexUpdates.installing,
       open: async (file) => {
         if (hiddenTest) return 'Blocked in tests'
-        if (process.platform === 'linux' && !(await hasDebInstaller(file)))
-          return 'No DEB installer'
         return shell.openPath(file)
       },
       reveal: (file) => {
         if (!hiddenTest) shell.showItemInFolder(file)
       },
       quit: () => {
-        if (!hiddenTest) app.quit()
+        if (hiddenTest) return
+        if (process.platform === 'linux') {
+          // A portable upgrade can replace the directory we launched from.
+          process.chdir(dirname(process.execPath))
+          app.relaunch({ execPath: process.execPath, args: [] })
+        }
+        app.quit()
       },
     })
     codexUpdates = new CodexUpdates({

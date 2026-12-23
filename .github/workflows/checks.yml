@@ -13,7 +13,7 @@ on:
       baseline:
         description: Upgrade path for native tests
         type: choice
-        options: [published, candidate, previous-to-checkout]
+        options: [published, candidate, previous-to-checkout, linux-restart]
         default: published
 
 permissions:
@@ -78,7 +78,7 @@ jobs:
           retention-days: 1
 
   upgrades:
-    if: github.event_name == 'workflow_dispatch' && inputs.updates
+    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'linux-restart'
     name: Update Rillo on ${{ matrix.os }} (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -169,7 +169,7 @@ jobs:
         run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}
 
   mac-upgrades:
-    if: github.event_name == 'workflow_dispatch' && inputs.updates
+    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'linux-restart'
     name: Update the installed reader on macOS (arm64)
     runs-on: macos-26
     timeout-minutes: 30
@@ -214,3 +214,48 @@ jobs:
           npm run install:mac
       - name: Update the installed Mac reader and verify the restored library
         run: node tests/fixtures/updates/public-mac.mjs
+
+  linux-restart:
+    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline == 'linux-restart'
+    name: Install and restart local Linux packages on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+          - { os: ubuntu-22.04, arch: x64 }
+          - { os: ubuntu-22.04-arm, arch: arm64 }
+    env:
+      RILLO_TEST_REHEARSE_LINUX: 'true'
+      RILLO_TEST_LOCAL_UPGRADE: 'true'
+      RILLO_BASE_VERSION: '0.0.1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          architecture: ${{ matrix.arch }}
+          cache: npm
+      - run: npm ci
+      - name: Build this checkout and a disposable earlier installation
+        run: |
+          npm run dist
+          mv release/files release/next
+          cp release/Rillo/resources/app.asar release/next/
+          npm pkg set version="$RILLO_BASE_VERSION"
+          npm run dist
+          git restore package.json
+      - name: Exercise the installed helpers and reopen the same library
+        run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}
+      - name: Check the updated desktop identity on X11 and Wayland
+        if: ${{ !cancelled() && hashFiles('release/next/*.deb') != '' }}
+        run: |
+          sudo apt-get install -y --no-install-recommends weston x11-utils ./release/next/*.deb
+          RILLO_TEST_X11_ICON=1 RILLO_TEST_APP=/opt/rillo xvfb-run -a -s '-noreset -screen 0 1600x1200x24' \
+            npx playwright test tests/e2e/distribution.spec.ts --grep X11
+          bash tests/fixtures/wayland.sh

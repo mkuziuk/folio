@@ -1,0 +1,166 @@
+// Only run on a disposable Linux desktop inside the GitHub-hosted X server.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  readlinkSync,
+  statSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { setTimeout as pause } from 'node:timers/promises'
+import { extractFile } from '@electron/asar'
+import { build } from 'esbuild'
+import { button, prepare, status } from './reader.mjs'
+
+const read = (file) => readFileSync(file, 'utf8')
+const hash = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
+
+function link(path) {
+  try {
+    return readlinkSync(path)
+  } catch (error) {
+    // The old process exits and the new one opens its files during observation.
+    if (error.code !== 'ENOENT' && error.code !== 'ESRCH') throw error
+  }
+}
+
+// The replacement has no Playwright connection. Locate the owner of this
+// disposable profile, then verify both its executable and live database.
+async function observeLinuxRestart(profile, folder, previousPID, version) {
+  const executable = join(folder, 'Rillo')
+  const database = join(profile, 'Rillo.sqlite3')
+  const owner = () => {
+    const pid = Number(link(join(profile, 'SingletonLock'))?.match(/-(\d+)$/)?.[1])
+    if (!(pid > 1) || pid === previousPID || link('/proc/' + pid + '/exe') !== executable) return
+    const fd = '/proc/' + pid + '/fd'
+    if (readdirSync(fd).some((entry) => link(join(fd, entry)) === database)) return pid
+  }
+  let pid
+  for (let i = 0; i < 300 && !pid; i++) {
+    await pause(100)
+    pid = owner()
+  }
+  assert(pid, 'The replacement reader did not open the original library')
+  const pkg = extractFile(join(folder, 'resources/app.asar'), 'package.json')
+  assert.equal(JSON.parse(pkg.toString()).version, version)
+  assert.equal(owner(), pid)
+  console.log(
+    'Confirmed automatic restart of',
+    executable,
+    previousPID,
+    '->',
+    pid,
+    'version',
+    version,
+  )
+  // Stop only this verified test process, then reopen under Playwright to
+  // check every saved byte and the new updater's current-version response.
+  process.kill(pid, 'SIGTERM')
+  for (let i = 0; i < 150 && link('/proc/' + pid + '/exe') === executable; i++) await pause(100)
+  assert.notEqual(link('/proc/' + pid + '/exe'), executable)
+}
+
+// Before publication, test the checkout's native install and relaunch with
+// this job's own builds. No network or changes to release verification here.
+async function rehearse(app, home, file, release) {
+  const lib = join(home, 'linux.cjs')
+  await build({
+    entryPoints: ['src/main/updates/linux.ts'],
+    bundle: true,
+    format: 'cjs',
+    platform: 'node',
+    outfile: lib,
+  })
+  console.log('Rehearsing local Linux installation and restart', release.name, release.version)
+  await app.evaluate(
+    async ({ app }, { lib, file, release }) => {
+      const { installLinux } = process.mainModule.require(lib)
+      await installLinux(file, process.execPath, release)
+      process.chdir(process.getBuiltinModule('path').dirname(process.execPath))
+      app.relaunch({ execPath: process.execPath, args: [] })
+    },
+    { lib, file, release },
+  )
+  // Playwright closes the current app via app.quit().
+  await app.close()
+}
+
+export async function updateLinux({ app, page, kind, folder, home, name, local }) {
+  assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
+  assert.equal(process.env.GITHUB_ACTIONS, 'true')
+  assert.equal(process.platform, 'linux')
+  const profile = join(home, 'Rillo Reader')
+  const updates = join(profile, 'Updates')
+  const version = local ? JSON.parse(read('package.json')).version : await prepare(page, kind)
+  assert.notEqual(version, process.env.RILLO_BASE_VERSION)
+  let release
+  if (local) {
+    const source = join(local, name)
+    release = {
+      version,
+      name,
+      hash: hash(source),
+      size: statSync(source).size,
+      commit: process.env.GITHUB_SHA,
+    }
+    mkdirSync(updates, { recursive: true })
+    const stage = mkdtempSync(join(updates, 'Rillo ' + version + '-'))
+    copyFileSync(source, join(stage, name))
+  }
+  assert.deepEqual(readdirSync(join(home, 'Downloads')), [])
+  const entries = readdirSync(updates)
+  assert.equal(entries.length, 1)
+  const stage = join(updates, entries[0])
+  assert.deepEqual(readdirSync(stage), [name])
+  const file = join(stage, name)
+  if (local) assert.equal(hash(file), release.hash)
+  const child = app.process()
+  const helper =
+    folder === '/opt/rillo'
+      ? '/opt/rillo/update-deb.sh'
+      : folder === '/opt/rillo-reader'
+        ? '/opt/rillo-reader/update.py'
+        : undefined
+  const expected = helper ? ['--disable-internal-agent', helper, file, hash(file)] : null
+  if (folder === '/opt/rillo') expected.push(version)
+  const marker = join(profile, 'authorized.json')
+  // There is no interactive PolicyKit agent on Xvfb. Translate exactly one
+  // expected authorization request to the hosted runner's existing sudo grant.
+  // The actual installed helper still stages, verifies and installs the file.
+  await app.evaluate(
+    (_, { expected, marker }) => {
+      const cp = process.getBuiltinModule('child_process')
+      const fs = process.getBuiltinModule('fs')
+      const execFile = cp.execFile
+      cp.execFile = (command, args, ...rest) => {
+        if (command !== '/usr/bin/pkexec') return execFile(command, args, ...rest)
+        if (!expected || JSON.stringify(args) !== JSON.stringify(expected))
+          throw Error('Unexpected request for installation privileges')
+        fs.writeFileSync(marker, JSON.stringify(args), { flag: 'wx' })
+        return execFile('/usr/bin/sudo', ['-n', '--', ...expected.slice(1)], ...rest)
+      }
+    },
+    { expected, marker },
+  )
+  if (local) await rehearse(app, home, file, release)
+  else await button(page, 'Install and Restart').click()
+  for (let i = 0; i < 1200 && child.exitCode === null; i++) {
+    await pause(100)
+    if (!page.isClosed()) {
+      const current = await status(page).catch(() => undefined)
+      if (current?.phase === 'error' || (current?.phase === 'ready' && current.detail))
+        throw Error(current.detail)
+    }
+  }
+  assert.equal(child.exitCode, 0, 'Previous Linux reader did not exit normally')
+  if (expected) assert.deepEqual(JSON.parse(read(marker)), expected)
+  else assert(!existsSync(marker))
+  if (!local) assert(!existsSync(file), 'Left a completed update in the library')
+  await observeLinuxRestart(profile, folder, child.pid, version)
+  return version
+}

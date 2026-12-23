@@ -55,7 +55,7 @@ printf 'app.rillo.reader\n' > .rillo-install
 chown -R root:root .
 find . -type d -exec chmod 0755 {} +
 find . -type f -exec chmod 0644 {} +
-chmod 0755 Rillo chrome_crashpad_handler uninstall.sh
+chmod 0755 Rillo chrome_crashpad_handler uninstall.sh update.py
 unsafe=$(find . \( ! -user root -o ! -group root -o -perm /022 \) -print -quit)
 [ -z "$unsafe" ] || fail "Could not secure $unsafe. Installation stopped."
 chmod 4755 chrome-sandbox
