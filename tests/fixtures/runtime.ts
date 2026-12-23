@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { resolve, join } from 'node:path'
+import { disposableMac } from './disposable-mac'
 
 // Start as a macOS agent from the very first process instruction. The hidden
 // BrowserWindow alone would still allow macOS to bounce a Dock icon at launch.
@@ -19,14 +20,9 @@ export function testExecutable(packaged?: string) {
     throw new Error(
       'Rebuild Rillo before testing. This version does not support offscreen windows.',
     )
-  // A hosted Mac can run the exact distribution binary without changing its
+  // A disposable Mac can run the exact distribution binary without changing its
   // bundle identity or signature. Personal desktops still use an invisible host.
-  if (
-    packaged &&
-    process.env.GITHUB_ACTIONS === 'true' &&
-    process.env.RUNNER_ENVIRONMENT === 'github-hosted'
-  )
-    return join(source, 'Contents/MacOS/Rillo')
+  if (packaged && disposableMac()) return join(source, 'Contents/MacOS/Rillo')
   const base = resolve('dist', '.test-hosts.noindex')
   const id = createHash('sha256')
     .update('rillo-hidden-v1')
