@@ -220,6 +220,7 @@ export function Modal({
   title,
   children,
   onClose,
+  inert,
   className,
   subtitle,
   initial,
@@ -231,6 +232,7 @@ export function Modal({
   title: string
   children: ReactNode
   onClose: () => void
+  inert?: boolean
   className?: string
   subtitle?: ReactNode
   initial?: React.RefObject<HTMLElement | null>
@@ -250,6 +252,7 @@ export function Modal({
         <Dialog.Overlay className="scrim" />
         <Dialog.Content
           data-rillo-overlay=""
+          inert={inert}
           className={cx('panel modal', className)}
           aria-describedby={undefined}
           onKeyDown={onKeyDown}

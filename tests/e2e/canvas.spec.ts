@@ -8,6 +8,11 @@ async function startNote(r: ReaderApp) {
   await r.button('Table of contents').click()
   await r.button('Notes').click()
   await r.button('Add canvas note').click()
+  // The dialog translates and scales on entry. A box measured mid-animation
+  // can put the pointer several pixels away from the ink we later sample.
+  await r.page.locator('.note-editor').evaluate(async (dialog) => {
+    await Promise.all(dialog.getAnimations().map((animation) => animation.finished))
+  })
   await board(r).hover()
   return (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!
 }

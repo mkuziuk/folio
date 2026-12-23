@@ -15,6 +15,7 @@ import {
   type CanvasItem,
   type CanvasNote,
   type Crop,
+  type Picture,
 } from './canvas'
 
 export type TabletInvitation = {
@@ -25,21 +26,37 @@ export type TabletInvitation = {
 }
 
 // Desktop IPC only. Marks never cross the network.
+export type NoteSnapshot = Pick<Mark, 'note' | 'color' | 'page' | 'offset'>
+
+export function sameNote(current: Mark, original: NoteSnapshot) {
+  return (
+    current.note === original.note &&
+    current.color === original.color &&
+    current.page === original.page &&
+    current.offset === original.offset
+  )
+}
+
 export type TabletHandoff = {
   mark: Mark
   page: number
   pdf: boolean
   save: boolean
-  original?: Pick<Mark, 'note' | 'color' | 'page' | 'offset'> & { revision?: string }
+  clipping?: Picture
+  original?: NoteSnapshot & { revision?: string }
 }
 
 export type TabletChange =
   | { type: 'text'; id: string; note: string; color: Mark['color'] }
-  | ({ page: number; pdf: boolean } & (
-      | { type: 'blank'; mark: Mark }
-      | { type: 'open'; id: string; revision: string }
-      | { type: 'revise'; mark: Mark; revision: string | null; textOnly: boolean }
-    ))
+  | ({ type: 'handoff' } & TabletHandoff)
+  | {
+      type: 'revise'
+      mark: Mark
+      revision: string | null
+      textOnly: boolean
+      page: number
+      pdf: boolean
+    }
 export type TabletSave = { mark: string; canvas?: CanvasNote; ids: number[] } & (
   { seq: number; actions?: never } | { actions: DrawingEdit[]; seq?: never }
 )
@@ -61,7 +78,16 @@ export type TabletPage = {
 export type CanvasChoice = {
   key: string
   page: number
-  label: string
+  kind:
+    | 'Drawing'
+    | 'Saved answer'
+    | 'Clipping'
+    | 'Passage note'
+    | 'Highlight'
+    | 'Page note'
+    | 'Blank canvas'
+  label?: string
+  number?: number
   preview?: string
   active: boolean
 }
@@ -72,7 +98,10 @@ export type CanvasList = {
   offset: number
 }
 export type PickerRequest = { type: 'list'; offset: number } | { type: 'choose'; key: string }
-export type PickerReply = ({ type: 'list' } & CanvasList) | { type: 'unavailable'; message: string }
+export type PickerReply =
+  | ({ type: 'list' } & CanvasList)
+  | { type: 'notesChanged' }
+  | { type: 'unavailable'; message: string }
 
 export type TabletEvent = { id: string } & (
   | { type: 'request'; code: string }

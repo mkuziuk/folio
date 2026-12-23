@@ -241,15 +241,18 @@ hr {
 }
 .pad-zoom {
   right: max(14px, env(safe-area-inset-right));
-}
-.pad-zoom button {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+.pad-zoom button {
   width: 41px;
   min-height: 40px;
 }
-.pad-zoom button:nth-child(2) {
+.pad-zoom > span,
+.pad-zoom button:nth-of-type(2) {
   width: 50px;
+  text-align: center;
+  font-weight: 550;
 }
 .pad-selection {
   left: max(14px, env(safe-area-inset-left));
