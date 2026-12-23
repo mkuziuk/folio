@@ -131,3 +131,55 @@ test('keeps app passwords private, handles login errors and offers a custom fold
   await expect(r.button('Connect Koofr')).toBeVisible()
   expect(await readdir(r.path('Cloud Drive', 'Rillo'))).toContain('library.rillo')
 })
+
+test('keeps the shelf usable until the reader explicitly unlocks Mac sync', async ({
+  reader: r,
+}) => {
+  test.skip(process.platform !== 'darwin', 'macOS Keychain')
+  // Only replace the IPC responses in the disposable, offscreen test app.
+  // Never involve the machine’s real login Keychain.
+  await r.app.evaluate(({ ipcMain, BrowserWindow }) => {
+    const view = BrowserWindow.getAllWindows()[0].webContents
+    const locked = { phase: 'paused', interval: 'auto', needsKeychain: true }
+    let attempts = 0
+    ipcMain.removeHandler('rillo:syncStatus')
+    ipcMain.removeHandler('rillo:syncAction')
+    ipcMain.handle('rillo:syncStatus', () => locked)
+    ipcMain.handle('rillo:syncAction', async (_, action) => {
+      if (action.type !== 'authorizeKeychain') throw Error('Unexpected sync request')
+      attempts++
+      view.send('rillo:sync-status', { ...locked, message: 'Waiting for Keychain access…' })
+      await new Promise<void>((resolve) => ipcMain.once('test:answer', () => resolve()))
+      const state =
+        attempts === 1
+          ? { ...locked, problem: 'Sync is still locked.' }
+          : { phase: 'ready', provider: 'folder', interval: 'auto' }
+      view.send('rillo:sync-status', state)
+      return state
+    })
+    view.send('rillo:sync-status', locked)
+  })
+  const notice = r.button('Sync paused. Open Library Sync')
+  await expect(notice).toBeVisible()
+  await expect(r.page.getByRole('dialog')).toHaveCount(0)
+  await r.button('Settings').click()
+  await expect(r.page.getByText('Sync paused · Keychain access needed')).toBeVisible()
+  await r.button('Manage Sync').click()
+  const unlock = r.button('Unlock Sync')
+  await expect(unlock).toBeEnabled()
+  await r.page.keyboard.press('Escape')
+  await notice.click()
+  await expect(unlock).toBeEnabled()
+  for (let i = 0; i < 2; i++) {
+    await unlock.click()
+    await expect(unlock).toBeDisabled()
+    await expect(r.button('Disconnect…')).toBeDisabled()
+    await r.app.evaluate(({ ipcMain }) => ipcMain.emit('test:answer'))
+    if (i === 0) {
+      await expect(r.page.locator('.sync-dialog [role=alert]')).toHaveText('Sync is still locked.')
+      await expect(unlock).toBeEnabled()
+    }
+  }
+  await expect(r.button('Sync Now')).toBeVisible()
+  await expect(notice).toHaveCount(0)
+})

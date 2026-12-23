@@ -338,6 +338,7 @@ function createWindow() {
     },
   })
   win = w
+  if (isMac) sync.resume()
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   // A reloaded renderer cannot inherit the last document’s access.
   w.webContents.on('did-start-navigation', ({ isMainFrame, isSameDocument }) => {
@@ -469,6 +470,14 @@ function librarySync() {
     profiles: new ProtectedProfile(
       join(home, 'Library Sync'),
       hiddenTest ? undefined : () => safeStorage,
+      isMac && !hiddenTest
+        ? () => {
+            const canReadQuietly: () => Promise<boolean> = require(
+              join(assets, 'native/keychain.node'),
+            )
+            return canReadQuietly()
+          }
+        : undefined,
     ),
     suggested,
     choose: async (useKoofr) => {
@@ -922,7 +931,10 @@ if (!app.requestSingleInstanceLock()) {
     if (!hiddenTest) app.on('activate', createWindow)
   })
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit()
+    // macOS keeps Rillo alive after closing the reader. Cmd-Q skips this
+    // event and goes straight to the bounded final sync in will-quit.
+    if (isMac) sync?.suspend()
+    else app.quit()
   })
   let finishing = false
   app.on('will-quit', (event) => {

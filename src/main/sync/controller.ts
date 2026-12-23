@@ -2,7 +2,7 @@ import { watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { syncIntervals, type SyncAction, type SyncLogin, type SyncStatus } from '../../shared/sync'
 import { Engine, createLibrary, inspect, reserveLibrary, testConnection, verify } from './engine'
-import type { Profile, Profiles } from './profile'
+import { KeychainAccessNeeded, type Profile, type Profiles } from './profile'
 import { AccessDenied, connect, endpoint, type Destination, type Remote } from './remote'
 import type { CanApply, SyncStore } from './store'
 import { Vault, acceptApproval, approveRequest, makeRequest } from './vault'
@@ -57,6 +57,8 @@ export class LibrarySync {
   private task?: { controller: AbortController; done: Promise<void> }
   private closed = false
   private closing = false
+  private suspended = false
+  private session = 0
   private urgent = false
   private timer?: NodeJS.Timeout
   private changes?: NodeJS.Timeout
@@ -66,7 +68,7 @@ export class LibrarySync {
   private lastCheck = 0
   private lastReport = 0
   private sessionOnly = false
-  private readError = false
+  private readError?: 'keychain' | 'profile'
   private state: SyncStatus = { phase: 'off', interval: 'auto' }
 
   constructor(private options: Options) {}
@@ -76,20 +78,37 @@ export class LibrarySync {
   }
 
   async start() {
+    await this.restore(false)
+    this.schedule(true)
+  }
+
+  private async restore(allowPrompt: boolean) {
     try {
-      const profile = await this.options.profiles.load()
-      if (this.closed || !profile) return
+      const profile = await this.options.profiles.load(allowPrompt)
+      if (this.closed) return
+      this.readError = undefined
+      if (!profile) {
+        if (allowPrompt) this.publish()
+        return
+      }
       if (profile.key)
         this.engine = new Engine(this.options.store, new Vault(profile.key, profile.header))
       this.profile = profile
       this.publish()
-      this.schedule(true)
-    } catch {
+    } catch (error) {
       this.profile = undefined
       this.engine = undefined
-      this.readError = true
+      if (error instanceof KeychainAccessNeeded || allowPrompt) {
+        this.readError = 'keychain'
+        this.publish({
+          problem: allowPrompt
+            ? 'Sync is still locked. If the prompt doesn’t return, quit and reopen Rillo.'
+            : undefined,
+        })
+        return
+      }
+      this.readError = 'profile'
       this.publish({
-        phase: 'paused',
         problem:
           'Couldn’t unlock sync. Unlock your system keychain and restart Rillo, or disconnect to set up again.',
       })
@@ -144,6 +163,7 @@ export class LibrarySync {
       needsBackup: p?.needsBackup,
       awaitingBackup: this.awaitingBackup,
       needsPassword: p?.needsPassword,
+      needsKeychain: this.readError === 'keychain' || undefined,
       code: p?.pairing?.code,
       expires: p?.pairing?.expires,
       pending: this.state.pending,
@@ -165,11 +185,30 @@ export class LibrarySync {
     this.watcher = undefined
   }
 
+  // Closing the reader leaves the app and unlocked profile in memory.
+  // Invalidate queued work even if the reader reopens before an abort settles.
+  suspend() {
+    if (this.closed || this.closing || this.suspended) return
+    this.suspended = true
+    this.session++
+    this.clearTimers()
+    this.firstChange = undefined
+    this.urgent = false
+    this.task?.controller.abort()
+  }
+
+  resume() {
+    if (this.closed || !this.suspended) return
+    this.suspended = false
+    if (!this.task) this.schedule(true)
+  }
+
   private schedule(launch = false) {
     clearTimeout(this.timer)
     const p = this.profile
     if (
       this.closed ||
+      this.suspended ||
       !p ||
       p.paused ||
       p.needsPassword ||
@@ -194,16 +233,17 @@ export class LibrarySync {
     this.timer.unref()
     if (!this.watcher && p.target.provider === 'folder' && p.interval === 'auto') {
       try {
-        this.watcher = watch(
+        const watcher = watch(
           join(p.target.directory, 'Rillo', 'changes'),
           { persistent: false },
           () => {
-            if (!this.task) this.changed()
+            if (watcher === this.watcher && !this.task) this.changed()
           },
         )
-        this.watcher.on('error', () => {
-          this.watcher?.close()
-          this.watcher = undefined
+        this.watcher = watcher
+        watcher.on('error', () => {
+          watcher.close()
+          if (watcher === this.watcher) this.watcher = undefined
         })
       } catch {
         /* Removable drives may be offline. The interval still runs. */
@@ -217,6 +257,7 @@ export class LibrarySync {
     const p = this.profile
     if (
       this.closed ||
+      this.suspended ||
       !p?.key ||
       p.paused ||
       p.needsPassword ||
@@ -252,13 +293,16 @@ export class LibrarySync {
   }
 
   async action(action: SyncAction) {
-    if (this.closed) return this.state
+    if (this.closed || this.suspended) return this.state
+    const session = this.session
+    if (action.type === 'authorizeKeychain' && (!this.state.needsKeychain || this.task))
+      return this.state
     while (this.task) {
       const current = this.task
       if (['disconnect', 'cancelSetup', 'stop', 'unlock'].includes(action.type))
         current.controller.abort()
       await current.done
-      if (this.closed || action.type === 'now') return this.state
+      if (this.closed || session !== this.session || action.type === 'now') return this.state
     }
     this.clearTimers()
     const controller = new AbortController()
@@ -273,8 +317,9 @@ export class LibrarySync {
       })
       .finally(() => {
         this.task = undefined
-        if (this.closed) return
-        this.schedule()
+        if (this.closed || this.suspended) return
+        if (session !== this.session) return this.schedule(true)
+        this.schedule(action.type === 'authorizeKeychain')
         if (this.dirty && !this.state.problem) this.changed()
       })
     this.task = { controller, done }
@@ -284,12 +329,18 @@ export class LibrarySync {
 
   private async perform(action: SyncAction, signal: AbortSignal) {
     const remoteFor = (target: Destination) => (this.options.connect ?? connect)(target, signal)
+    if (action.type === 'authorizeKeychain') {
+      this.publish({ message: 'Waiting for Keychain access…' })
+      await this.restore(true)
+      return
+    }
     if (action.type === 'disconnect' || action.type === 'cancelSetup') {
-      if (action.type === 'cancelSetup' && this.profile?.key) return
+      if (action.type === 'cancelSetup' && (this.profile?.key || this.readError)) return
       await this.options.profiles.clear()
       const library = this.profile?.key && this.profile.header.id
       this.profile = undefined
-      this.readError = this.sessionOnly = this.dirty = this.urgent = false
+      this.readError = undefined
+      this.sessionOnly = this.dirty = this.urgent = false
       this.engine = undefined
       this.firstChange = undefined
       this.publish({ pending: false, conflicts: 0 })
@@ -449,6 +500,7 @@ export class LibrarySync {
         try {
           await reserveLibrary(remote)
         } catch (e) {
+          remote.signal.throwIfAborted()
           // A second computer may have won the race to create the folder.
           await this.options.profiles.clear()
           this.profile = undefined
@@ -486,6 +538,7 @@ export class LibrarySync {
     const p = this.profile
     if (
       this.closed ||
+      this.suspended ||
       !p?.key ||
       p.interval !== 'auto' ||
       p.paused ||
