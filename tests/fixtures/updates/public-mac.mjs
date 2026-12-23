@@ -6,14 +6,12 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
+import { disposableMac } from '../disposable-mac.ts'
 import { button, launch, prepare, seed, status, verify } from './reader.mjs'
 import { connectSync, verifySync } from './sync-mac.mjs'
 
 const { env } = process
-assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted')
-assert.equal(env.GITHUB_ACTIONS, 'true')
-assert.equal(process.platform, 'darwin')
-assert.equal(process.arch, 'arm64')
+assert(disposableMac('mac-upgrades'))
 const home = homedir()
 const profile = join(home, 'Library/Application Support/Rillo Reader')
 assert(!existsSync(profile))

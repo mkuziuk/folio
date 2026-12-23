@@ -166,9 +166,11 @@ Rillo merges existing books. Return to the shelf to apply incoming changes to th
 
 ### Timing and privacy
 
-Sync runs only while a Rillo window is open. By default, Rillo checks for changes every five minutes and after edits. Change the interval in **Manage Sync**. Before switching computers, choose **Sync Now** and wait.
+Sync runs only while a Rillo window is open. The default **Adaptive** schedule checks every five minutes and can sync sooner after edits. Choose **Every 5 minutes** in **Manage Sync** for a fixed interval. Before switching computers, choose **Sync Now** and wait.
 
-On Mac, Library Sync doesn’t ask for Keychain access. If Rillo can’t save your sync settings securely, reconnect after restarting.
+On Mac, Library Sync no longer uses Keychain. If you synced with Rillo 1.11.4 or earlier, save your recovery key before updating. After the update, reconnect to the same folder or account using your key or approval from another trusted computer. Choose your preferred schedule again.
+
+If Rillo can’t save your sync settings securely, reconnect after restarting.
 
 Rillo encrypts files before upload. Providers can see sizes and timing. App scale, Codex sign-in, access controls, connected folders, tablet settings, updates and recognition caches stay local.
 

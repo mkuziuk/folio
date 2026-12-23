@@ -67,7 +67,7 @@ export class ProtectedProfile implements Profiles {
     if (!this.protection) throw new Error(unavailable)
     const { result, shouldReEncrypt } = await this.protection.open(await readFile(this.file))
     // Preserve a previously explicit pause as a manual schedule. Subsequent
-    // saves use only the schedule, so choosing Automatic always takes effect.
+    // saves use only the schedule, so choosing Adaptive always takes effect.
     const { paused, ...profile }: Profile & { paused?: boolean } = JSON.parse(result)
     if (paused) profile.interval = 'manual'
     if (shouldReEncrypt) await this.save(profile)

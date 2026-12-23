@@ -245,7 +245,7 @@ export class LibrarySync {
     }
   }
 
-  // Automatic mode coalesces page turns and draft saves, with a one-minute
+  // Adaptive mode coalesces page turns and draft saves, with a one-minute
   // ceiling for continuous reading. Explicit intervals never run early.
   changed(immediate = false) {
     const p = this.profile

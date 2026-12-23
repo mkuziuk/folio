@@ -5,7 +5,12 @@ import Foundation
 let env = ProcessInfo.processInfo.environment
 let hosted = env["RUNNER_ENVIRONMENT"] == "github-hosted" && env["GITHUB_ACTIONS"] == "true"
 if CommandLine.arguments.dropFirst().elementsEqual(["--quiet"]) {
-    guard hosted,
+    // The calling sync fixture verifies the job and virtual hardware with disposableMac().
+    // Keep this check specific to the one-job VM without relaxing the quit guard below.
+    let vm = env["GITHUB_ACTIONS"] == "true" && env["RUNNER_ENVIRONMENT"] == "self-hosted" &&
+        env["RILLO_RELEASE_VM"]?.hasPrefix("rillo-mac-") == true &&
+        env["RUNNER_NAME"] == env["RILLO_RELEASE_VM"]
+    guard hosted || vm,
           let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
                                                      kCGNullWindowID) as? [[String: Any]]
     else { exit(6) }

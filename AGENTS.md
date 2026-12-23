@@ -20,6 +20,21 @@
   Account for slower computers.
 - Verify releases and upgrades on Apple silicon, Windows and Linux.
 
+## Releases
+
+- Follow [the release checklist](docs/distribution.md#releases). Before
+  bumping the version, check that the latest published version and its
+  exact tag commit are pinned in [the upgrade tests](tests/fixtures/updates/baseline.mjs).
+- Push the final release branch. On the maintainer's Apple silicon Mac,
+  run `npm run release:rehearse` and `npm run release:upgrades` in parallel.
+  Leave both running so an unassigned Mac job can move to a disposable VM
+  after two minutes. Use the documented hosted path if the Mac is offline.
+- Wait for both to pass. Use a merge commit and verify that its tree matches
+  the rehearsed branch. Rehearse again if the contents change or the two-day
+  reuse window expires.
+- For an authorized release, push the matching version tag, verify the
+  published downloads and run both tagged upgrade checks.
+
 ## Documentation
 
 - Keep the README short and visual.

@@ -1,16 +1,15 @@
-// Production windows and the real Mac account are for empty hosted runners only.
+// Production windows and the real Mac account are for disposable CI desktops only.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
+import { disposableMac } from '../disposable-mac.ts'
 import { launch } from './reader.mjs'
 
 const { env } = process
-assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted')
-assert.equal(env.GITHUB_ACTIONS, 'true')
-assert.equal(process.platform, 'darwin')
+assert(disposableMac(import.meta.main ? 'package' : 'mac-upgrades'))
 const home = homedir()
 const profile = join(home, 'Library/Application Support/Rillo Reader')
 const device = join(profile, 'Library Sync.device')
@@ -41,7 +40,7 @@ function checkSaved(installed, state, file, key, folder) {
   assert.equal(state.phase, 'ready', state.problem)
   assert(state.lastSync && !state.problem)
   if (state.sessionOnly) {
-    // A hosted Mac without a Secure Enclave must not save any credentials.
+    // A virtual Mac without a Secure Enclave must not save any credentials.
     assert.equal(spawnSync(helper(installed), ['seal'], { input: 'test' }).status, 69)
     assert(!existsSync(file))
     return
