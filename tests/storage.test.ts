@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it, expect } from 'vitest'
 import { mkdtemp, readFile, writeFile, mkdir, rm, readdir, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { DatabaseSync } from 'node:sqlite'
 import type { Chat, Mark, Message, OCRLine } from '../src/shared/model'
 import { strToU8, zipSync, unzipSync } from 'fflate'
 import { WritingSession } from '../src/main/writing'
@@ -316,6 +317,38 @@ describe('library storage', () => {
 })
 
 describe('conversation images', () => {
+  it('restores imported clip URLs only for the owning book and chat', async () => {
+    const { id: bookId } = await add()
+    const chat = { id: 'existing', bookId, title: 'Review', updated: 1 }
+    db.saveChat(chat)
+    const image = 'data:image/png;base64,Zm9v'
+    const saved = db.saveMessage({
+      id: 'imported',
+      chatId: chat.id,
+      role: 'user',
+      bookId,
+      time: 1,
+      text: 'Keep my wording.',
+      clips: [{ image, page: 1, kind: 'area', text: '', label: 'Area' }],
+    })
+    const clip = saved.clips![0]
+    const original = clip.image!.replace('rillo:', 'previous:')
+    const other = original.replace('/existing/', '/different/')
+    const catalog = new DatabaseSync(join(temp, 'profile', 'Rillo.sqlite3'))
+    try {
+      const clips = [original, other].map((image) => ({ ...clip, image }))
+      catalog
+        .prepare('UPDATE messages SET data=? WHERE id=?')
+        .run(JSON.stringify({ ...saved, clips, text: original }), saved.id)
+    } finally {
+      catalog.close()
+    }
+    const [message] = db.history(chat.id)
+    expect(message.text).toBe(original)
+    expect(message.clips).toEqual([clip, { ...clip, image: other }])
+    expect(db.resolveClips(bookId, [message.clips![0]])[0].image).toBe(image)
+  })
+
   it('stores repeated images once, serves and exports them only for the owning book, and removes them with the chat', async () => {
     const { id: bookId } = await add()
     const chat = { id: 'chat', bookId, title: 'Ships', updated: 40 }

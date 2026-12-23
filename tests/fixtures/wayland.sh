@@ -2,7 +2,7 @@
 # Exercise a real toplevel inside a private, display-less compositor. A file
 # existing in the app grid alone does not ensure the dock can match a window.
 set -euo pipefail
-[[ ${GITHUB_ACTIONS:-} = true && ${RUNNER_ENVIRONMENT:-} = github-hosted && $EUID -ne 0 ]]
+[[ ${GITHUB_ACTIONS:-} = true && ${RUNNER_ENVIRONMENT:-} = github-hosted && $EUID -ne 0 ]] || exit 1
 # A nested X11 backend supplies a keyboard seat even on headless Arm runners.
 if [[ ${1:-} != --nested ]]; then
   exec xvfb-run -a -s '-noreset -screen 0 1600x1200x24' bash "$0" --nested
