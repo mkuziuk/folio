@@ -14,9 +14,9 @@ export type SyncAction =
   | { type: 'request' }
   | { type: 'approve'; code: string }
   | { type: 'interval'; value: SyncInterval }
-  | { type: 'now' | 'stop' | 'disconnect' | 'cancelSetup' | 'backedUp' | 'authorizeKeychain' }
+  | { type: 'now' | 'disconnect' | 'cancelSetup' | 'backedUp' }
 export interface SyncStatus {
-  phase: 'off' | 'connecting' | 'locked' | 'waiting' | 'ready' | 'syncing' | 'paused'
+  phase: 'off' | 'connecting' | 'locked' | 'waiting' | 'ready' | 'syncing' | 'unavailable'
   provider?: 'koofr' | 'webdav' | 'folder'
   destination?: string
   suggested?: boolean
@@ -30,7 +30,6 @@ export interface SyncStatus {
   needsBackup?: boolean
   awaitingBackup?: boolean
   needsPassword?: boolean
-  needsKeychain?: boolean
   pending?: boolean
   conflicts?: number
   size?: number

@@ -10,7 +10,7 @@ import {
   testConnection,
   verify,
 } from './engine'
-import { KeychainAccessNeeded, type Profile, type Profiles } from './profile'
+import type { Profile, Profiles } from './profile'
 import {
   AccessDenied,
   connect,
@@ -83,7 +83,7 @@ export class LibrarySync {
   private lastCheck = 0
   private lastReport = 0
   private sessionOnly = false
-  private readError?: 'keychain' | 'profile'
+  private readError = false
   private state: SyncStatus = { phase: 'off', interval: 'auto' }
 
   constructor(private options: Options) {}
@@ -93,42 +93,21 @@ export class LibrarySync {
   }
 
   async start() {
-    await this.restore(false)
-    this.schedule(true)
-  }
-
-  private async restore(allowPrompt: boolean, signal?: AbortSignal) {
     try {
-      const profile = await this.options.profiles.load(allowPrompt, signal)
-      if (this.closed) return
-      this.readError = undefined
-      if (!profile) {
-        if (allowPrompt) this.publish()
-        return
-      }
+      const profile = await this.options.profiles.load()
+      if (this.closed || !profile) return
       if (profile.key)
         this.engine = new Engine(this.options.store, new Vault(profile.key, profile.header))
       this.profile = profile
       this.publish()
-    } catch (error) {
+      this.schedule(true)
+    } catch {
       this.profile = undefined
       this.engine = undefined
-      if (error instanceof KeychainAccessNeeded || signal?.aborted) {
-        this.readError = 'keychain'
-        this.publish({
-          problem:
-            allowPrompt && !signal?.aborted
-              ? 'Sync is still locked. If the prompt doesn’t return, quit and reopen Rillo.'
-              : undefined,
-        })
-        return
-      }
-      this.readError = 'profile'
+      this.readError = true
       this.publish({
         problem:
-          allowPrompt || error instanceof SyntaxError
-            ? 'Couldn’t read the saved sync settings. Make sure you have your recovery key before disconnecting.'
-            : 'Couldn’t unlock sync. Unlock your system keychain and restart Rillo, or disconnect to set up again.',
+          'Couldn’t read the saved sync settings. Make sure you have your recovery key before disconnecting.',
       })
     }
   }
@@ -155,16 +134,15 @@ export class LibrarySync {
     const p = this.profile
     const target = p?.target
     this.state = {
-      phase: this.readError
-        ? 'paused'
-        : !p
-          ? 'off'
-          : p.pairing
-            ? 'waiting'
-            : !p.key
-              ? 'locked'
-              : p.paused || p.needsPassword
-                ? 'paused'
+      phase:
+        this.readError || p?.needsPassword
+          ? 'unavailable'
+          : !p
+            ? 'off'
+            : p.pairing
+              ? 'waiting'
+              : !p.key
+                ? 'locked'
                 : 'ready',
       interval: p?.interval ?? 'auto',
       provider: target?.provider,
@@ -181,7 +159,6 @@ export class LibrarySync {
       needsBackup: p?.needsBackup,
       awaitingBackup: this.awaitingBackup,
       needsPassword: p?.needsPassword,
-      needsKeychain: this.readError === 'keychain' || undefined,
       code: p?.pairing?.code,
       expires: p?.pairing?.expires,
       pending: this.state.pending,
@@ -228,7 +205,6 @@ export class LibrarySync {
       this.closed ||
       this.suspended ||
       !p ||
-      p.paused ||
       p.needsPassword ||
       this.awaitingBackup ||
       (!p.key && !p.pairing) ||
@@ -269,7 +245,7 @@ export class LibrarySync {
     }
   }
 
-  // Automatic mode coalesces page turns and draft saves, with a one-minute
+  // Adaptive mode coalesces page turns and draft saves, with a one-minute
   // ceiling for continuous reading. Explicit intervals never run early.
   changed(immediate = false) {
     const p = this.profile
@@ -277,7 +253,6 @@ export class LibrarySync {
       this.closed ||
       this.suspended ||
       !p?.key ||
-      p.paused ||
       p.needsPassword ||
       this.awaitingBackup ||
       p.interval !== 'auto'
@@ -297,24 +272,17 @@ export class LibrarySync {
   }
 
   wake() {
-    if (
-      this.profile?.interval === 'auto' &&
-      !this.profile.paused &&
-      Date.now() - this.lastCheck > 60000
-    )
-      this.changed(true)
+    if (this.profile?.interval === 'auto' && Date.now() - this.lastCheck > 60000) this.changed(true)
   }
 
   private check() {
-    if (this.closed || this.task || !this.profile || this.profile.paused) return
+    if (this.closed || this.task || !this.profile) return
     void this.action({ type: 'now' })
   }
 
   async action(action: SyncAction) {
     if (this.closed || this.suspended) return this.state
     const session = this.session
-    if (action.type === 'authorizeKeychain' && (!this.state.needsKeychain || this.task))
-      return this.state
     // Validate the panel that requested cancellation now. A pairing check
     // may already be saving its reply, but a stale setup button must never
     // disconnect a library that is already in use.
@@ -325,7 +293,9 @@ export class LibrarySync {
       return this.state
     // Local decisions take priority and survive a window close during the abort.
     const stopping =
-      action.type === 'stop' || action.type === 'disconnect' || action.type === 'cancelSetup'
+      (action.type === 'interval' && action.value === 'manual') ||
+      action.type === 'disconnect' ||
+      action.type === 'cancelSetup'
     while (this.task && !stopping) {
       const current = this.task
       if (!current.stopping && action.type === 'unlock') current.controller.abort()
@@ -354,7 +324,7 @@ export class LibrarySync {
         this.task = undefined
         if (this.closed || this.suspended) return
         if (session !== this.session) return this.schedule(true)
-        this.schedule(action.type === 'authorizeKeychain')
+        this.schedule()
         if (this.dirty && !this.state.problem) this.changed()
       })
     this.task = { controller, done, stopping }
@@ -365,16 +335,11 @@ export class LibrarySync {
   private async perform(action: SyncAction, signal: AbortSignal) {
     const remoteFor = (target: Destination) =>
       interruptible((this.options.connect ?? connect)(target, signal))
-    if (action.type === 'authorizeKeychain') {
-      this.publish({ message: 'Waiting for Keychain access…' })
-      await this.restore(true, signal)
-      return
-    }
     if (action.type === 'disconnect' || action.type === 'cancelSetup') {
       await this.options.profiles.clear()
       const library = this.profile?.key && this.profile.header.id
       this.profile = undefined
-      this.readError = undefined
+      this.readError = false
       this.sessionOnly = this.dirty = this.urgent = false
       this.engine = undefined
       this.firstChange = undefined
@@ -426,12 +391,6 @@ export class LibrarySync {
     }
     const p = this.profile
     if (!p) return
-    if (action.type === 'stop') {
-      p.paused = true
-      await this.save()
-      this.publish()
-      return
-    }
     if (action.type === 'interval') {
       if (!syncIntervals.includes(action.value)) throw new Error('Choose a sync interval.')
       p.interval = action.value
@@ -454,7 +413,6 @@ export class LibrarySync {
       if (!p.creating) await testConnection(remote, new Vault(p.key, p.header))
       p.target = target
       delete p.needsPassword
-      p.paused = false
       await this.save()
       return this.run(remote)
     }
@@ -518,10 +476,7 @@ export class LibrarySync {
       this.publish({ message: 'Computer approved.' })
       return
     }
-    if (action.type === 'now') {
-      p.paused = false
-      await this.run(remote)
-    }
+    if (action.type === 'now') await this.run(remote)
   }
 
   private async run(remote: Remote, firstReservation = false) {
@@ -588,7 +543,6 @@ export class LibrarySync {
       (this.suspended ||
         !p?.key ||
         p.interval !== 'auto' ||
-        p.paused ||
         p.creating ||
         p.needsPassword ||
         this.state.problem ||
@@ -606,7 +560,7 @@ export class LibrarySync {
         this.dirty &&
         !this.state.problem &&
         this.profile?.key &&
-        !this.profile.paused
+        this.profile.interval === 'auto'
       )
         await this.action({ type: 'now' })
     }
