@@ -100,7 +100,7 @@ async function rehearse(app, home, file, release) {
   console.log('Scheduled restart with the installed application')
 }
 
-export async function updateLinux({ app, page, kind, folder, home, name, local }) {
+export async function updateLinux({ app, page, kind, folder, home, name, local, reference }) {
   assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
   assert.equal(process.env.GITHUB_ACTIONS, 'true')
   assert.equal(process.platform, 'linux')
@@ -129,6 +129,7 @@ export async function updateLinux({ app, page, kind, folder, home, name, local }
   assert.deepEqual(readdirSync(stage), [name])
   const file = join(stage, name)
   if (local) assert.equal(hash(file), release.hash)
+  if (reference) assert.equal(hash(file), hash(reference))
   const child = app.process()
   // Linux can carry the test harness's extra pipes into the replacement.
   // Release our ends only after the original process has actually exited.

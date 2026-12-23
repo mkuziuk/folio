@@ -118,6 +118,15 @@
   margin-top: auto;
   padding-top: 14px;
 }
+.tab.sync-notice {
+  margin-top: auto;
+  font-size: 13.5px;
+  color: var(--accent-bold);
+}
+.sync-notice + .shelf-footer {
+  margin-top: 0;
+  padding-top: 2px;
+}
 .shelf-footer .app-settings {
   flex: 1;
   font-size: 13.5px;
@@ -878,6 +887,26 @@
   }
   .shelf-footer {
     padding-top: 8px;
+  }
+}
+/* Leave room to scroll folders at 150% scale in a minimum-height window. */
+@media (max-height: 450px) {
+  .brand {
+    padding-bottom: 6px;
+  }
+  .shelf-filters,
+  .shelf-tabs {
+    gap: 1px;
+  }
+  .shelf-sidebar .tab,
+  .shelf-footer .shelf-update {
+    height: 29px;
+  }
+  .shelf-footer .shelf-update {
+    width: 29px;
+  }
+  .folder-heading {
+    margin-block: 6px 4px;
   }
 }
 @container (max-width: 865px) {

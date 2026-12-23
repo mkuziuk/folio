@@ -479,6 +479,7 @@ function Application() {
     addBooks,
     importing: !!job,
     showSettings: () => setModal('settings'),
+    showSync: () => setModal('sync'),
     showHelp: () => setModal('help'),
     alert,
     error,

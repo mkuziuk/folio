@@ -354,9 +354,11 @@ async function zoomWithScrollbars(r: ReaderApp) {
   await r.button('Page zoom').click()
   await r.menu('300%').click()
   const host = r.page.locator('.fixed-host')
-  await expect.poll(() => host.evaluate((el) => el.scrollLeft)).toBeGreaterThan(40)
+  await expect
+    .poll(() => host.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeGreaterThan(80)
   // The new horizontal bar reduces the height available for page fit.
-  // Let the reader finish its resize pass before starting the pan.
+  // Wait for the second fit before checking the final horizontal position.
   await host.evaluate(
     () =>
       new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
@@ -373,6 +375,7 @@ test('pans an enlarged PDF first and turns once on the next swipe at the edge', 
   const host = r.page.locator('.fixed-host')
   const x = () => host.evaluate((el) => el.scrollLeft)
   const center = await x()
+  expect(center).toBeGreaterThan(40)
   await r.page.mouse.move(400, 300)
   await r.page.mouse.wheel(80, 0)
   await expect.poll(x).toBeGreaterThan(center)
@@ -446,14 +449,23 @@ test('accepts a single sideways touch on a locked page and ignores vertical or m
 }) => {
   await r.size(920, 660)
   await r.pdf()
-  await r.button('Page zoom').click()
-  await r.menu('300%').click()
   const host = r.page.locator('.fixed-host')
-  await expect
-    .poll(() => host.evaluate((el) => el.scrollWidth - el.clientWidth))
-    .toBeGreaterThan(50)
-  await host.evaluate((el) => (el.scrollLeft = 0))
+  // Pan as soon as the enlarged page appears, before the scrollbar forces
+  // another fit. The reader must not recenter the page under the finger.
+  await host.evaluate((el) => {
+    const pan = new MutationObserver(() => {
+      if (el.scrollWidth <= el.clientWidth) return
+      pan.disconnect()
+      el.scrollLeft = 0
+    })
+    pan.observe(el.querySelector('.fixed-track')!, { attributes: true, attributeFilter: ['style'] })
+  })
+  await zoomWithScrollbars(r)
+  const left = () => host.evaluate((el) => el.scrollLeft)
+  expect(await left()).toBe(0)
   await r.button('Lock horizontal position').click()
+  await expect(r.button('Unlock horizontal position')).toHaveAttribute('aria-pressed', 'true')
+  expect(await left()).toBe(0)
   const swipe = (dx: number, dy: number, pinch = false) =>
     host.evaluate(
       (el, { dx, dy, pinch }) => {
@@ -480,9 +492,10 @@ test('accepts a single sideways touch on a locked page and ignores vertical or m
   await expect(r.sheet(1)).toBeVisible()
   await swipe(-120, 4)
   await expect(r.sheet(2)).toBeVisible()
-  expect(await host.evaluate((el) => el.scrollLeft)).toBe(0)
+  expect(await left()).toBe(0)
   await swipe(120, 4)
   await expect(r.sheet(1)).toBeVisible()
+  expect(await left()).toBe(0)
   await r.button('Unlock horizontal position').click()
   await swipe(-120, 4)
   await expect(r.sheet(1)).toBeVisible()

@@ -38,12 +38,12 @@ import { packEpub } from './packages'
 import { packMarkdown, type ImportScope } from './markdown'
 import { kindleDocument } from './replica'
 import { calibreCommand } from './platform'
+import type { SavedFolder } from './referenceFolder'
 import { SyncStore } from './sync/store'
 
 // A saved choice never contains a live capability. Only the main process
 // records a user choice or directory identity for this exact conversation.
-export type AccessChoice =
-  { kind: 'full' } | { kind: 'folder'; root: string; ino: number; dev: number }
+export type AccessChoice = { kind: 'full' } | SavedFolder
 
 const execute = promisify(execFile)
 const sampleFolders: Folder[] = [

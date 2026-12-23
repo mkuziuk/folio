@@ -52,6 +52,7 @@ import {
   chapterAt,
   chatPanelWidth,
   emptySelection,
+  horizontalPosition,
   pageSwipe,
   scrollEdges,
   scrollMotion,
@@ -155,9 +156,10 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const toggleLock = () => {
     const host = pane.current?.querySelector<HTMLElement>('.fixed-host')
     if (!host) return
-    const range = host.scrollWidth - host.clientWidth
-    const offset = range > 0 ? clamp(host.scrollLeft / range, 0, 1) : 0.5
-    saveView({ ...view, horizontalLock: horizontalLock === undefined ? offset : undefined })
+    saveView({
+      ...view,
+      horizontalLock: horizontalLock === undefined ? horizontalPosition(host) : undefined,
+    })
   }
   const rotate = (degrees: number) => {
     if (!position) return

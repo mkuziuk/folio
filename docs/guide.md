@@ -167,7 +167,9 @@ Rillo merges existing books. Return to the shelf to apply incoming changes to th
 
 ### Timing and privacy
 
-Automatic sync checks every five minutes and after edits. Before switching computers, choose **Sync Now** and wait. Use **Manage Sync** to change the interval or pause.
+While Rillo is open, automatic sync checks every five minutes and after edits. Before switching computers, choose **Sync Now** and wait. Change the interval in **Manage Sync**.
+
+On Mac, closing the last window pauses sync. If the shelf shows **Sync paused** after an update, click it and choose **Unlock Sync** to allow Keychain access.
 
 Rillo encrypts files before upload. Providers can see sizes and timing. Without secure system storage, keep your recovery key and reconnect after restart. App scale, Codex sign-in, access controls, connected folders, tablet settings, updates and recognition caches stay local.
 

@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-[[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
+node --input-type=module -e 'import { disposableMac } from "./tests/fixtures/disposable-mac.ts"; if (!disposableMac("package")) throw Error("Expected a disposable Mac release runner")'
+[[ ! -e /Applications/Rillo.app && ! -L /Applications/Rillo.app ]] || exit 1
+[[ ! -e "$HOME/Library/Application Support/Rillo Reader" ]] || exit 1
 export RILLO_INSTALL_USER_ONLY=1
 mount="$RUNNER_TEMP/RilloMount"
 copy="$RUNNER_TEMP/Installed Apps/Rillo.app"
 download="$RUNNER_TEMP/Browser download"
 blocked="$download/release/.mac.noindex/Rillo.app"
 installed="$HOME/Applications/Rillo.app"
-[[ ! -e "$installed" && ! -L "$installed" ]]
+[[ ! -e "$installed" && ! -L "$installed" ]] || exit 1
 mkdir -p "$mount" "$RUNNER_TEMP/Installed Apps" "$download/release/.mac.noindex"
 
 copy_from_disk() (
@@ -81,3 +83,6 @@ ELECTRON_RUN_AS_NODE=1 swift tests/fixtures/launch-mac.swift
 
 # Exercise successful and failed launches with the packaged Electron runtime.
 RILLO_TEST_BUNDLE_ID=app.rillo.reader swift tests/fixtures/focus.swift node tests/fixtures/update-mac.mjs
+
+# Require a real automatic upload after relaunch with the same Mac signature.
+node tests/fixtures/updates/keychain-mac.mjs

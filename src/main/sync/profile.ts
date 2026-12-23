@@ -19,10 +19,12 @@ export interface Profile {
 }
 
 export interface Profiles {
-  load(): Promise<Profile | undefined>
+  load(allowPrompt?: boolean, signal?: AbortSignal): Promise<Profile | undefined>
   save(profile: Profile): Promise<boolean>
   clear(): Promise<void>
 }
+
+export class KeychainAccessNeeded extends Error {}
 
 // Never use Electron's Linux plaintext fallback or ask for system keychain
 // access on an opt-out launch. An unavailable keyring permits session use.
@@ -30,6 +32,7 @@ export class ProtectedProfile implements Profiles {
   constructor(
     private file: string,
     private getStorage?: () => SafeStorage,
+    private canReadQuietly?: () => Promise<boolean>,
   ) {}
 
   private async secureStorage() {
@@ -43,7 +46,7 @@ export class ProtectedProfile implements Profiles {
     return storage
   }
 
-  async load() {
+  async load(allowPrompt = false, signal?: AbortSignal) {
     // Nothing in an ordinary reading session needs to initialize the OS
     // credential store. Inspect the local profile before resolving Electron's
     // native module, including when a failed copy left a directory or link.
@@ -51,11 +54,30 @@ export class ProtectedProfile implements Profiles {
     if (!info) return
     if (!info.isFile() || !info.size) throw new Error('Invalid sync settings.')
     const bytes = await readFile(this.file)
-    const storage = await this.secureStorage()
-    if (!storage) throw new Error('Unlock your system keychain to resume sync.')
-    const { result, shouldReEncrypt } = await storage.decryptStringAsync(bytes)
+    signal?.throwIfAborted()
+    if (!allowPrompt && this.canReadQuietly) {
+      // Initializing Electron's encryptor can itself show an authorization
+      // dialog. If the check fails, leave the protected file untouched.
+      const allowed = await Promise.resolve()
+        .then(this.canReadQuietly)
+        .catch(() => false)
+      if (allowed !== true) throw new KeychainAccessNeeded()
+    }
+    signal?.throwIfAborted()
+    // Keep an unreadable profile distinct from an authorization failure.
+    // Parsing and any re-encryption happen only after a successful decrypt.
+    let decrypted
+    try {
+      const storage = await this.secureStorage()
+      if (!storage) throw new Error('Unlock your system keychain to resume sync.')
+      decrypted = await storage.decryptStringAsync(bytes)
+    } catch (error) {
+      if (allowPrompt) throw new KeychainAccessNeeded()
+      throw error
+    }
+    const { result, shouldReEncrypt } = decrypted
     const profile: Profile = JSON.parse(result)
-    if (shouldReEncrypt) await this.save(profile)
+    if (shouldReEncrypt && !signal?.aborted) await this.save(profile)
     return profile
   }
 

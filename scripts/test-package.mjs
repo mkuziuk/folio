@@ -4,13 +4,15 @@ import { resolve } from 'node:path'
 const packaged =
   process.env.RILLO_TEST_APP ||
   resolve('release', process.platform === 'darwin' ? '.mac.noindex/Rillo.app' : 'Rillo')
+// In the release rehearsal, a third Electron process helped only on Linux Arm.
+const workers = process.platform === 'linux' && process.arch === 'arm64' ? 3 : 2
 execFileSync(
   process.execPath,
   [
     'node_modules/@playwright/test/cli.js',
     'test',
-    // Each packaged test runs offscreen with its own temporary user data.
-    ...(process.env.GITHUB_ACTIONS === 'true' ? ['--workers=2'] : []),
+    // Each test owns a hidden reader and library, so workers can share long files.
+    ...(process.env.GITHUB_ACTIONS === 'true' ? [`--workers=${workers}`, '--fully-parallel'] : []),
     'distribution.spec.ts',
     'library-layout.spec.ts',
     'sync.spec.ts',

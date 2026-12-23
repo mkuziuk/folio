@@ -1,4 +1,10 @@
 name: Checks
+run-name: >-
+  ${{ inputs.updates && inputs.baseline == 'previous-to-checkout' &&
+      (inputs.targets == 'windows-linux' && 'Upgrade Windows and Linux' ||
+       inputs.targets == 'local-mac' && 'Upgrade with local Mac' ||
+       inputs.targets == 'mac' && 'Upgrade with hosted Mac') ||
+      inputs.updates && inputs.baseline == 'linux-restart' && 'Check Linux restart' || '' }}
 
 on:
   push:
@@ -15,12 +21,17 @@ on:
         type: choice
         options: [published, candidate, previous-to-checkout, linux-restart]
         default: published
+      targets:
+        description: Split the previous-to-checkout rehearsal only. Keep all for manual checks.
+        type: choice
+        options: [all, windows-linux, mac, local-mac]
+        default: all
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ inputs.updates && github.sha || github.ref }}-${{ inputs.updates || false }}-${{ inputs.baseline || 'published' }}
+  group: checks-${{ inputs.updates && github.sha || github.ref }}-${{ inputs.updates || false }}-${{ inputs.baseline || 'published' }}-${{ inputs.targets || 'all' }}
   cancel-in-progress: true
 
 jobs:
@@ -78,17 +89,17 @@ jobs:
           retention-days: 1
 
   upgrades:
-    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'linux-restart'
-    name: Update Rillo on ${{ matrix.os }} (${{ matrix.arch }})
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'linux-restart' &&
+      (inputs.baseline != 'previous-to-checkout' || inputs.targets == 'all' || inputs.targets == 'windows-linux')
+    name: Update Rillo on ${{ matrix.os }} (${{ matrix.arch }}, ${{ inputs.baseline }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     permissions:
       contents: read
       attestations: read
     env:
-      RILLO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: 21425fca9e98f4d7da16a0c2bbdd505a0c601fe0
-      RILLO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.11.2' }}
+      RILLO_TEST_UPGRADE: ${{ inputs.baseline }}
     strategy:
       fail-fast: false
       matrix:
@@ -108,12 +119,13 @@ jobs:
           node-version: 26
           architecture: ${{ matrix.arch }}
           cache: npm
+      - run: node tests/fixtures/updates/baseline.mjs
       - run: npm ci
-      # Test incoming data migrations with the real version before a release
-      # has an attestation. The public updater path is exercised separately.
+      # Test library restoration before the new packages have attestations.
+      # Published and candidate runs use the in-app updater instead.
       # Use the runner's default shell. Git Bash on Windows puts GNU tar
       # ahead of the system ZIP-capable tar and treats drive letters as hosts.
-      - name: Build the new packages for an offline migration
+      - name: Build the checkout for the offline library check
         if: inputs.baseline == 'previous-to-checkout'
         run: npm run dist
       - name: Keep the new packages separate from the verified baseline
@@ -169,17 +181,20 @@ jobs:
         run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}
 
   mac-upgrades:
-    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'linux-restart'
-    name: Update the installed reader on macOS (arm64)
-    runs-on: macos-15
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'linux-restart' &&
+      (inputs.baseline != 'previous-to-checkout' || inputs.targets != 'windows-linux')
+    name: Update the installed reader on macOS (arm64, ${{ inputs.baseline }})
+    runs-on: >-
+      ${{ inputs.baseline == 'previous-to-checkout' && inputs.targets == 'local-mac' &&
+          github.ref_type == 'branch' && github.actor_id == github.repository_owner_id &&
+          github.run_attempt == 1 && format('rillo-mac-{0}-{1}', github.run_id, github.run_attempt) || 'macos-26' }}
     timeout-minutes: 30
     permissions:
       contents: read
       attestations: read
     env:
-      RILLO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: 21425fca9e98f4d7da16a0c2bbdd505a0c601fe0
-      RILLO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.11.2' }}
+      RILLO_TEST_UPGRADE: ${{ inputs.baseline }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -188,13 +203,15 @@ jobs:
         with:
           node-version: 26
           architecture: arm64
-          cache: npm
+          cache: ${{ runner.environment == 'github-hosted' && 'npm' || '' }}
+          package-manager-cache: ${{ runner.environment == 'github-hosted' }}
+      - run: node tests/fixtures/updates/baseline.mjs
       - run: npm ci
       - name: Require a disposable Mac with no installed reader
         shell: bash
         run: |
           set -euo pipefail
-          test "$RUNNER_ENVIRONMENT" = github-hosted
+          node --input-type=module -e 'import { disposableMac } from "./tests/fixtures/disposable-mac.ts"; if (!disposableMac("mac-upgrades")) throw Error("Expected a disposable Mac upgrade runner")'
           test ! -e /Applications/Rillo.app
           test ! -e "$HOME/Applications/Rillo.app"
       - name: Build and install the pinned Mac baseline
@@ -229,8 +246,7 @@ jobs:
           - { os: ubuntu-22.04, arch: x64 }
           - { os: ubuntu-22.04-arm, arch: arm64 }
     env:
-      RILLO_TEST_REHEARSE_LINUX: 'true'
-      RILLO_TEST_LOCAL_UPGRADE: 'true'
+      RILLO_TEST_UPGRADE: ${{ inputs.baseline }}
       RILLO_BASE_VERSION: '0.0.1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -255,6 +271,7 @@ jobs:
       - name: Check the updated desktop identity on X11 and Wayland
         if: ${{ !cancelled() && hashFiles('release/next/*.deb') != '' }}
         run: |
+          bash tests/fixtures/fetch-weston.sh
           sudo apt-get install -y --no-install-recommends weston x11-utils ./release/next/*.deb
           RILLO_TEST_X11_ICON=1 RILLO_TEST_APP=/opt/rillo xvfb-run -a -s '-noreset -screen 0 1600x1200x24' \
             npx playwright test tests/e2e/distribution.spec.ts --grep X11
