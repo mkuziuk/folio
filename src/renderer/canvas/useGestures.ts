@@ -89,6 +89,7 @@ export function useGestures({
   const pinch = useRef<{ mid: Point; span: number; view: View } | undefined>(undefined)
   const pendingTap = useRef<number | undefined>(undefined)
   const usedPen = useRef(false)
+  const drawWithFinger = tablet?.touch && tool !== 'text'
   function fingers() {
     const [a, b] = touches.current.values()
     return {
@@ -143,8 +144,9 @@ export function useGestures({
           resetPinch()
           return
         }
-        if (!tablet.touch && tool !== 'select') {
-          // Wait for a tap before placing text or showing the finger drawing hint.
+        // A second finger can still turn a text tap into a scroll, even
+        // when finger drawing is enabled.
+        if (!drawWithFinger && tool !== 'select') {
           pendingTap.current = e.pointerId
           return
         }
@@ -260,7 +262,7 @@ export function useGestures({
   }
 
   function panWithFinger(e: Input) {
-    if (!tablet || tablet.touch || gesture.current || touches.current.size !== 1) return false
+    if (!tablet || drawWithFinger || gesture.current || touches.current.size !== 1) return false
     const previous = touches.current.get(e.pointerId)
     if (!previous) return false
     const point = localPoint(e.currentTarget, e)
@@ -280,7 +282,11 @@ export function useGestures({
       const start = pinch.current
       if (start) {
         const { mid, span } = fingers()
-        pan(start.view, start.mid, mid, span / start.span)
+        if (tablet?.viewLocked) {
+          // Follow the current viewport if it resized during the scroll.
+          pan(getBoard().view, start.mid, mid)
+          start.mid = mid
+        } else pan(start.view, start.mid, mid, span / start.span)
         return
       }
     }

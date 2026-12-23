@@ -530,6 +530,23 @@ test('the tablet locks horizontal motion and zoom without moving the canvas on t
   await saved(pad)
   expect(await itemsFor(r, id)).toMatchObject([{ type: 'pen' }])
   expect(await position(pad)).toEqual([zoomX, zoomY + 80])
+
+  // With finger drawing on, Text still waits for a tap before editing.
+  // A two-finger scroll must follow the resized canvas, not the old view.
+  await tool(pad, 'Text box').click()
+  await touch('touchStart', [300, 300], [500, 300])
+  await pad.locator('.drawing-board').evaluate((node) => {
+    node.style.width = 'calc(100% - 80px)'
+  })
+  await expect.poll(() => position(pad)).toEqual([zoomX - 40, zoomY + 80])
+  await touch('touchMove', [280, 350], [600, 350])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([zoomX - 40, zoomY + 130])
+  await expect(scale).toHaveText('150%')
+  await expect(pad.locator('.canvas-text')).toHaveCount(0)
+  await touch('touchStart', [300, 320])
+  await touch('touchEnd')
+  await expect(pad.locator('.canvas-text')).toBeFocused()
   await input.detach()
 })
 
@@ -567,6 +584,24 @@ test('the tablet lock leaves desktop pan and zoom independent on a shared canvas
   expect(await position(r.page)).toEqual([left - 45, top - 10])
   await expect(r.button('Actual size')).toHaveText('120%')
   expect(await r.marks(id)).toHaveLength(0)
+
+  // Keep the locked view for an image already on screen. Fit the drawing
+  // if the same image arrives outside the viewport.
+  await viewLock(pad).click()
+  await tool(pad, 'Zoom canvas in').click()
+  await viewLock(pad).click()
+  const at = await position(pad)
+  await r.label('Choose canvas image').setInputFiles('resources/icon/Rillo.png')
+  await saved(pad)
+  expect(await position(pad)).toEqual(at)
+  await expect(pad.locator('.pad-zoom')).toHaveText('120%')
+  await r.button('Undo drawing').click()
+  await expect(tool(pad, 'Redo drawing')).toBeEnabled()
+  await board.dispatchEvent('wheel', { deltaY: 1000 })
+  await expect.poll(() => position(pad)).toEqual([at[0], at[1] - 1000])
+  await r.button('Redo drawing').click()
+  await saved(pad)
+  await expect(pad.locator('.pad-zoom')).toHaveText('100%')
 })
 
 test('one finger pans at the current zoom without editing the shared note', async ({

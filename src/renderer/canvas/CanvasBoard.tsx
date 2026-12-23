@@ -34,6 +34,7 @@ import {
   hit,
   lineHeight,
   moveBy,
+  objectOverflow,
   overlaps,
   placeObject,
   replaceAt,
@@ -366,15 +367,17 @@ export function CanvasBoard({
     select(id === undefined ? -1 : incoming.ids.indexOf(id))
     now.current.items = incoming.items
     setItems(incoming.items)
-    // An area sent from the book may be outside the current viewport.
-    if (
-      before &&
-      incoming.items.length > before.length &&
-      incoming.items.slice(before.length).some((i) => i.type === 'image')
-    ) {
-      const node = canvas.current
-      if (node) setView(fitView(incoming.items, node.clientWidth, node.clientHeight))
-    }
+    // Keep a locked tablet steady unless the new clipping needs to be
+    // brought into view.
+    const node = canvas.current
+    if (!node || !before || incoming.items.length <= before.length) return
+    const added = incoming.items.slice(before.length)
+    const needsFit = added.some(
+      (i) =>
+        i.type === 'image' &&
+        (!viewLocked || objectOverflow(i, view, node.clientWidth, node.clientHeight)),
+    )
+    if (needsFit) setView(fitView(incoming.items, node.clientWidth, node.clientHeight))
   }, [incoming, interacting])
   useEffect(() => {
     if (!live || (!pictures.current.size && !items.some((i) => i.type === 'image'))) return
