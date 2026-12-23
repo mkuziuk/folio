@@ -167,7 +167,7 @@ Rillo merges existing books. Return to the shelf to apply incoming changes to th
 
 ### Timing and privacy
 
-While Rillo is open, automatic sync checks every five minutes and after edits. Before switching computers, choose **Sync Now** and wait. Change the interval in **Manage Sync**.
+The default **Adaptive** schedule checks every five minutes while Rillo is open and can sync sooner after edits. Choose **Every 5 minutes** in **Manage Sync** for a fixed interval. Before switching computers, choose **Sync Now** and wait.
 
 On Mac, closing the last window pauses sync. If the shelf shows **Sync paused** after an update, click it and choose **Unlock Sync** to allow Keychain access.
 
