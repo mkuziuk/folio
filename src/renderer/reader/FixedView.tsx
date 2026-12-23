@@ -23,6 +23,7 @@ import {
   chapterAt,
   displayRect,
   emptySelection,
+  horizontalPosition,
   isCancelled,
   pageLabel,
   selectedRange,
@@ -121,8 +122,7 @@ class FixedLayout implements ViewPort {
   private marks: Mark[] = []
   private find?: Citation
   private initialSize?: PageSize
-  private previousKey = ''
-  private previousLock?: number
+  private previousLayout?: { key: string; height: number; lock?: number }
   private anchor = 0
   private lastReported = ''
 
@@ -199,7 +199,7 @@ class FixedLayout implements ViewPort {
       .finally(() => this.requesting.delete(n))
   }
   private schedule(refresh = false) {
-    if (refresh) this.previousKey = ''
+    if (refresh) this.previousLayout = undefined
     cancelAnimationFrame(this.frame)
     this.frame = requestAnimationFrame(() => this.layout())
   }
@@ -208,13 +208,15 @@ class FixedLayout implements ViewPort {
     const { settings, zoom, rotations, horizontalLock } = this.props()
     const cw = this.host.clientWidth,
       ch = this.host.clientHeight
-    const key = [cw, ch, settings.mode, zoom, JSON.stringify(rotations)].join('-')
-    // On systems with permanent scrollbars, unlocking can reduce the page
-    // height. Keep the old alignment through that one layout change.
-    const alignment = horizontalLock ?? this.previousLock ?? 0.5
-    this.previousLock = horizontalLock
-    if (!force && key === this.previousKey) return
-    this.previousKey = key
+    const key = [cw, settings.mode, zoom, JSON.stringify(rotations)].join('-')
+    const previous = this.previousLayout
+    this.previousLayout = { key, height: ch, lock: horizontalLock }
+    const refit = !force && previous?.key === key
+    if (refit && previous.height === ch) return
+    // A horizontal scrollbar can change the height a frame after zoom or
+    // unlock. Keep a pan already in progress through that second fit.
+    const alignment =
+      horizontalLock ?? previous?.lock ?? (refit ? horizontalPosition(this.host) : 0.5)
     // Loading a landscape page can introduce a horizontal scrollbar after a
     // jump to the end. Preserve the bottom edge across that change in height.
     const atEnd =

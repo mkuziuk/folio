@@ -23,6 +23,15 @@ export function chatPanelWidth(preferred: number | 'full', viewport = window.inn
   return Math.min(viewport, Math.max(minimumChatWidth, width))
 }
 
+export function horizontalPosition(
+  host: Pick<HTMLElement, 'scrollWidth' | 'clientWidth' | 'scrollLeft'>,
+) {
+  const range = host.scrollWidth - host.clientWidth
+  // Keep the center exact even for a track with an odd number of pixels.
+  if (range <= 0 || (range > 1 && host.scrollLeft === Math.round(range / 2))) return 0.5
+  return clamp(host.scrollLeft / range, 0, 1)
+}
+
 // Keep a swipe that starts as a pan from turning the page on its momentum
 // tail. A new swipe at the edge can turn once, even if the next page is wider.
 export function pageSwipe() {

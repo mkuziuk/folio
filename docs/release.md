@@ -2,6 +2,8 @@
 
 Automatic sync pauses when you close the last Rillo window and resumes when you open one again.
 
+Zoomed PDFs keep your reading position if you start panning while the scrollbar appears.
+
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#what-gets-shared)
 
 **Mac releases require Apple silicon.** For a [local build](https://github.com/mkuziuk/rillo/blob/main/docs/install.md#build-on-your-mac), you need Apple’s Command Line Tools.
