@@ -4,7 +4,7 @@ trap 'echo "Linux install test failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 [[ "$RUNNER_ENVIRONMENT" == github-hosted && $EUID -ne 0 ]]
 sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils weston fonts-liberation desktop-file-utils ./release/files/*.deb
+sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils fonts-liberation desktop-file-utils ./release/files/*.deb
 desktop-file-validate /usr/share/applications/app.rillo.reader.desktop
 grep -Fxq 'Name=Rillo' /usr/share/applications/app.rillo.reader.desktop
 grep -Fxq 'Icon=app.rillo.reader' /usr/share/applications/app.rillo.reader.desktop
@@ -39,8 +39,15 @@ reject_deb "$digest" "$version"
 test_package() {
   RILLO_TEST_APP="$1" RILLO_TEST_X11_ICON=1 xvfb-run -a -s '-noreset -screen 0 1600x1200x24' npm run test:package
 }
+# Weston pulls in a large media stack. Fetch it during the DEB suite, but
+# wait for the suite to pass before APT changes any installed libraries.
+test_package /opt/rillo &
+deb_tests=$!
+sudo apt-get install -y --no-install-recommends --download-only weston ||
+  echo 'Weston prefetch failed. Retrying during installation.'
+wait "$deb_tests"
+sudo apt-get install -y --no-install-recommends weston
 bash tests/fixtures/wayland.sh
-test_package /opt/rillo
 
 # Test the archive independently of the DEB's privileged helper.
 portable="$RUNNER_TEMP/Portable app"
