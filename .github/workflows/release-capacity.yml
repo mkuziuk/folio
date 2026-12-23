@@ -1,0 +1,50 @@
+name: Recover an unassigned Mac release job
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+# No checkout or artifact download. Inspect GitHub's own job records only.
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt <= 2 &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      (github.event.workflow_run.event == 'workflow_dispatch' || github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Retry only a Mac job that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        shell: bash
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          run=$(gh api "$repo/actions/runs/$RUN_ID")
+          jq -e --argjson attempt "$ATTEMPT" \
+            '.run_attempt == $attempt and .status == "completed" and .conclusion == "failure"' \
+            <<< "$run" >/dev/null || exit 0
+          job=$(gh api "$repo/actions/runs/$RUN_ID/attempts/$ATTEMPT/jobs" | jq -r '
+            [.jobs[] | select(.conclusion != "skipped" and .conclusion != "success")]
+            | select(length == 1) | .[0]
+            | select(.name == "Build and test macOS arm64" and .conclusion == "cancelled"
+              and .runner_id == 0 and .steps == []) | .id')
+          [[ -n "$job" ]] || exit 0
+          annotations=$(gh api "$repo/check-runs/$job/annotations")
+          jq -e 'any(.[]; .message == "The job was not acquired by Runner of type hosted even after multiple attempts")' \
+            <<< "$annotations" >/dev/null || exit 0
+          # An abandoned branch or withdrawn tag must stay abandoned.
+          ref=$(jq -r '((if .event == "push" then "tags/" else "heads/" end) + .head_branch) | @uri' <<< "$run")
+          current=$(gh api "$repo/commits/$ref" --jq .sha)
+          [[ "$current" == "$(jq -r .head_sha <<< "$run")" ]] || exit 0
+          gh api --method POST "$repo/actions/jobs/$job/rerun"

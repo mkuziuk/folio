@@ -9,8 +9,9 @@ execFileSync(
   [
     'node_modules/@playwright/test/cli.js',
     'test',
-    // Each packaged test runs offscreen with its own temporary user data.
-    ...(process.env.GITHUB_ACTIONS === 'true' ? ['--workers=2'] : []),
+    // Every test owns a hidden reader and a temporary library. Balance
+    // individual tests so one long tablet or canvas file can't idle a worker.
+    ...(process.env.GITHUB_ACTIONS === 'true' ? ['--workers=3', '--fully-parallel'] : []),
     'distribution.spec.ts',
     'library-layout.spec.ts',
     'sync.spec.ts',

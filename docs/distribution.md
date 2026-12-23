@@ -21,7 +21,17 @@ Run `node scripts/icon-art.mjs` after changing the [launcher artwork](../resourc
 
 ## Releases
 
-A [release workflow](../.github/workflows/release.yml) dispatch tests Apple silicon and both x64 and Arm64 on Windows and Linux. For publication, update the npm version, [Mac instructions](install.md#build-on-your-mac), README and [release notes](release.md). Push the matching `vX.Y.Z` tag to publish the tested packages, checksums and [build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations).
+Update the npm version, [Mac instructions](install.md#build-on-your-mac), README, [release notes](release.md) and upgrade baseline. Push the release branch. Start the [release rehearsal](../.github/workflows/release.yml) alongside the two pre-tag upgrade checks below.
+
+```sh
+gh workflow run release.yml --ref "$(git branch --show-current)"
+```
+
+Wait for the rehearsal to pass on Apple silicon and both x64 and Arm64 on Windows and Linux. Merge the reviewed PR and push the matching `vX.Y.Z` tag. The tag can reuse all nine tested downloads for up to two days when it points to the rehearsed commit or a merge whose second parent is that commit and whose Git tree is identical. A changed tree, missing package or expired rehearsal triggers a full native build.
+
+The tag run checks the version, verifies the artifact digests and compares all nine SHA-256 checksums with the rehearsal. Any mismatch stops publication. Only a tag push creates [build attestations](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) and publishes. To test reuse on a branch without publishing, run `gh workflow run release.yml --ref "$(git branch --show-current)" -f verify_rehearsal=true`. This check fails if there is no match.
+
+If GitHub cannot assign a Mac, [capacity recovery](../.github/workflows/release-capacity.yml) retries that job up to twice while the ref still points to the same commit. A test failure or canceled workflow requires review.
 
 ## In-app updates
 
