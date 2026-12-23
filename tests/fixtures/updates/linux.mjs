@@ -35,15 +35,26 @@ async function observeLinuxRestart(profile, folder, previousPID, version) {
   const executable = join(folder, 'Rillo')
   const database = join(profile, 'Rillo.sqlite3')
   const owner = () => {
-    const pid = Number(link(join(profile, 'SingletonLock'))?.match(/-(\d+)$/)?.[1])
-    if (!(pid > 1) || pid === previousPID || link('/proc/' + pid + '/exe') !== executable) return
-    const fd = '/proc/' + pid + '/fd'
-    if (readdirSync(fd).some((entry) => link(join(fd, entry)) === database)) return pid
+    for (const id of readdirSync('/proc')) {
+      if (!/^\d+$/.test(id) || Number(id) === previousPID) continue
+      try {
+        if (link('/proc/' + id + '/exe') !== executable) continue
+        const fd = '/proc/' + id + '/fd'
+        if (readdirSync(fd).some((entry) => link(join(fd, entry)) === database)) return Number(id)
+      } catch (error) {
+        if (!['ENOENT', 'ESRCH', 'EACCES', 'EPERM'].includes(error.code)) throw error
+      }
+    }
   }
   let pid
   for (let i = 0; i < 300 && !pid; i++) {
     await pause(100)
     pid = owner()
+  }
+  if (!pid) {
+    console.error('Profile', profile, readdirSync(profile))
+    const log = join(profile, 'restart.log')
+    if (existsSync(log)) console.error(read(log).slice(-2000))
   }
   assert(pid, 'The replacement reader did not open the original library')
   const pkg = extractFile(join(folder, 'resources/app.asar'), 'package.json')
@@ -78,11 +89,10 @@ async function rehearse(app, home, file, release) {
   })
   console.log('Rehearsing local Linux installation and restart', release.name, release.version)
   await app.evaluate(
-    async ({ app }, { lib, file, release }) => {
-      const { installLinux } = process.mainModule.require(lib)
+    async (_, { lib, file, release }) => {
+      const { installLinux, relaunchLinux } = process.mainModule.require(lib)
       await installLinux(file, process.execPath, release)
-      process.chdir(process.getBuiltinModule('path').dirname(process.execPath))
-      app.relaunch({ execPath: process.execPath, args: [] })
+      await relaunchLinux(process.execPath, [])
     },
     { lib, file, release },
   )
@@ -129,26 +139,51 @@ export async function updateLinux({ app, page, kind, folder, home, name, local }
   const expected = helper ? ['--disable-internal-agent', helper, file, hash(file)] : null
   if (folder === '/opt/rillo') expected.push(version)
   const marker = join(profile, 'authorized.json')
-  // There is no interactive PolicyKit agent on Xvfb. Translate exactly one
-  // expected authorization request to the hosted runner's existing sudo grant.
+  // There is no interactive PolicyKit agent on Xvfb. Exercise cancellation
+  // in the public UI before accepting exactly one expected installation.
   // The actual installed helper still stages, verifies and installs the file.
   await app.evaluate(
-    (_, { expected, marker }) => {
+    (_, { expected, marker, cancel, log }) => {
       const cp = process.getBuiltinModule('child_process')
       const fs = process.getBuiltinModule('fs')
       const execFile = cp.execFile
+      const spawn = cp.spawn
+      cp.spawn = (command, args, options) => {
+        if (command !== '/bin/sh' || args[2] !== 'rillo-restart')
+          return spawn(command, args, options)
+        const fd = fs.openSync(log, 'w')
+        try {
+          return spawn(command, args, { ...options, stdio: ['ignore', 'ignore', fd] })
+        } finally {
+          fs.closeSync(fd)
+        }
+      }
       cp.execFile = (command, args, ...rest) => {
         if (command !== '/usr/bin/pkexec') return execFile(command, args, ...rest)
         if (!expected || JSON.stringify(args) !== JSON.stringify(expected))
           throw Error('Unexpected request for installation privileges')
+        if (cancel) {
+          cancel = false
+          return execFile('/bin/sh', ['-c', 'exit 126'], ...rest)
+        }
         fs.writeFileSync(marker, JSON.stringify(args), { flag: 'wx' })
         return execFile('/usr/bin/sudo', ['-n', '--', ...expected.slice(1)], ...rest)
       }
     },
-    { expected, marker },
+    { expected, marker, cancel: !local && !!expected, log: join(profile, 'restart.log') },
   )
   if (local) await rehearse(app, home, file, release)
-  else await button(page, 'Install and Restart').click()
+  else {
+    if (expected) {
+      await button(page, 'Install and Restart').click()
+      await page.getByText('Installation canceled.', { exact: false }).waitFor()
+      assert.equal((await status(page)).phase, 'ready')
+      assert.equal(hash(file), expected[3])
+      assert(!existsSync(marker))
+      console.log('Canceled authorization and retained the verified download.')
+    }
+    await button(page, 'Install and Restart').click()
+  }
   for (let i = 0; i < 1200 && child.exitCode === null; i++) {
     await pause(100)
     if (!page.isClosed()) {

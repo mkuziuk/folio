@@ -26,7 +26,8 @@ import {
 } from 'node:fs'
 import { Updates } from './updates/controller'
 import { CodexUpdates } from './updates/codex'
-import { UpdateError, updateKind } from './updates/release'
+import { updateKind } from './updates/release'
+import { relaunchLinux } from './updates/linux'
 import { installedMac } from './updates/mac'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
@@ -901,20 +902,9 @@ if (!app.requestSingleInstanceLock()) {
       reveal: (file) => {
         if (!hiddenTest) shell.showItemInFolder(file)
       },
-      quit: () => {
+      quit: async () => {
         if (hiddenTest) return
-        if (process.platform === 'linux') {
-          // A portable upgrade can replace the directory we launched from.
-          process.chdir(dirname(process.execPath))
-          const scheduled: unknown = app.relaunch({
-            execPath: process.execPath,
-            args: [...pending],
-          })
-          if (scheduled === false)
-            throw new UpdateError(
-              'Rillo updated successfully. Close and reopen it to use the new version.',
-            )
-        }
+        if (process.platform === 'linux') await relaunchLinux(process.execPath, pending)
         app.quit()
       },
     })

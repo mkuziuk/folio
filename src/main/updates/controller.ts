@@ -17,7 +17,7 @@ type Options = {
   open: (file: string) => Promise<string>
   reveal: (file: string) => void
   busy: () => boolean
-  quit: () => void
+  quit: () => void | Promise<void>
 }
 
 // One operation per app, even if the user closes Settings or the Mac window.
@@ -104,20 +104,20 @@ export class Updates {
         if (kind === 'mac' && this.options.macTarget) {
           await handoffMac(this.staged, this.options.macTarget, this.release.version)
           this.staged = undefined
-          this.options.quit()
+          await this.options.quit()
         } else if (kind !== 'mac') {
           await verifyFile(this.staged, this.release)
           if (kind === 'deb' || kind === 'tar') {
             await installLinux(this.staged, this.options.linuxTarget!, this.release)
             this.clearDownload()
-            this.options.quit()
+            await this.options.quit()
           } else if (kind === 'zip') {
             this.options.reveal(this.staged)
             this.set('ready')
           } else if (await this.options.open(this.staged)) {
             this.options.reveal(this.staged)
             this.set('ready', 'Windows didn’t open Setup. Your current version is still installed.')
-          } else this.options.quit()
+          } else await this.options.quit()
         }
       }
     } catch (error) {

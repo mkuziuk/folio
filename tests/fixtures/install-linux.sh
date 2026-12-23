@@ -19,6 +19,21 @@ test "$(readlink -f /usr/bin/rillo-reader)" = /opt/rillo/Rillo
 test -x /opt/rillo/Rillo
 test "$(stat -c '%a:%u:%g' /opt/rillo/chrome-sandbox)" = 4755:0:0
 test -z "$(find /opt/rillo -not -type l -perm /022 -print -quit)"
+# An authorization dialog can outlive a staged file. Reject a changed file,
+# a different version and a replay before APT touches the running installation.
+package=( "$PWD"/release/files/Rillo-Linux-*.deb )
+version=$(dpkg-query -W -f='${Version}' rillo-reader)
+digest=$(sha256sum "${package[0]}" | cut -d' ' -f1)
+reject_deb() {
+  local result=0
+  sudo -n /opt/rillo/update-deb.sh "${package[0]}" "$1" "$2" || result=$?
+  test "$result" = 2
+  test "$(dpkg-query -W -f='${Status} ${Version}' rillo-reader)" = "install ok installed $version"
+  cmp release/Rillo/resources/app.asar /opt/rillo/resources/app.asar
+}
+reject_deb "$(printf '%064d' 0)" "$version"
+reject_deb "$digest" 0.0.0
+reject_deb "$digest" "$version"
 # A restart can briefly disconnect the last X client. Keep this suite's
 # display alive so a new Electron process never races an X server reset.
 test_package() {

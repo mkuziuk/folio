@@ -1,10 +1,36 @@
-import { execFile } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { dirname } from 'node:path'
 import { installPortable } from './portable'
 import { type Release, UpdateError } from './release'
 
 // Authentication and package-manager failures can be retried without another
 // download. Integrity failures require a new verified artifact instead.
 export class RetryLinuxInstall extends UpdateError {}
+
+// After a package swap /proc/self/exe can point at a deleted executable.
+// Wait outside Electron until the old process has released the profile.
+// Keep paths as literal arguments, including files opened during the prompt.
+export async function relaunchLinux(executable: string, documents: string[]) {
+  try {
+    const waiter = spawn(
+      '/bin/sh',
+      [
+        '-c',
+        'while kill -0 "$1" 2>/dev/null; do /bin/sleep 0.1; done; shift; exec "$@"',
+        'rillo-restart',
+        String(process.pid),
+        executable,
+        ...documents,
+      ],
+      { detached: true, cwd: dirname(executable), stdio: 'ignore' },
+    )
+    await once(waiter, 'spawn')
+    waiter.unref()
+  } catch {
+    throw new UpdateError('Rillo updated successfully. Close and reopen it to use the new version.')
+  }
+}
 
 export async function installLinux(file: string, executable: string, release: Release) {
   const deb = executable === '/opt/rillo/Rillo'

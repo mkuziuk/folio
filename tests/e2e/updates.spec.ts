@@ -185,6 +185,46 @@ test('combines app and CLI updates without covering the controls on a small scre
   await expect(r.page.locator('.toast')).toHaveCount(0)
 })
 
+test('keeps Linux installation and authorization retries inside Software Update', async ({
+  reader: r,
+}) => {
+  await r.size(760, 540)
+  const publish = (phase: string, detail?: string) =>
+    r.app.evaluate(
+      ({ BrowserWindow, app }, { phase, detail }) => {
+        BrowserWindow.getAllWindows()[0].webContents.send('rillo:update-status', {
+          current: app.getVersion(),
+          kind: 'deb',
+          phase,
+          detail,
+          latest: '2.0.0',
+          size: 125 * 1048576,
+          codex: { phase: 'available', current: '0.178.0', latest: '0.179.0' },
+        })
+      },
+      { phase, detail },
+    )
+  await publish('available')
+  await r.page.locator('.shelf-update').click()
+  await expect(r.button('Prepare Update')).toBeInViewport()
+  await publish('preparing')
+  await expect(r.button('Cancel')).toBeInViewport()
+  await publish('ready')
+  await expect(r.button('Install and Restart')).toBeInViewport({ ratio: 1 })
+  await expect(r.button('Show in Folder')).toHaveCount(0)
+  await publish('installing')
+  const modal = r.page.locator('.software-update')
+  await expect(modal).toContainText('Approve the system prompt')
+  await expect(r.button('Update Codex CLI')).toBeDisabled()
+  await r.page.keyboard.press('Escape')
+  await expect(modal).toBeVisible()
+  await publish('ready', 'Installation canceled.')
+  await expect(modal).toContainText('Installation canceled.')
+  await expect(r.button('Install and Restart')).toBeEnabled()
+  await r.button('Done').click()
+  await expect(modal).toHaveCount(0)
+})
+
 test('starts a background check on a new profile and skips the registry without Codex', async ({
   reader: r,
 }) => {

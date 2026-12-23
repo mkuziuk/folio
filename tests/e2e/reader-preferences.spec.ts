@@ -361,6 +361,12 @@ test('pans an enlarged PDF first and turns once on the next swipe at the edge', 
   const host = r.page.locator('.fixed-host')
   const x = () => host.evaluate((el) => el.scrollLeft)
   await expect.poll(x).toBeGreaterThan(40)
+  // The new horizontal bar reduces the height available for page fit.
+  // Let the reader finish its resize pass before starting the pan.
+  await host.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  )
   const center = await x()
   await r.page.mouse.move(400, 300)
   await r.page.mouse.wheel(80, 0)
@@ -374,7 +380,11 @@ test('pans an enlarged PDF first and turns once on the next swipe at the edge', 
   await r.page.waitForTimeout(200)
   await r.page.mouse.wheel(130, 4)
   await expect(r.sheet(2)).toBeVisible()
-  await expect.poll(x).toBe(center)
+  await expect
+    .poll(() =>
+      host.evaluate((el) => Math.round((el.scrollWidth - el.clientWidth) / 2) - el.scrollLeft),
+    )
+    .toBe(0)
   await host.evaluate((el) => (el.scrollLeft = 0))
   await r.page.mouse.wheel(-120, 0)
   await expect(r.sheet(1)).toBeVisible()
