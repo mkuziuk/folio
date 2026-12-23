@@ -282,6 +282,45 @@ describe('Mac capacity fallback', () => {
     expect(state.cancelled).toEqual([])
   })
 
+  it('waits for a newly dispatched Mac run to appear without dispatching it twice', async () => {
+    const { state, start, beforeRequest, connect } = fixture()
+    let lookups = 0
+    beforeRequest.mockImplementation((path) => {
+      if (path !== 'actions/runs/13') return
+      lookups++
+      if (lookups === 1) throw Error('gh: Not Found (HTTP 404)')
+      state.titles[2] = lookups === 2 ? 'Release' : 'Release with local Mac'
+    })
+    expect(await start()).toBe(13)
+    expect(state.dispatches).toHaveLength(3)
+    expect(connect).toHaveBeenCalledOnce()
+    expect(state.cancelled).toEqual([12])
+  })
+
+  it('keeps the hosted Mac if it starts before the local run becomes visible', async () => {
+    const { state, start, beforeRequest } = fixture()
+    beforeRequest.mockImplementation((path) => {
+      if (path === 'actions/runs/13' && !state.job.runner_id) {
+        state.job.runner_id = 17
+        throw Error('HTTP 404')
+      }
+    })
+    expect(await start()).toBe(12)
+    expect(state.registration).toBe(false)
+    expect(state.cancelled).toEqual([13])
+  })
+
+  it.each([404, 403])('stops safely when the run lookup keeps returning HTTP %i', async (code) => {
+    const { state, start, beforeRequest, delay } = fixture()
+    beforeRequest.mockImplementation((path) => {
+      if (path === 'actions/runs/12') throw Error('HTTP ' + code)
+    })
+    await expect(start()).rejects.toThrow('HTTP ' + code)
+    expect(delay).toHaveBeenCalledTimes(code === 404 ? 6 : 0)
+    expect(state.registration).toBe(false)
+    expect(state.cancelled).toEqual([])
+  })
+
   it('leaves mismatched records alone when they stay inconsistent', async () => {
     const { state, start, vm } = fixture()
     state.hosted = { actor: { id: 21 } }
