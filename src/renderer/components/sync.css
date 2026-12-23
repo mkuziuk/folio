@@ -99,8 +99,7 @@
   border-top: 1px solid var(--line);
   padding-top: 14px;
 }
-.sync-dialog .sync-tools,
-.sync-footer {
+.sync-dialog .sync-tools {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -109,6 +108,7 @@
   margin-top: 12px;
 }
 .sync-footer {
+  margin-top: 12px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
 }
