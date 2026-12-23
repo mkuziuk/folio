@@ -3,7 +3,7 @@ import type { NetworkInterfaceInfo } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { tabletAddresses, TabletSession } from '../src/main/tablet'
-import { defaultWidths, maxStroke } from '../src/shared/canvas'
+import { cropPicture, defaultWidths, fullImage, maxStroke } from '../src/shared/canvas'
 import { readEdits, readTools, TabletDrawing, type TabletEvent } from '../src/shared/tablet'
 import { keyString, newKey, readKey, seal, unseal } from '../src/shared/tabletWire'
 import { TabletConnection } from '../src/tablet/connection'
@@ -151,6 +151,31 @@ describe('tablet ink', () => {
     ])
       expect(() => readEdits([{ ...width, changes }])).toThrow()
     expect(() => new TabletDrawing([picture], true).apply(width)).toThrow()
+  })
+
+  it('sends a crop without image bytes and applies it to the latest image position', () => {
+    const crop = { ...fullImage, top: 0.25 }
+    const desktop = new TabletDrawing([picture], true)
+    const tablet = desktop.fork()
+    const cropped = cropPicture(picture, crop)
+    const edit = tablet.edit(tablet.scene, [cropped], true)
+    expect(edit).toEqual({ type: 'crop', id: -2, target: 1, crop })
+    const moved = { ...picture, x: 25, y: 50 }
+    desktop.apply(desktop.edit(desktop.scene, [moved], false))
+    desktop.apply(readEdits([edit])[0])
+    expect(desktop.items).toEqual([{ ...moved, y: 66, height: 48, crop }])
+    desktop.apply(desktop.history(false)!)
+    expect(desktop.items).toEqual([moved])
+    desktop.apply(desktop.history(true)!)
+    expect(desktop.items).toEqual([cropPicture(moved, crop)])
+    tablet.apply(edit)
+    const restore = tablet.edit(tablet.scene, [picture], true)
+    desktop.apply(readEdits([restore])[0])
+    expect(desktop.items).toEqual([moved])
+    expect(readEdits([add(cropped)])).toEqual([add(cropped)])
+    expect(() => readEdits([{ ...edit, crop: { ...crop, top: 1 } }])).toThrow()
+    expect(() => readEdits([{ ...edit, src: 'unexpected' }])).toThrow()
+    expect(() => readEdits([add({ ...cropped, crop: { ...crop, extra: 1 } })])).toThrow()
   })
 
   it('keeps a revised label when a move arrives from an offline tablet', () => {

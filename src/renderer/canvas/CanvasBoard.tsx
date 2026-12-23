@@ -112,6 +112,7 @@ export const tools = [
 
 function hint(tool: Instrument, active: CanvasItem | undefined, empty: boolean) {
   if (isSegment(active)) return 'Drag either end · Shift to snap'
+  if (active?.type === 'image') return 'Drag an edge to crop · Drag the corner to resize'
   if (active?.type === 'plot' || active?.type === 'text')
     return 'Double-click to edit · Drag the corner to resize'
   if (active) return 'Drag the corner to resize · Delete to remove'
@@ -201,6 +202,9 @@ export function CanvasBoard({
   const selectedStroke = active && 'points' in active ? active : undefined
   const previewSize = selectedStroke ? previewWidth : undefined
   const guidance = hint(tool, active, !items.length)
+  useEffect(() => {
+    if (live?.tablet && active?.type === 'image') setHint(guidance)
+  }, [selected, active?.type])
   const highlighting = tool === 'highlighter' || active?.type === 'highlighter'
   const ink = active && 'color' in active ? active.color : highlighting ? marker : pen
   // Keep the black/white contrast of ink on a photo when switching themes.
@@ -679,7 +683,7 @@ export function CanvasBoard({
         tabIndex={0}
         role="application"
         aria-label="Drawing canvas"
-        aria-description="V to select, P for pen, H for highlighter, E to erase, L for line, A for arrow, T for text, I for an image and G for a plot. Hold Shift to snap angles and Space to pan. Press 0 to fit."
+        aria-description="V to select, P for pen, H for highlighter, E to erase, L for line, A for arrow, T for text, I for an image and G for a plot. Drag a selected image’s edge handles to crop or its round corner to resize. Hold Shift to snap angles and Space to pan. Press 0 to fit."
         style={{
           cursor: pointer.cursor,
           backgroundSize: spacing + 'px ' + spacing + 'px',

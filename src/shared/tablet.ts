@@ -1,15 +1,19 @@
 import type { Mark, TabletTools } from './model'
 import {
   checkCanvas,
+  cropPicture,
+  fullImage,
   inks,
   maxImageLength,
   maxItems,
+  validCrop,
   validStrokePoints,
   validStrokeSize,
   validWidths,
   type Stroke,
   type CanvasItem,
   type CanvasNote,
+  type Crop,
 } from './canvas'
 
 export type TabletInvitation = {
@@ -114,6 +118,7 @@ export function readTools(value: unknown): TabletTools {
 type StrokeChanges = Partial<Pick<Stroke, 'points' | 'size' | 'color'>>
 export type DrawingEdit =
   | { type: 'stroke'; id: number; target: number; changes: StrokeChanges }
+  | { type: 'crop'; id: number; target: number; crop: Crop }
   | { type: 'add'; id: number; item: CanvasItem }
   | { type: 'replace'; id: number; target: number; item: CanvasItem; fields?: string[] }
   | { type: 'remove'; id: number; targets: number[] }
@@ -139,6 +144,7 @@ function readItem(raw: unknown): CanvasItem {
         : item.type === 'text'
           ? ['type', 'text', 'color', 'size', 'x', 'y']
           : ['type', 'points', 'color', 'size']
+  if (item.type === 'image' && item.crop !== undefined) fields.push('crop')
   if (Object.keys(item).length !== fields.length || !fields.every((k) => Object.hasOwn(item, k)))
     return invalid()
   checkCanvas([item])
@@ -155,6 +161,8 @@ export function readEdits(value: unknown): DrawingEdit[] {
       return { type, target }
     if (!validId(id) || id > 0) return invalid()
     if (type === 'add' && keys === 3) return { type, id, item: readItem(item) }
+    if (type === 'crop' && keys === 4 && validId(target) && validCrop(raw.crop))
+      return { type, id, target, crop: raw.crop }
     if (type === 'stroke' && keys === 4 && validId(target)) {
       if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return invalid()
       const fields = Object.keys(changes)
@@ -241,6 +249,15 @@ export class TabletDrawing {
     if (i < 0) return invalid()
     const before = items[i],
       after = next[i]
+    // Send only the source edges. Reapply them at the current position and
+    // scale if the other screen moved or resized the image during the drag.
+    if (
+      before.type === 'image' &&
+      after.type === 'image' &&
+      before.src === after.src &&
+      before.crop !== after.crop
+    )
+      return { type: 'crop', id, target: ids[i], crop: after.crop ?? fullImage }
     // A stroke can move on one screen while its width changes on the other.
     // Send only changed fields so the later edit preserves the earlier one.
     if ('points' in before && 'points' in after && before.type === after.type) {
@@ -291,12 +308,15 @@ export class TabletDrawing {
     if (edit.type === 'add') {
       if (ids.includes(edit.id)) return invalid()
       next = { items: [...items, edit.item], ids: [...ids, edit.id] }
-    } else if (edit.type === 'replace' || edit.type === 'stroke') {
+    } else if (edit.type === 'replace' || edit.type === 'stroke' || edit.type === 'crop') {
       const index = ids.indexOf(edit.target)
       if (index === -1) return
       const changed = items.slice()
       const current = items[index]
-      if (edit.type === 'stroke') {
+      if (edit.type === 'crop') {
+        if (current.type !== 'image') return invalid()
+        changed[index] = cropPicture(current, edit.crop)
+      } else if (edit.type === 'stroke') {
         if (!('points' in current)) return invalid()
         changed[index] = { ...current, ...edit.changes }
       } else if (edit.fields) {

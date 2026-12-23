@@ -462,6 +462,69 @@ async function tabletInput(pad: Page) {
   return { input, touch }
 }
 
+test('a finger can crop a selected image and both screens render the same undoable edges', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await r.button('Show tablet canvas').click()
+  const png = await pad.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 240
+    c.height = 160
+    c.getContext('2d')!.fillRect(0, 0, c.width, c.height)
+    return c.toDataURL().split(',')[1]
+  })
+  await pad.getByLabel('Choose canvas image').setInputFiles({
+    name: 'diagram.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  })
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ type: 'image', width: 240, height: 160 }])
+  const alpha = (page: Page, dx: number, dy: number) =>
+    page.locator('.drawing-board').evaluate(
+      (c: HTMLCanvasElement, [dx, dy]) => {
+        const k = c.width / c.clientWidth
+        return c.getContext('2d')!.getImageData(c.width / 2 + dx * k, c.height / 2 + dy * k, 1, 1)
+          .data[3]
+      },
+      [dx, dy],
+    )
+  await expect.poll(() => alpha(r.page, 0, 55)).toBe(255)
+  const b = (await pad.locator('.drawing-board').boundingBox())!
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2
+  const { input, touch } = await tabletInput(pad)
+  await touch('touchStart', [x, y + 86])
+  await touch('touchMove', [x, y + 6])
+  await touch('touchEnd')
+  await input.detach()
+  await expect.poll(() => alpha(r.page, 0, 55)).toBe(0)
+  await expect.poll(() => itemsFor(r, id)).toMatchObject([{ height: 80, crop: { bottom: 0.5 } }])
+  await r.button('Undo drawing').click()
+  await expect.poll(() => alpha(pad, 0, 55)).toBe(255)
+  await tool(pad, 'Redo drawing').click()
+  await expect.poll(() => alpha(r.page, 0, 55)).toBe(0)
+  await r.button('Select and move').click()
+  const mirror = r.page.locator('.drawing-board')
+  const box = (await mirror.boundingBox())!
+  const u = box.width / 2,
+    v = box.height / 2 - 32
+  await mirror.click({ position: { x: u, y: v } })
+  await gesture(r.page, u + 126, v, u + 66, v)
+  await expect.poll(() => alpha(pad, 95, -40)).toBe(0)
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([
+      { width: 180, height: 80, crop: { left: 0, top: 0, right: 0.75, bottom: 0.5 } },
+    ])
+  await r.button('End session').click()
+  await expect(pad.locator('canvas')).toHaveCount(0)
+})
+
 test('one finger pans at the current zoom without editing the shared note', async ({
   reader: r,
 }) => {
