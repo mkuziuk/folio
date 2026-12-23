@@ -18,8 +18,8 @@ Open **Settings → Software Update** or click the arrow beside Settings. Rillo 
 Use an Apple silicon Mac with macOS 13.5 or later. If needed, run `xcode-select --install` in Terminal and finish installing Apple’s Command Line Tools.
 
 ```sh
-git clone --depth 1 --branch v1.11.4 https://github.com/mkuziuk/rillo.git Rillo-1.11.4
-./Rillo-1.11.4/scripts/install-mac.sh
+git clone --depth 1 --branch v1.11.5 https://github.com/mkuziuk/rillo.git Rillo-1.11.5
+./Rillo-1.11.5/scripts/install-mac.sh
 ```
 
 Open Rillo in **Applications** or `~/Applications`. The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes its build files. You can delete the clone. Developers can also [build from source](distribution.md#build-from-source).
@@ -80,7 +80,7 @@ In your download folder, substitute the filename and compare the result with [SH
 [GitHub CLI](https://cli.github.com/) can verify the build’s origin too.
 
 ```sh
-gh attestation verify Rillo-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.11.4
+gh attestation verify Rillo-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.11.5
 ```
 
 ## Keep your books and notes

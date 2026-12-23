@@ -19,12 +19,10 @@ type Run = (action: SyncAction) => Promise<SyncStatus | undefined>
 const provider = (s: SyncStatus) =>
   s.provider === 'koofr' ? 'Koofr' : s.provider === 'webdav' ? 'WebDAV' : 'Synced folder'
 function description(s: SyncStatus) {
-  if (s.needsKeychain) return 'Sync paused · Keychain access needed'
-  if (s.problem || s.needsPassword) return 'Sync needs attention'
+  if (s.problem || s.phase === 'unavailable') return 'Sync needs attention'
   if (s.awaitingBackup) return 'Save a recovery key to start syncing'
   if (s.phase === 'off') return 'Keep books, notes and Codex chats on all your computers.'
   if (s.phase === 'connecting' || s.phase === 'syncing') return s.message ?? 'Syncing…'
-  if (s.phase === 'paused') return 'Sync paused'
   if (s.phase === 'locked') return 'Unlock your library'
   if (s.phase === 'waiting') return 'Waiting for approval'
   if (s.pending) return 'Changes waiting to be applied'
@@ -61,22 +59,6 @@ function useStatus(setup = false) {
     }
   }, [setup, error])
   return state
-}
-
-export function SyncNotice() {
-  const { showSync } = useApp()
-  const status = useStatus()
-  if (!status?.needsKeychain) return null
-  return (
-    <button
-      className="tab sync-notice"
-      onClick={showSync}
-      aria-label="Sync paused. Open Library Sync"
-    >
-      <LockKeyhole size={16} />
-      Sync paused
-    </button>
-  )
 }
 
 export function SyncRow({ onOpen }: { onOpen: () => void }) {
@@ -117,7 +99,7 @@ function Connect({ state, run }: { state: SyncStatus; run: Run }) {
   }
   return (
     <>
-      <p>Keep all your books, notes and Codex chats available offline on every computer.</p>
+      <p>Use the same account or folder on every computer.</p>
       <div className="sync-account">
         <div className="sync-icon">
           {suggested ? (
@@ -414,8 +396,6 @@ function Manage({ state, run }: { state: SyncStatus; run: Run }) {
   const [password, setPassword] = useState('')
   const { error } = useApp()
   const working = state.phase === 'syncing'
-  const paused = state.phase === 'paused'
-  const authorizing = state.needsKeychain && !!state.message
   const showKey = async () => {
     try {
       setRecovery(await window.rillo.syncRecoveryKey())
@@ -426,26 +406,6 @@ function Manage({ state, run }: { state: SyncStatus; run: Run }) {
   }
   return (
     <>
-      {state.needsKeychain && (
-        <div className="sync-account">
-          <div className="sync-icon">
-            {authorizing ? <Busy size={19} /> : <LockKeyhole size={20} />}
-          </div>
-          <div className="grow">
-            <strong>Sync paused</strong>
-            <p role="status">
-              {state.message ?? 'Allow Rillo to use the key saved in your Mac’s Keychain.'}
-            </p>
-          </div>
-          <button
-            className="btn toned"
-            disabled={authorizing || panel === 'leave'}
-            onClick={() => void run({ type: 'authorizeKeychain' })}
-          >
-            Unlock Sync
-          </button>
-        </div>
-      )}
       {state.provider && (
         <div className="sync-account">
           <div className="sync-icon">
@@ -467,9 +427,10 @@ function Manage({ state, run }: { state: SyncStatus; run: Run }) {
           {!state.awaitingBackup && !state.needsPassword && (
             <button
               className="btn toned"
-              onClick={() => void run({ type: working ? 'stop' : 'now' })}
+              disabled={working}
+              onClick={() => void run({ type: 'now' })}
             >
-              {working ? 'Pause' : paused ? 'Resume' : 'Sync Now'}
+              Sync Now
             </button>
           )}
         </div>
@@ -553,9 +514,7 @@ function Manage({ state, run }: { state: SyncStatus; run: Run }) {
             </Row>
           )}
           {state.sessionOnly && (
-            <p className="sync-sub">
-              No secure keychain is available. You’ll need to reconnect next time you open Rillo.
-            </p>
+            <p className="sync-sub">This connection lasts until you quit Rillo.</p>
           )}
           {state.needsBackup && panel !== 'key' && (
             <div className="sync-caption">
@@ -675,18 +634,9 @@ function Manage({ state, run }: { state: SyncStatus; run: Run }) {
       ) : (
         !panel && (
           <div className="sync-footer">
-            <button
-              className="sync-secondary"
-              disabled={authorizing}
-              onClick={() => setPanel('leave')}
-            >
+            <button className="sync-secondary" onClick={() => setPanel('leave')}>
               Disconnect…
             </button>
-            {state.provider && !working && !paused && !state.awaitingBackup && (
-              <button className="sync-secondary" onClick={() => void run({ type: 'stop' })}>
-                Pause Sync
-              </button>
-            )}
           </div>
         )
       )}
