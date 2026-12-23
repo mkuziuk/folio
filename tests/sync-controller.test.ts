@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtemp, mkdir, readFile, writeFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import type { SafeStorage } from 'electron'
@@ -14,6 +14,7 @@ import {
 import {
   AccessDenied,
   FolderRemote,
+  WebDAV,
   marker,
   type Destination,
   type Remote,
@@ -150,6 +151,46 @@ describe('closing the reader without quitting', () => {
     await vi.waitFor(() => expect(controller.status().phase).toBe('ready'))
   })
 
+  it.each([
+    ['stop', 'reopen'],
+    ['disconnect', 'reopen'],
+    ['stop', 'quit'],
+    ['disconnect', 'quit'],
+  ] as const)('honors %s while a transfer aborts across close and %s', async (type, next) => {
+    const db = database('reader')
+    const keys = new Keyring()
+    const stalled = Promise.withResolvers<never>()
+    const connections: AbortSignal[] = []
+    const connect = (signal: AbortSignal) => {
+      connections.push(signal)
+      const remote = new FolderRemote(cloud, signal)
+      if (connections.length === 2) remote.read = () => stalled.promise
+      return remote
+    }
+    const { controller } = start(db, keys, connect)
+    await controller.action({ type: 'folder' })
+    const transfer = controller.action({ type: 'now' })
+    const request = controller.action({ type })
+    expect(connections[1].aborted).toBe(true)
+    controller.suspend()
+    if (next === 'reopen') controller.resume()
+    controller.wake()
+    const quit = next === 'quit' ? controller.finish() : undefined
+    if (next === 'quit') expect(quit).toBeDefined()
+    stalled.reject(connections[1].reason)
+    await Promise.all([transfer, request, quit])
+    const phase = type === 'stop' ? 'paused' : 'off'
+    expect(controller.status().phase).toBe(phase)
+    await vi.advanceTimersByTimeAsync(3600000)
+    controller.close()
+    const restarted = start(db, keys, connect).controller
+    await restarted.start()
+    restarted.wake()
+    await vi.advanceTimersByTimeAsync(3600000)
+    expect(restarted.status().phase).toBe(phase)
+    expect(connections).toHaveLength(2)
+  })
+
   it('keeps the saved profile if the window closes during the first folder reservation', async () => {
     const keys = new Keyring()
     const reserving = Promise.withResolvers<void>()
@@ -175,6 +216,51 @@ describe('closing the reader without quitting', () => {
     await vi.waitFor(() => expect(controller.status().lastSync).toBeTruthy())
     expect(controller.recoveryKey() === key).toBe(true)
     expect(keys.current?.creating).toBeUndefined()
+  })
+
+  it('preserves the key when WebDAV creates the folder but the MKCOL reply is lost', async () => {
+    const login = {
+      provider: 'webdav' as const,
+      address: 'https://example.test/books/',
+      username: 'reader',
+      password: 'test',
+    }
+    const db = database('reader')
+    const keys = new Keyring()
+    const created = Promise.withResolvers<void>()
+    let exists = false
+    const requests: string[] = []
+    const connect = (signal: AbortSignal) =>
+      new WebDAV(login, signal, async (url, init) => {
+        const path = new URL(String(url)).pathname
+        requests.push(init?.method + ' ' + path)
+        if (init?.method === 'GET') return new Response(null, { status: 404 })
+        if (init?.method === 'MKCOL' && path === '/books/Rillo/') {
+          if (exists) return new Response(null, { status: 405 })
+          exists = true
+          created.resolve()
+          return new Promise((_, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+          })
+        }
+        throw new Error('Unexpected request')
+      })
+    const { controller } = start(db, keys, connect)
+    const setup = controller.action({ type: 'connect', login })
+    await created.promise
+    const key = controller.recoveryKey()
+    controller.suspend()
+    await setup
+    controller.resume()
+    expect((await controller.action({ type: 'now' })).problem).toBeTruthy()
+    expect(keys.current?.key === key).toBe(true)
+    controller.close()
+    const restarted = start(db, keys, connect).controller
+    await restarted.start()
+    expect((await restarted.action({ type: 'now' })).problem).toBeTruthy()
+    expect(restarted.recoveryKey() === key).toBe(true)
+    expect(keys.current?.creating).toBe('new')
+    expect([...new Set(requests)]).toEqual(['GET /books/Rillo/' + marker, 'MKCOL /books/Rillo/'])
   })
 
   it('honors fixed intervals, manual sync and a user pause across window closes', async () => {
@@ -356,6 +442,46 @@ describe('device setup', () => {
     expect(await readdir(join(cloud, 'Rillo'))).toContain(marker)
     expect(keyring.current).toBeUndefined()
   })
+
+  it.each(['new folder', 'verified marker'])(
+    'recovers a failed reservation with the original key and a %s',
+    async (recovery) => {
+      const db = database('reader')
+      const keys = new Keyring()
+      const interrupted = start(db, keys, (signal) => {
+        const remote = new FolderRemote(cloud, signal)
+        const create = remote.create.bind(remote)
+        remote.create = async (directory) => {
+          await create(directory)
+          throw new Error('Lost reservation response')
+        }
+        return remote
+      }).controller
+      expect((await interrupted.action({ type: 'folder' })).problem).toContain('Lost reservation')
+      const key = interrupted.recoveryKey()
+      interrupted.close()
+
+      const folder = join(cloud, 'Rillo')
+      const retry = start(db, keys).controller
+      await retry.start()
+      expect((await retry.action({ type: 'now' })).problem).toContain('verify')
+      expect(await readdir(folder)).toEqual([])
+      if (recovery === 'new folder') {
+        await rename(folder, join(cloud, 'unconfirmed'))
+      } else {
+        const header = keys.current!.header
+        await writeFile(join(folder, marker), JSON.stringify({ ...header, proof: '0'.repeat(64) }))
+        expect((await retry.action({ type: 'now' })).problem).toContain('Another computer')
+        expect(await readdir(folder)).toEqual([marker])
+        await mkdir(join(folder, 'changes'))
+        await mkdir(join(folder, 'objects'))
+        await writeFile(join(folder, marker), JSON.stringify(header))
+      }
+      expect((await retry.action({ type: 'now' })).lastSync).toBeTruthy()
+      expect(retry.recoveryKey() === key).toBe(true)
+      expect(keys.current?.creating).toBeUndefined()
+    },
+  )
 
   it('does not initialize an incomplete folder and lets only one first writer reserve it', async () => {
     await mkdir(join(cloud, 'Rillo'))
@@ -561,6 +687,77 @@ describe('device setup', () => {
     expect(reopen.status().phase).toBe('ready')
     expect(reopen.recoveryKey() === profile.key).toBe(true)
     expect(probe).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels a pending unlock before storage opens and never prompts again on resume', async () => {
+    const file = join(root, 'Library Sync')
+    await writeFile(file, 'encrypted')
+    const resolve = vi.fn((): SafeStorage => {
+      throw Error('Unexpected credential request')
+    })
+    const saved = new ProtectedProfile(file, resolve, async () => false)
+    const { controller } = start(database('reader'), saved)
+    await controller.start()
+    const pending = controller.action({ type: 'authorizeKeychain' })
+    controller.suspend()
+    await pending
+    controller.resume()
+    expect(resolve).not.toHaveBeenCalled()
+    expect(controller.status()).toMatchObject({ phase: 'paused', needsKeychain: true })
+    expect(controller.status().message).toBeUndefined()
+    expect(controller.status().problem).toBeUndefined()
+    expect(await readFile(file, 'utf8')).toBe('encrypted')
+  })
+
+  it('survives repeated decryption denial and can recover with a fresh encryptor next launch', async () => {
+    const file = join(root, 'Library Sync')
+    await writeFile(file, 'encrypted')
+    const keys = new Keyring()
+    const db = database('reader')
+    const first = start(db, keys).controller
+    await first.action({ type: 'folder' })
+    first.close()
+    const storage = (decryptStringAsync: () => Promise<unknown>) => () =>
+      ({
+        isAsyncEncryptionAvailable: async () => true,
+        getSelectedStorageBackend: () => 'gnome_libsecret',
+        decryptStringAsync,
+      }) as unknown as SafeStorage
+    const denied = vi.fn(async () => {
+      throw new Error('Private provider error')
+    })
+    const locked = start(
+      db,
+      new ProtectedProfile(file, storage(denied), async () => false),
+    ).controller
+    await locked.start()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const state = await locked.action({ type: 'authorizeKeychain' })
+      expect(state.needsKeychain).toBe(true)
+      expect(state.problem).toMatch(/quit and reopen/)
+      expect(state.problem).not.toContain('Private')
+      expect(await readFile(file, 'utf8')).toBe('encrypted')
+    }
+    expect(denied).toHaveBeenCalledTimes(2)
+    locked.close()
+    const granted = storage(async () => ({
+      result: JSON.stringify(keys.current),
+      shouldReEncrypt: false,
+    }))
+    const reopened = start(db, new ProtectedProfile(file, granted, async () => false)).controller
+    await reopened.start()
+    const ready = await reopened.action({ type: 'authorizeKeychain' })
+    expect(ready.phase).toBe('ready')
+    expect(ready.problem).toBeUndefined()
+    expect(reopened.recoveryKey() === keys.current?.key).toBe(true)
+    reopened.close()
+    const invalid = storage(async () => ({ result: '{', shouldReEncrypt: false }))
+    const damaged = start(db, new ProtectedProfile(file, invalid, async () => false)).controller
+    await damaged.start()
+    const state = await damaged.action({ type: 'authorizeKeychain' })
+    expect(state.needsKeychain).toBeUndefined()
+    expect(state.problem).toMatch(/saved sync settings/)
+    expect(await readFile(file, 'utf8')).toBe('encrypted')
   })
 
   it.each(['manual', 'paused'])('respects %s sync after Keychain approval', async (mode) => {

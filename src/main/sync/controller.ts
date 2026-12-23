@@ -1,7 +1,15 @@
 import { watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { syncIntervals, type SyncAction, type SyncLogin, type SyncStatus } from '../../shared/sync'
-import { Engine, createLibrary, inspect, reserveLibrary, testConnection, verify } from './engine'
+import {
+  Engine,
+  ReservationConflict,
+  createLibrary,
+  inspect,
+  reserveLibrary,
+  testConnection,
+  verify,
+} from './engine'
 import { KeychainAccessNeeded, type Profile, type Profiles } from './profile'
 import { AccessDenied, connect, endpoint, type Destination, type Remote } from './remote'
 import type { CanApply, SyncStore } from './store'
@@ -54,7 +62,7 @@ function problem(error: unknown) {
 export class LibrarySync {
   private profile?: Profile
   private engine?: Engine
-  private task?: { controller: AbortController; done: Promise<void> }
+  private task?: { controller: AbortController; done: Promise<void>; stopping: boolean }
   private closed = false
   private closing = false
   private suspended = false
@@ -82,9 +90,9 @@ export class LibrarySync {
     this.schedule(true)
   }
 
-  private async restore(allowPrompt: boolean) {
+  private async restore(allowPrompt: boolean, signal?: AbortSignal) {
     try {
-      const profile = await this.options.profiles.load(allowPrompt)
+      const profile = await this.options.profiles.load(allowPrompt, signal)
       if (this.closed) return
       this.readError = undefined
       if (!profile) {
@@ -98,19 +106,22 @@ export class LibrarySync {
     } catch (error) {
       this.profile = undefined
       this.engine = undefined
-      if (error instanceof KeychainAccessNeeded || allowPrompt) {
+      if (error instanceof KeychainAccessNeeded || signal?.aborted) {
         this.readError = 'keychain'
         this.publish({
-          problem: allowPrompt
-            ? 'Sync is still locked. If the prompt doesn’t return, quit and reopen Rillo.'
-            : undefined,
+          problem:
+            allowPrompt && !signal?.aborted
+              ? 'Sync is still locked. If the prompt doesn’t return, quit and reopen Rillo.'
+              : undefined,
         })
         return
       }
       this.readError = 'profile'
       this.publish({
         problem:
-          'Couldn’t unlock sync. Unlock your system keychain and restart Rillo, or disconnect to set up again.',
+          allowPrompt || error instanceof SyntaxError
+            ? 'Couldn’t read the saved sync settings. Make sure you have your recovery key before disconnecting.'
+            : 'Couldn’t unlock sync. Unlock your system keychain and restart Rillo, or disconnect to set up again.',
       })
     }
   }
@@ -194,7 +205,7 @@ export class LibrarySync {
     this.clearTimers()
     this.firstChange = undefined
     this.urgent = false
-    this.task?.controller.abort()
+    if (this.task && !this.task.stopping) this.task.controller.abort()
   }
 
   resume() {
@@ -297,16 +308,25 @@ export class LibrarySync {
     const session = this.session
     if (action.type === 'authorizeKeychain' && (!this.state.needsKeychain || this.task))
       return this.state
-    while (this.task) {
+    // Pause and Disconnect own the queue immediately. They are local writes
+    // and must finish even if the requesting window closes during the abort.
+    const stopping = action.type === 'stop' || action.type === 'disconnect'
+    while (this.task && !stopping) {
       const current = this.task
-      if (['disconnect', 'cancelSetup', 'stop', 'unlock'].includes(action.type))
+      if (!current.stopping && (action.type === 'cancelSetup' || action.type === 'unlock'))
         current.controller.abort()
       await current.done
       if (this.closed || session !== this.session || action.type === 'now') return this.state
     }
     this.clearTimers()
+    const previous = this.task
+    if (previous && !previous.stopping) previous.controller.abort()
     const controller = new AbortController()
-    const done = this.perform(action, controller.signal)
+    const run = async () => {
+      if (previous) await previous.done
+      if (!this.closed) await this.perform(action, controller.signal)
+    }
+    const done = run()
       .catch(async (e) => {
         if (e instanceof AccessDenied && this.profile?.key && !controller.signal.aborted) {
           this.profile.needsPassword = true
@@ -316,13 +336,14 @@ export class LibrarySync {
         else this.publish()
       })
       .finally(() => {
+        if (this.task?.controller !== controller) return
         this.task = undefined
         if (this.closed || this.suspended) return
         if (session !== this.session) return this.schedule(true)
         this.schedule(action.type === 'authorizeKeychain')
         if (this.dirty && !this.state.problem) this.changed()
       })
-    this.task = { controller, done }
+    this.task = { controller, done, stopping }
     await done
     return this.state
   }
@@ -331,7 +352,7 @@ export class LibrarySync {
     const remoteFor = (target: Destination) => (this.options.connect ?? connect)(target, signal)
     if (action.type === 'authorizeKeychain') {
       this.publish({ message: 'Waiting for Keychain access…' })
-      await this.restore(true)
+      await this.restore(true, signal)
       return
     }
     if (action.type === 'disconnect' || action.type === 'cancelSetup') {
@@ -386,7 +407,7 @@ export class LibrarySync {
         this.publish()
         return
       }
-      await this.run(remote)
+      await this.run(remote, true)
       return
     }
     const p = this.profile
@@ -405,9 +426,10 @@ export class LibrarySync {
       return
     }
     if (action.type === 'backedUp') {
+      const firstReservation = this.awaitingBackup
       p.needsBackup = false
       await this.save()
-      if (p.creating) return this.run(remoteFor(p.target))
+      if (p.creating) return this.run(remoteFor(p.target), firstReservation)
       this.publish()
       return
     }
@@ -484,7 +506,7 @@ export class LibrarySync {
     }
   }
 
-  private async run(remote: Remote) {
+  private async run(remote: Remote, firstReservation = false) {
     if (this.awaitingBackup) {
       this.publish()
       return
@@ -496,22 +518,27 @@ export class LibrarySync {
     this.publish({ phase: 'syncing', message: 'Checking for changes…' })
     const profile = this.profile!
     if (profile.creating) {
+      const vault = new Vault(profile.key, profile.header)
       if (profile.creating === 'new') {
         try {
-          await reserveLibrary(remote)
+          const reserved = await reserveLibrary(remote, firstReservation ? undefined : vault)
+          profile.creating = reserved ? 'reserved' : undefined
         } catch (e) {
           remote.signal.throwIfAborted()
-          // A second computer may have won the race to create the folder.
+          // A lost MKCOL response leaves ownership uncertain. Only a clear
+          // conflict on the very first attempt can discard this new profile.
+          if (!firstReservation || !(e instanceof ReservationConflict)) throw e
           await this.options.profiles.clear()
           this.profile = undefined
           this.engine = undefined
           throw e
         }
-        profile.creating = 'reserved'
       }
-      await this.save()
-      remote.signal.throwIfAborted()
-      await createLibrary(remote, new Vault(profile.key, profile.header), true)
+      if (profile.creating === 'reserved') {
+        await this.save()
+        remote.signal.throwIfAborted()
+        await createLibrary(remote, vault, true)
+      }
       delete profile.creating
       await this.save()
     }
@@ -536,16 +563,18 @@ export class LibrarySync {
   // network availability. Unfinished work is picked up on the next launch.
   finish(timeout = 1800) {
     const p = this.profile
+    if (this.closed) return
+    const stopping = this.task?.stopping
     if (
-      this.closed ||
-      this.suspended ||
-      !p?.key ||
-      p.interval !== 'auto' ||
-      p.paused ||
-      p.creating ||
-      p.needsPassword ||
-      this.state.problem ||
-      (!this.dirty && !this.task)
+      !stopping &&
+      (this.suspended ||
+        !p?.key ||
+        p.interval !== 'auto' ||
+        p.paused ||
+        p.creating ||
+        p.needsPassword ||
+        this.state.problem ||
+        (!this.dirty && !this.task))
     )
       return
     this.closing = true
@@ -554,6 +583,7 @@ export class LibrarySync {
     const flush = async () => {
       await this.task?.done
       if (
+        !stopping &&
         !this.closed &&
         this.dirty &&
         !this.state.problem &&

@@ -19,7 +19,10 @@ static bool canRead(void) {
     NSDictionary *query = @{
         (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
         (__bridge id)kSecAttrService: @"Rillo Safe Storage",
-        (__bridge id)kSecAttrAccount: @"Rillo",
+        // Electron 45 uses "<app> Key" outside the Mac App Store. If that
+        // item is missing, Electron may create it or migrate a legacy item.
+        // Leave those writes to an explicit unlock, never an automatic open.
+        (__bridge id)kSecAttrAccount: @"Rillo Key",
         (__bridge id)kSecUseAuthenticationContext: context,
         // A metadata-only query succeeds even when the item would prompt.
         (__bridge id)kSecReturnData: @YES,
