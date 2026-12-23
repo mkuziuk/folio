@@ -146,10 +146,17 @@ test('recognizes a scan from the bundled offline engine', async ({ reader: r }) 
   test.setTimeout(150000)
   await r.pdf()
   await r.go(3)
-  await r.sheet(3).waitFor()
+  const scan = r.sheet(3)
+  await scan.waitFor()
+  // Distinguish a missing scan from a failure of the recognition engine.
+  const [red, , blue] = await scan.locator('canvas').evaluate((c: HTMLCanvasElement) => {
+    const ctx = c.getContext('2d')!
+    return [...ctx.getImageData(c.width / 2, (c.height * 519) / 1320, 1, 1).data]
+  })
+  expect(red - blue, 'Expected the orange tide marker before OCR').toBeGreaterThan(100)
   await r.button('Recognize text').click()
-  await expect(r.sheet(3).locator('.scan-word').first()).toBeVisible({ timeout: 115000 })
-  await expect(r.sheet(3)).toContainText(/tide markers|gulls|inlet|Survey station/i)
+  await expect(scan.locator('.scan-word').first()).toBeVisible({ timeout: 115000 })
+  await expect(scan).toContainText(/tide markers|gulls|inlet|Survey station/i)
 })
 
 test('opens files forwarded to an existing desktop instance', async ({ reader: r }) => {
