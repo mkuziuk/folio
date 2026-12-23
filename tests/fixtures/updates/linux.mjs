@@ -98,9 +98,6 @@ async function rehearse(app, home, file, release) {
     { lib, file, release },
   )
   console.log('Scheduled restart with the installed application')
-  // Playwright closes the current app via app.quit().
-  await app.close()
-  console.log('Closed previous application')
 }
 
 export async function updateLinux({ app, page, kind, folder, home, name, local }) {
@@ -133,6 +130,13 @@ export async function updateLinux({ app, page, kind, folder, home, name, local }
   const file = join(stage, name)
   if (local) assert.equal(hash(file), release.hash)
   const child = app.process()
+  // Linux can carry the test harness's extra pipes into the replacement.
+  // Release our ends only after the original process has actually exited.
+  // Otherwise Playwright waits for the new reader to quit before returning
+  // from close(), while this test is trying to observe it running.
+  child.once('exit', () => {
+    for (const stream of child.stdio) stream?.destroy()
+  })
   const helper =
     folder === '/opt/rillo'
       ? '/opt/rillo/update-deb.sh'
@@ -183,8 +187,11 @@ export async function updateLinux({ app, page, kind, folder, home, name, local }
     },
     { expected, marker, cancel: !local && !!expected, log: join(profile, 'restart.log') },
   )
-  if (local) await rehearse(app, home, file, release)
-  else {
+  let closing
+  if (local) {
+    await rehearse(app, home, file, release)
+    closing = app.close()
+  } else {
     if (expected) {
       await button(page, 'Install and Restart').click()
       await page.getByText('Installation canceled.', { exact: false }).waitFor()
@@ -197,7 +204,7 @@ export async function updateLinux({ app, page, kind, folder, home, name, local }
   }
   for (let i = 0; i < 1200 && child.exitCode === null; i++) {
     await pause(100)
-    if (!page.isClosed()) {
+    if (!local && !page.isClosed()) {
       const current = await status(page).catch(() => undefined)
       if (current?.phase === 'error' || (current?.phase === 'ready' && current.detail))
         throw Error(current.detail)
@@ -208,6 +215,7 @@ export async function updateLinux({ app, page, kind, folder, home, name, local }
   else assert(!existsSync(marker))
   if (!local) assert(!existsSync(file), 'Left a completed update in the library')
   await observeLinuxRestart(profile, folder, child.pid, version)
+  await closing
   clearTimeout(timeout)
   return version
 }
