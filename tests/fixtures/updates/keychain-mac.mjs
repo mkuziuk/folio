@@ -5,12 +5,11 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
+import { disposableMac } from '../disposable-mac.ts'
 import { launch } from './reader.mjs'
 
 const { env } = process
-assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted')
-assert.equal(env.GITHUB_ACTIONS, 'true')
-assert.equal(process.platform, 'darwin')
+assert(disposableMac())
 const home = homedir()
 const executable = join(home, 'Applications/Rillo.app/Contents/MacOS/Rillo')
 const profile = join(home, 'Library/Application Support/Rillo Reader')

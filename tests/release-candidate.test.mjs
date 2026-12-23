@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { findRehearsal, sources } from '../scripts/release-candidate.mjs'
+import { findRehearsal, sources, targets, windowsLinux } from '../scripts/release-candidate.mjs'
 
 const release = {
   id: 12,
@@ -97,5 +97,101 @@ describe('release rehearsals', () => {
       const get = async () => ({ workflow_runs: [release], artifacts })
       expect(await findRehearsal(['topic'], 42, get)).toBeUndefined()
     }
+  })
+})
+
+describe('split release rehearsals', () => {
+  const branch = {
+    GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_REF_TYPE: 'branch',
+    GITHUB_ACTOR_ID: '17',
+    GITHUB_REPOSITORY_OWNER_ID: '17',
+    GITHUB_RUN_ID: '12',
+    GITHUB_RUN_ATTEMPT: '1',
+  }
+  const split = { ...branch, TARGETS: 'local-mac', WINDOWS_LINUX_RUN: '34' }
+  const other = { ...release, id: 34, display_title: 'Release Windows and Linux' }
+
+  it('keeps the normal five builds, or partitions them exactly once', () => {
+    const rest = targets({ ...branch, TARGETS: 'windows-linux' })
+    const hosted = targets({ ...split, TARGETS: 'mac' })
+    expect(rest).toHaveLength(4)
+    expect(hosted).toEqual([{ name: 'macOS', os: 'macos-15', arch: 'arm64' }])
+    expect([...hosted, ...rest]).toEqual(targets({ GITHUB_EVENT_NAME: 'push' }))
+    expect(targets(split)).toEqual([{ ...hosted[0], os: 'rillo-mac-12-1' }])
+  })
+
+  it('blocks local tag, verification, non-owner and unpaired requests', () => {
+    for (const change of [
+      { GITHUB_EVENT_NAME: 'push' },
+      { GITHUB_REF_TYPE: 'tag' },
+      { GITHUB_ACTOR_ID: '23' },
+      { GITHUB_ACTOR_ID: undefined, GITHUB_REPOSITORY_OWNER_ID: undefined },
+      { GITHUB_RUN_ATTEMPT: '2' },
+      { GITHUB_RUN_ID: 'invalid' },
+      { VERIFY_REHEARSAL: 'true' },
+      { TARGETS: 'all' },
+      { WINDOWS_LINUX_RUN: '' },
+      { WINDOWS_LINUX_RUN: '12' },
+      { WINDOWS_LINUX_RUN: '37\nrun=9' },
+    ])
+      expect(() => targets({ ...split, ...change })).toThrow()
+  })
+
+  function pair(changes = {}, alter = () => {}) {
+    const [mac, ...windowsLinux] = uploads()
+    const sums = windowsLinux.pop()
+    sums.name = 'Verified-checksums-34'
+    for (const item of windowsLinux) item.workflow_run.id = other.id
+    const signed = [mac, sums]
+    alter(windowsLinux, signed)
+    return async (path) => {
+      if (path.endsWith('head_sha=topic')) return { workflow_runs: [other, release] }
+      if (path === 'actions/runs/12/artifacts') return { artifacts: signed }
+      if (path === 'actions/runs/34') return { ...other, ...changes }
+      if (path === 'actions/runs/34/artifacts') return { artifacts: windowsLinux }
+      throw Error('Unexpected artifact search ' + path)
+    }
+  }
+
+  it('rechecks the exact four original Windows and Linux uploads before reusing a Mac', async () => {
+    const get = pair()
+    expect(await windowsLinux(34, 'topic', 42, get)).toBe('101,102,103,104')
+    expect(await findRehearsal(['topic'], 42, get)).toEqual({
+      id: 12,
+      sha: 'topic',
+      artifacts: '100,105',
+      peer: 34,
+      peerArtifacts: '101,102,103,104',
+    })
+  })
+
+  it('cannot pair a successful Mac with another commit, workflow or failed run', async () => {
+    for (const changes of [
+      { id: 35 },
+      { head_sha: 'other' },
+      { repository: { id: 43 } },
+      { head_repository: { id: 43 } },
+      { event: 'pull_request' },
+      { path: '.github/workflows/checks.yml' },
+      { status: 'in_progress' },
+      { conclusion: 'cancelled' },
+      { conclusion: 'failure' },
+      { display_title: 'Release' },
+    ])
+      expect(await findRehearsal(['topic'], 42, pair(changes))).toBeUndefined()
+  })
+
+  it('rejects expired, ambiguous and unrelated artifacts on either side', async () => {
+    for (const change of [
+      (a) => a.pop(),
+      (a) => (a[0].expired = true),
+      (a) => (a[0].workflow_run.id = 12),
+      (a) => (a[1].id = a[0].id),
+      (a, b) => (b[0].digest = null),
+      (a, b) => (b[1].name = 'Verified-checksums-12'),
+      (a, b) => b.push({ ...b[1], name: 'Verified-checksums-99' }),
+    ])
+      expect(await findRehearsal(['topic'], 42, pair({}, change))).toBeUndefined()
   })
 })

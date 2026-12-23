@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { _electron as electron } from '@playwright/test'
+import { disposableMac } from '../disposable-mac.ts'
 
 const pdf = resolve('output/pdf/Harbor-Almanac.pdf')
 const digest = createHash('sha256').update(readFileSync(pdf)).digest('hex')
@@ -14,8 +15,11 @@ export const status = (page) => page.evaluate(() => window.rillo.updateStatus())
 export async function launch(executablePath, home, native = false) {
   // Native installer dialogs may only run on disposable CI desktops.
   if (native) {
-    assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
-    assert.equal(process.env.GITHUB_ACTIONS, 'true')
+    if (process.platform === 'darwin') assert(disposableMac())
+    else {
+      assert.equal(process.env.RUNNER_ENVIRONMENT, 'github-hosted')
+      assert.equal(process.env.GITHUB_ACTIONS, 'true')
+    }
   }
   // Only the native Mac runner uses the default profile and OS temp
   // directory, just as Launch Services will on the automatic restart.
