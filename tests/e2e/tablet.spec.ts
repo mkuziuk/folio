@@ -462,9 +462,7 @@ async function tabletInput(pad: Page) {
   return { input, touch }
 }
 
-test('a finger can crop a selected image and both screens render the same undoable edges', async ({
-  reader: r,
-}) => {
+async function shareDiagram(r: ReaderApp) {
   const id = await enable(r)
   const pad = await tablet(r)
   await pair(r, pad)
@@ -484,6 +482,52 @@ test('a finger can crop a selected image and both screens render the same undoab
   await expect
     .poll(() => itemsFor(r, id))
     .toMatchObject([{ type: 'image', width: 240, height: 160 }])
+  await saved(pad)
+  return { id, pad }
+}
+
+test('a tablet resize that finishes after a desktop crop preserves the visible image ratio', async ({
+  reader: r,
+}) => {
+  const { id, pad } = await shareDiagram(r)
+  await r.button('Select and move').click()
+  const mirror = r.page.locator('.drawing-board')
+  const box = (await mirror.boundingBox())!
+  const u = box.width / 2,
+    v = box.height / 2 + 8
+  await mirror.click({ position: { x: u, y: v } })
+  const b = (await pad.locator('.drawing-board').boundingBox())!
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2
+  await pad.mouse.move(x + 126, y + 86)
+  await expect(pad.locator('.drawing-board')).toHaveCSS('cursor', 'nwse-resize')
+  await pad.mouse.down()
+  await pad.mouse.move(x + 186, y + 126, { steps: 5 })
+  await gesture(r.page, u - 126, v, u - 66, v)
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ x: 420, width: 180, height: 160, crop: { left: 0.25 } }])
+  await pad.mouse.up()
+  await saved(pad)
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ x: 435, y: 190, width: 225, height: 200, crop: { left: 0.25 } }])
+  await r.button('Undo drawing').click()
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ x: 420, width: 180, height: 160, crop: { left: 0.25 } }])
+  await tool(pad, 'Redo drawing').click()
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ x: 435, y: 190, width: 225, height: 200, crop: { left: 0.25 } }])
+  await r.button('End session').click()
+  await expect(pad.locator('canvas')).toHaveCount(0)
+})
+
+test('a finger can crop a selected image and both screens render the same undoable edges', async ({
+  reader: r,
+}) => {
+  const { id, pad } = await shareDiagram(r)
   const alpha = (page: Page, dx: number, dy: number) =>
     page.locator('.drawing-board').evaluate(
       (c: HTMLCanvasElement, [dx, dy]) => {

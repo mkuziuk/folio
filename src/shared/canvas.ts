@@ -69,6 +69,11 @@ export const rounded = (n: number) => Math.round(n * 10) / 10
 const between = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max
 const coordinate = (value: unknown) => between(value, -maxCoordinate, maxCoordinate)
+export const validCanvasBox = (box: Rect) =>
+  coordinate(box.x) &&
+  coordinate(box.y) &&
+  between(box.width, 16, maxObjectSize) &&
+  between(box.height, 16, maxObjectSize)
 export const validStrokeSize = (value: unknown): value is number => between(value, 1, 100)
 export const validStrokePoints = (points: unknown): points is number[] =>
   Array.isArray(points) &&
@@ -156,8 +161,7 @@ export function checkCanvas(items: CanvasItem[]) {
         throw new Error('Use 1 to 2,000 characters in a text box.')
       continue
     }
-    if (!between(item.width, 16, maxObjectSize) || !between(item.height, 16, maxObjectSize))
-      throw new Error('Choose a smaller image or plot.')
+    if (!validCanvasBox(item)) throw new Error('Choose a smaller image or plot.')
     if (item.type === 'plot') {
       if (++plots > 16) throw new Error('Use up to 16 plots on one canvas.')
       samplePlot(item.expression, item.from, item.to)

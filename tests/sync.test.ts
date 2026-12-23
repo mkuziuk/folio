@@ -574,7 +574,17 @@ describe('encrypted library handoff', () => {
         label: 'Illustrated diagram',
         description: '',
         preview: image,
-        items: [{ type: 'image', src: image, x: 0, y: 0, width: 400, height: 200 }],
+        items: [
+          {
+            type: 'image',
+            src: image,
+            x: 80,
+            y: 0,
+            width: 320,
+            height: 200,
+            crop: { left: 0.2, top: 0, right: 1, bottom: 1 },
+          },
+        ],
       },
     }
     a.db.putMark(mark)

@@ -6,6 +6,7 @@ import {
   inks,
   maxImageLength,
   maxItems,
+  validCanvasBox,
   validCrop,
   validStrokePoints,
   validStrokeSize,
@@ -313,6 +314,8 @@ export class TabletDrawing {
       if (index === -1) return
       const changed = items.slice()
       const current = items[index]
+      if (edit.type === 'replace' && edit.item.type === 'image' && !validCanvasBox(edit.item))
+        return invalid()
       if (edit.type === 'crop') {
         if (current.type !== 'image') return invalid()
         changed[index] = cropPicture(current, edit.crop)
@@ -322,10 +325,27 @@ export class TabletDrawing {
       } else if (edit.fields) {
         if (current.type !== edit.item.type) return invalid()
         if (!edit.fields.length) return
-        const merged = { ...current }
-        for (const key of edit.fields) Reflect.set(merged, key, Reflect.get(edit.item, key))
-        changed[index] = merged
+        const { item, fields } = edit
+        const update = <T extends CanvasItem>(copy: T) => {
+          for (const key of fields) Reflect.set(copy, key, Reflect.get(item, key))
+          return copy
+        }
+        // A delayed move or resize describes the box before the other screen
+        // cropped it. Apply the gesture there, then restore the current edges.
+        if (
+          current.type === 'image' &&
+          item.type === 'image' &&
+          (current.crop || item.crop) &&
+          fields.every((key) => ['x', 'y', 'width', 'height'].includes(key))
+        ) {
+          const box = cropPicture(current, item.crop ?? fullImage)
+          changed[index] = cropPicture(update(box), current.crop ?? fullImage)
+        } else changed[index] = update({ ...current })
       } else changed[index] = edit.item
+      // Two valid gestures can combine into an impossible size. Ignore the
+      // stale edit without dropping the session or adding an undo step.
+      const result = changed[index]
+      if (result.type === 'image' && !validCanvasBox(result)) return
       next = { items: changed, ids }
     } else if (edit.type === 'remove') {
       const removed = new Set(edit.targets)
