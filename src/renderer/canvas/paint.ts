@@ -310,8 +310,8 @@ export function paint(
     }
     groups.length = 0
   }
-  // Independent marks can share a layer. Leave the order of every
-  // intersection with a different color or blend mode untouched.
+  // Multiplication on paper and screen in dark mode both commute, even
+  // where colors intersect. Preserve order when a photo uses source-over.
   function addHighlight(item: Stroke) {
     const photo = overPhoto(item)
     for (let i = groups.length - 1; i >= 0; i--) {
@@ -320,7 +320,8 @@ export function paint(
         group.strokes.push(item)
         return
       }
-      if (group.strokes.some((s) => overlaps(boxFor(s), boxFor(item)))) break
+      if ((photo || group.photo) && group.strokes.some((s) => overlaps(boxFor(s), boxFor(item))))
+        break
     }
     groups.push({ color: item.color, photo, strokes: [item] })
   }
@@ -374,6 +375,7 @@ type Layer = {
   scene?: CanvasItem[]
   view?: View
   dark?: boolean
+  pictures?: Pictures
   pending?: Marker & Coverage
 }
 const layers = new WeakMap<HTMLCanvasElement, Layer>()
@@ -413,6 +415,7 @@ export function paintBoard(
       layer.scene !== base ||
       layer.view !== view ||
       layer.dark !== dark ||
+      layer.pictures !== pictures ||
       layer.pending?.color !== next ||
       (next && layer.pending?.photo !== photo) ||
       bitmap.width !== width ||
@@ -428,6 +431,7 @@ export function paintBoard(
       layer.scene = base
       layer.view = view
       layer.dark = dark
+      layer.pictures = pictures
     }
     ctx.drawImage(bitmap, 0, 0)
     transform(ctx)
@@ -437,6 +441,7 @@ export function paintBoard(
   } else {
     if (layer) {
       layer.scene = undefined
+      layer.pictures = undefined
       layer.pending = undefined
     }
     transform(ctx)
