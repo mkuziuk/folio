@@ -202,6 +202,8 @@ describe('encrypted library handoff', () => {
     expect(await remote.list('objects')).toEqual(files)
   })
 
+  // Ten sync passes across three on-disk libraries can exceed the five-second
+  // default on Windows runners, particularly when closing and deleting files.
   it('keeps both libraries and merges independent and conflicting edits, even on a late join', async () => {
     const a = device('A'),
       b = device('B')
@@ -263,7 +265,7 @@ describe('encrypted library handoff', () => {
     await expect(readFile(join(tmp, 'B', 'Books', other.id, 'original.txt'))).rejects.toMatchObject(
       { code: 'ENOENT' },
     )
-  })
+  }, 15000)
 
   it('holds back partial restores, detects missing history and never rolls back a local edit during download', async () => {
     const a = device('A'),
