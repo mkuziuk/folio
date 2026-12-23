@@ -4,6 +4,12 @@ import { markFromClip } from '../reader/marks'
 import { chapterAt, type BookPages, type ReadingState } from '../reader/viewer'
 import type { AppState } from '../state'
 
+export type PutNote = (
+  mark: Mark,
+  expectedCanvas?: string | null,
+  original?: Mark,
+) => Promise<boolean>
+
 // Reuse the normal note editor's store and the regular, sandboxed import path.
 // Tool output alone cannot claim an edit in the conversation.
 export async function saveNote(
@@ -11,7 +17,7 @@ export async function saveNote(
   app: AppState,
   port: BookPages,
   chapters: ReadingState['chapters'],
-  put: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>,
+  put: PutNote,
   clips: Clip[],
   marks: Mark[],
   signal: AbortSignal,
@@ -84,7 +90,10 @@ export async function saveNote(
   if (!text.trim() && !mark.canvas) throw new Error('Provide the note text or a drawing.')
   if (mark.canvas && !mark.image) mark.type = 'note'
   signal.throwIfAborted()
-  if (!(await put(mark, previous?.canvas?.key ?? null)))
+  // Text and color edits can merge with ink arriving from a paired tablet.
+  // Moves and drawing replacements must still check the canvas revision.
+  const original = tool.keepAnchor && !tool.canvas ? previous : undefined
+  if (!(await put(mark, previous?.canvas?.key ?? null, original)))
     throw new Error('Rillo could not save the note.')
   return mark
 }

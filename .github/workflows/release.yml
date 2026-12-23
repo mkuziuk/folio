@@ -1,31 +1,70 @@
 name: Release
+run-name: >-
+  ${{ inputs.targets == 'windows-linux' && 'Release Windows and Linux' ||
+      inputs.targets == 'local-mac' && 'Release with local Mac' ||
+      inputs.targets == 'mac' && 'Release with hosted Mac' || 'Release' }}
 
 on:
   push:
     tags: ['v*.*.*']
   workflow_dispatch:
+    inputs:
+      targets:
+        description: Use the default for a hosted rehearsal. The release script coordinates split builds.
+        type: choice
+        options: [all, windows-linux, mac, local-mac]
+        default: all
+      windows_linux_run:
+        description: Matching Windows and Linux run for a split Mac rehearsal
+        type: string
+      verify_rehearsal:
+        description: Recheck an existing rehearsal without rebuilding or publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name }}-${{ github.ref }}-${{ inputs.verify_rehearsal || false }}-${{ inputs.targets || 'all' }}-${{ inputs.windows_linux_run }}
   cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
 
 jobs:
+  plan:
+    name: Check the release source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      run: ${{ steps.source.outputs.run }}
+      artifacts: ${{ steps.source.outputs.artifacts }}
+      matrix: ${{ steps.source.outputs.matrix }}
+      peer: ${{ steps.source.outputs.peer }}
+      peer_artifacts: ${{ steps.source.outputs.peer_artifacts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: source
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          VERIFY_REHEARSAL: ${{ inputs.verify_rehearsal || false }}
+          TARGETS: ${{ inputs.targets || 'all' }}
+          WINDOWS_LINUX_RUN: ${{ inputs.windows_linux_run }}
+        run: node scripts/release-candidate.mjs
+
   package:
+    needs: plan
+    if: needs.plan.outputs.run == ''
     name: Build and test ${{ matrix.name }} ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - { name: macOS, os: macos-15, arch: arm64 }
-          - { name: Windows, os: windows-2025, arch: x64 }
-          - { name: Windows, os: windows-11-arm, arch: arm64 }
-          - { name: Linux, os: ubuntu-24.04, arch: x64 }
-          - { name: Linux, os: ubuntu-24.04-arm, arch: arm64 }
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,11 +73,12 @@ jobs:
         with:
           node-version: 26
           architecture: ${{ matrix.arch }}
-          cache: npm
-      - name: Check native architecture and release version
+          cache: ${{ inputs.targets != 'local-mac' && 'npm' || '' }}
+          package-manager-cache: ${{ inputs.targets != 'local-mac' }}
+      - name: Check native architecture
         env:
           EXPECTED_ARCH: ${{ matrix.arch }}
-        run: node -e "const e = process.env; require('node:assert').equal(process.arch, e.EXPECTED_ARCH); if (e.GITHUB_REF_TYPE === 'tag') require('node:assert').equal(e.GITHUB_REF_NAME, 'v' + require('./package.json').version)"
+        run: node -e "require('node:assert/strict').equal(process.arch, process.env.EXPECTED_ARCH)"
       - run: npm ci
       - run: npm test
       - run: npm run dist
@@ -78,10 +118,15 @@ jobs:
 
   assemble:
     name: Verify the release and generate checksums
-    needs: package
+    needs: [plan, package]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && inputs.targets != 'windows-linux' &&
+      (needs.package.result == 'success' ||
+       (needs.package.result == 'skipped' && needs.plan.outputs.run != ''))
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 40
     permissions:
+      actions: read
       contents: write
       attestations: write
       id-token: write
@@ -89,15 +134,53 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - name: Require a successful Windows and Linux run at this commit
+        id: peer
+        if: inputs.windows_linux_run != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WINDOWS_LINUX_RUN: ${{ inputs.windows_linux_run }}
+        run: node scripts/release-candidate.mjs --wait-for-windows-linux
+      - name: Download the four Windows and Linux builds by ID
+        if: needs.plan.outputs.peer != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: Rillo-*
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.peer }}
+          artifact-ids: ${{ steps.peer.outputs.artifacts || needs.plan.outputs.peer_artifacts }}
+          digest-mismatch: error
           path: release/files
           merge-multiple: true
-      - name: Require all nine downloads
+      - name: Download the new builds
+        if: needs.plan.outputs.run == ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Rillo-*
+          digest-mismatch: error
+          path: release/files
+          merge-multiple: true
+      - name: Download the tested builds and their original checksums
+        if: needs.plan.outputs.run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.run }}
+          artifact-ids: ${{ needs.plan.outputs.artifacts }}
+          digest-mismatch: error
+          path: release/files
+          merge-multiple: true
+      - name: Require all nine downloads and verify every file
         working-directory: release/files
+        env:
+          REHEARSAL: ${{ needs.plan.outputs.run }}
         run: |
-          test "$(find . -type f | wc -l)" = 9
+          if [[ -n "$REHEARSAL" ]]; then
+            test -f SHA256SUMS
+            test ! -L SHA256SUMS
+            mv SHA256SUMS "$RUNNER_TEMP/rehearsal.sums"
+          fi
+          test "$(find . -mindepth 1 | wc -l)" -eq 9
+          test "$(find . -type f | wc -l)" -eq 9
           test -s Rillo-macOS-arm64.dmg
           for arch in x64 arm64; do
             test -s "Rillo-Windows-$arch-Setup.exe"
@@ -105,8 +188,20 @@ jobs:
             test -s "Rillo-Linux-$arch.deb"
             test -s "Rillo-Linux-$arch.tar.gz"
           done
+          export LC_ALL=C
           sha256sum Rillo-* > SHA256SUMS
+          if [[ -n "$REHEARSAL" ]]; then
+            cmp "$RUNNER_TEMP/rehearsal.sums" SHA256SUMS
+          fi
           sha256sum --check SHA256SUMS
+      - name: Save the rehearsal checksums for the matching tag
+        if: github.event_name == 'workflow_dispatch' && !inputs.verify_rehearsal
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.plan.outputs.peer && format('Verified-checksums-{0}', needs.plan.outputs.peer) || 'Verified-checksums' }}
+          path: release/files/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 2
       - name: Attest the packages and their checksum file
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -118,7 +213,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft' | grep -qx false; then
+          if [[ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft')" == false ]]; then
             echo "This version is already published. Keeping the original assets."
             exit 0
           fi

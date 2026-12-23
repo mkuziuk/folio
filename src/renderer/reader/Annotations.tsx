@@ -9,6 +9,7 @@ import {
   Copy,
   NotebookPen,
   Pencil,
+  Plus,
   Scan,
   Sparkles,
   Tablet,
@@ -164,6 +165,8 @@ export function SelectionMenu({
   ask,
   note,
   tablet,
+  addToCanvas,
+  recolorShared,
   zoom,
   go,
 }: {
@@ -172,7 +175,9 @@ export function SelectionMenu({
   close: () => void
   ask: (clip: Clip) => void
   note: (mark: Mark, mode?: NoteMode) => void
-  tablet?: { label: string; send: (mark: Mark) => void }
+  tablet?: (mark: Mark) => void
+  addToCanvas?: { label: string; send: (mark: Mark) => void }
+  recolorShared?: (color: HighlightColor) => void
   zoom: (clip: Clip, illustration?: HTMLImageElement) => void
   go: (location: Location) => void
 }) {
@@ -194,7 +199,7 @@ export function SelectionMenu({
       Math.min(innerWidth, Math.max(w + 20, paneWidth)) - w - 10,
     )
     setPlacement({ top, left, below })
-  }, [rect, mark, tablet?.label])
+  }, [rect, mark, !!tablet, addToCanvas?.label, !!recolorShared])
   useEffect(() => {
     const onOutside = (e: PointerEvent | globalThis.PointerEvent) => {
       if (e.target instanceof Element && e.target.closest('.ask-toggle')) return
@@ -210,7 +215,8 @@ export function SelectionMenu({
   }, [dismiss])
   function save(color: HighlightColor) {
     configure({ highlightColor: color })
-    void annotations.put(mark ? { ...mark, color } : annotations.create(clip, color))
+    if (recolorShared) recolorShared(color)
+    else void annotations.put(mark ? { ...mark, color } : annotations.create(clip, color))
     close()
   }
   if (footnote)
@@ -340,16 +346,27 @@ export function SelectionMenu({
         >
           {mark?.note || mark?.canvas ? <Pencil size={16} /> : <NotebookPen size={17} />}
         </IconButton>
-        {tablet && !mark && clip.image && (
+        {tablet && (
           <IconButton
-            className="image-zoom"
-            label={tablet.label}
-            onClick={() => tablet.send(annotations.create(clip))}
+            label="Write on tablet"
+            onClick={() => tablet(mark ?? annotations.create(clip))}
           >
-            <Tablet size={15} /> {tablet.label}
+            <Tablet size={16} />
           </IconButton>
         )}
-        {mark && (
+        {addToCanvas && !mark && clip.image && (
+          <IconButton
+            className="image-zoom"
+            label={addToCanvas.label}
+            onClick={() => {
+              close()
+              addToCanvas.send(annotations.create(clip))
+            }}
+          >
+            <Plus size={15} /> {addToCanvas.label}
+          </IconButton>
+        )}
+        {mark && !recolorShared && (
           <IconButton
             label="Remove highlight"
             onClick={() => {

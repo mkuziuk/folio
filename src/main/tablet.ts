@@ -334,7 +334,7 @@ export class TabletSession {
 
   picker(reply: PickerReply) {
     if (reply.type === 'list') this.listing = false
-    else this.choosing = this.listing = false
+    else if (reply.type === 'unavailable') this.choosing = this.listing = false
     if (!this.transfer) this.send(reply)
   }
 

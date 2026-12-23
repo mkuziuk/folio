@@ -62,7 +62,7 @@ export function Preferences({
       <SampleAction onClose={onClose} />
       <Row
         label="Tablet writing (preview)"
-        description="Edit a book’s canvas notes on both screens. Pair on trusted Wi-Fi. This computer serves the tablet page over local HTTP."
+        description="Write on any note and switch notes from either screen. Pair on trusted Wi-Fi. This computer serves the tablet page over local HTTP."
       >
         <Toggle
           label="Tablet writing"
@@ -178,13 +178,13 @@ export function Guide({ onClose }: { onClose: () => void }) {
         edit a canvas note too.
       </p>
       <p>
-        On trusted Wi-Fi, turn on Tablet writing in Settings. Choose Write on tablet in a canvas
-        note or after selecting an area. Scan the code with your tablet and check that the numbers
-        match before allowing access to this book’s canvases. Drag one finger to scroll vertically.
-        Tap the hand to draw with a finger and scroll with two. Tap the lock beside the zoom
-        percentage to move sideways or pinch to zoom on the tablet. Choose Shared canvas to edit on
-        the computer. Use the arrow beside it or tap the page label on your tablet to switch notes.
-        Back to book keeps the session open.
+        On trusted Wi-Fi, turn on Tablet writing in Settings. Choose Write on tablet in any note or
+        tap the tablet icon beside Add note after selecting text or an image. Scan the code and
+        check that the numbers match before allowing access to this book’s canvases and clippings.
+        Choose Write on tablet again or tap the tablet’s page label to switch notes. Scroll
+        vertically with one finger. Tap the hand to draw with a finger and scroll with two. Tap the
+        lock beside the zoom percentage to move sideways or pinch to zoom. Choose Shared canvas to
+        edit on the computer. Back to book keeps the session open.
       </p>
       <p>
         Paste a screenshot into chat, drop a document there, or choose + → Attach files. Select part

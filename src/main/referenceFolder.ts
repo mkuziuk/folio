@@ -9,8 +9,18 @@ const maxEntries = 3000
 const maxResults = 20
 const maxDepth = 8
 const unavailable = 'This file is unavailable or has changed. Reconnect the folder to try again.'
-type Identity = { dev: number; ino: number }
-type Entry = Identity & { id: string; name: string; size: number; mtimeMs: number; ctimeMs: number }
+// A 64-bit file ID can lose its low bits as a JavaScript number. Keep the
+// exact value through the open-handle check and serialize large IDs as text.
+const exact = { bigint: true } as const
+type Identity = { dev: bigint; ino: bigint }
+type Entry = Identity & { id: string; name: string; size: bigint; mtimeNs: bigint; ctimeNs: bigint }
+export type SavedFolder = {
+  kind: 'folder'
+  root: string
+  dev: number | string
+  ino: number | string
+}
+const savedId = (id: bigint) => (Number.isSafeInteger(Number(id)) ? Number(id) : String(id))
 const same = (a: Identity, b: Identity) => a.dev === b.dev && a.ino === b.ino
 const folded = (s: string) => s.normalize('NFKC').toLowerCase().replaceAll('ё', 'е')
 const allowedName = (s: string) =>
@@ -44,7 +54,7 @@ export class FolderGrant {
     try {
       if (!isAbsolute(path) || !bookId || !chatId || path.split(sep).includes('..'))
         throw new Error()
-      const chosen = await lstat(path)
+      const chosen = await lstat(path, exact)
       if (!chosen.isDirectory()) throw new Error()
       // The OS may return an alias such as /var on macOS. Pin the resolved
       // directory, and reject a selected link, a whole drive or a home tree.
@@ -56,7 +66,7 @@ export class FolderGrant {
         !allowedName(basename(root)) ||
         root.split(sep).some((part) => /\.asar$/i.test(part)) ||
         !(isAbsolute(toHome) || toHome === '..' || toHome.startsWith('..' + sep)) ||
-        !same(chosen, await lstat(root))
+        !same(chosen, await lstat(root, exact))
       )
         throw new Error()
       return new FolderGrant(root, chosen, bookId, chatId)
@@ -67,18 +77,19 @@ export class FolderGrant {
     }
   }
 
-  savedChoice() {
+  savedChoice(): SavedFolder {
     return {
-      kind: 'folder' as const,
+      kind: 'folder',
       root: this.root,
-      dev: this.identity.dev,
-      ino: this.identity.ino,
+      dev: savedId(this.identity.dev),
+      ino: savedId(this.identity.ino),
     }
   }
 
-  static async restore(saved: Identity & { root: string }, bookId: string, chatId: string) {
+  static async restore(saved: SavedFolder, bookId: string, chatId: string) {
     const folder = await FolderGrant.create(saved.root, bookId, chatId)
-    if (folder.root !== saved.root || !same(folder.identity, saved)) throw new Error(unavailable)
+    const { root, dev, ino } = folder.savedChoice()
+    if (root !== saved.root || dev !== saved.dev || ino !== saved.ino) throw new Error(unavailable)
     return folder
   }
 
@@ -98,7 +109,7 @@ export class FolderGrant {
 
   private async checkRoot() {
     if (
-      !same(this.identity, await lstat(this.root)) ||
+      !same(this.identity, await lstat(this.root, exact)) ||
       relative(this.root, await realpath(this.root)) !== '' ||
       this.revoked
     )
@@ -125,10 +136,10 @@ export class FolderGrant {
           }
           const limit = maxSize(name)
           if (!entry.isFile() || !limit) continue
-          const stat = await lstat(path).catch(() => undefined)
-          if (!stat?.isFile() || stat.nlink !== 1 || !stat.size || stat.size > limit) continue
-          const { size, dev, ino, mtimeMs, ctimeMs } = stat
-          files.push({ id: randomUUID(), name, size, dev, ino, mtimeMs, ctimeMs })
+          const stat = await lstat(path, exact).catch(() => undefined)
+          if (!stat?.isFile() || stat.nlink !== 1n || !stat.size || stat.size > limit) continue
+          const { size, dev, ino, mtimeNs, ctimeNs } = stat
+          files.push({ id: randomUUID(), name, size, dev, ino, mtimeNs, ctimeNs })
         }
       } catch {
         if (dir.depth === 0) throw new Error()
@@ -182,24 +193,24 @@ export class FolderGrant {
       )
       try {
         const check = async () => {
-          const stat = await handle.stat()
+          const stat = await handle.stat(exact)
           if (
             !stat.isFile() ||
             !same(stat, file) ||
-            stat.nlink !== 1 ||
+            stat.nlink !== 1n ||
             stat.size !== file.size ||
-            stat.mtimeMs !== file.mtimeMs ||
-            stat.ctimeMs !== file.ctimeMs ||
+            stat.mtimeNs !== file.mtimeNs ||
+            stat.ctimeNs !== file.ctimeNs ||
             relative(path, await realpath(path)) !== ''
           )
             throw new Error()
           await this.checkRoot()
         }
         await check()
-        const bytes = new Uint8Array(file.size)
+        const bytes = new Uint8Array(Number(file.size))
         let offset = 0
-        while (offset < file.size) {
-          const { bytesRead } = await handle.read(bytes, offset, file.size - offset)
+        while (offset < bytes.length) {
+          const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset)
           if (!bytesRead || this.revoked) throw new Error()
           offset += bytesRead
         }

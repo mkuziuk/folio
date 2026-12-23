@@ -37,6 +37,7 @@ import { ReplyQuote } from './ReplyQuote'
 import { maxClips } from './context'
 import { attachFiles, fileTypes } from './attachments'
 import { useChat, type ChatSession } from './useChat'
+import type { PutNote } from './writing'
 import './chat.css'
 
 export interface ChatProps {
@@ -56,7 +57,7 @@ export interface ChatProps {
   zoom: (clip: Clip) => void
   marks: Mark[]
   readNote: (mark: Mark) => void
-  saveNote: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>
+  saveNote: PutNote
   saveAnswer: (answer: Message, question?: Message) => void
 }
 

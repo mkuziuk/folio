@@ -32,6 +32,7 @@ export class TabletConnection {
   private queue: Batch[] = []
   private revision = 0
   private confirmed?: TabletDrawing
+  private refreshList = false
   choices?: CanvasList
   picking = false
   switching = false
@@ -118,7 +119,9 @@ export class TabletConnection {
         this.invitation?.fill(0)
         this.invitation = undefined
         clearTimeout(this.timeout)
-        const reconnecting = !this.connected
+        // A resumed session sends the current page or replays its saved
+        // state. Either confirms which note can accept the next stroke.
+        if (!this.connected) this.paused = false
         this.connected = true
         if (reply.type === 'request') {
           this.code = reply.code
@@ -133,7 +136,7 @@ export class TabletConnection {
           this.revision = reply.revision ?? 0
           this.code = this.issue = ''
           this.choices = undefined
-          this.paused = this.picking = this.switching = false
+          this.paused = this.picking = this.switching = this.closing = false
           ws.send(seal(this.key, { type: 'loaded', version: this.version }))
         } else if (reply.type === 'pause' && this.drawing) {
           this.pauseRequest = reply.request
@@ -141,10 +144,16 @@ export class TabletConnection {
           this.picking = false
           this.pauseWhenIdle()
         } else if (reply.type === 'resume') {
-          this.switching = this.paused = false
+          this.switching = this.paused = this.closing = false
           this.pauseRequest = undefined
         } else if (reply.type === 'list') {
-          if (this.picking) this.choices = reply
+          if (this.picking && this.refreshList) this.list()
+          else if (this.picking) this.choices = reply
+        } else if (reply.type === 'notesChanged') {
+          // The host serves one request at a time. If previews are still
+          // loading, request the new list as soon as the old one arrives.
+          if (this.picking && this.choices) this.list()
+          else if (this.picking) this.refreshList = true
         } else if (reply.type === 'unavailable') {
           this.picking = this.switching = this.closing = false
           this.issue = reply.message
@@ -167,7 +176,6 @@ export class TabletConnection {
           this.rebase()
           this.flush()
         } else if (reply.type === 'saved' && this.drawing) {
-          if (reconnecting) this.paused = false
           this.acknowledge(reply.seq)
           // Retry the same batch number if its acknowledgement went missing.
           this.flush()
@@ -197,10 +205,13 @@ export class TabletConnection {
     clearTimeout(this.timeout)
     this.socket?.close()
     this.socket = undefined
+    // After acknowledging a pause, the host may already have switched
+    // notes. Keep the old page locked until reconnect resolves the switch.
+    if (this.pauseRequest) this.paused = false
     this.pauseRequest = undefined
     if (this.connected) this.disconnectedAt = Date.now()
     this.connected = false
-    this.picking = this.switching = this.paused = false
+    this.picking = this.switching = false
     this.choices = undefined
     this.closing = false
     if (Date.now() - this.disconnectedAt > (this.drawing ? 300_000 : 30_000)) {
@@ -237,6 +248,7 @@ export class TabletConnection {
       return
     this.issue = ''
     this.choices = undefined
+    this.refreshList = false
     this.picking = true
     this.socket.send(seal(this.key, { type: 'list', offset, version: this.version }))
     this.waitForReply()
@@ -295,7 +307,7 @@ export class TabletConnection {
   }
 
   edit(action: DrawingEdit) {
-    if (this.ended || this.closing || !this.drawing) return
+    if (this.ended || this.closing || !this.drawing || (this.paused && !this.pauseRequest)) return
     if (this.pending >= 500)
       throw new Error('Reconnect to save the waiting edits before drawing more.')
     // Measure UTF-8 bytes, including room for the packet envelope. Never

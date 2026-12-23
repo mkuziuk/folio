@@ -30,7 +30,8 @@ import { Busy, Confirm, cx, IconButton, Modal, Segment, Tip } from '../component
 import type { EditorView } from '@codemirror/view'
 import { createNoteEditor, formatNote } from './liveNotes'
 import type { NoteFormat } from './noteFormat'
-import { PairTablet, type AllowTablet } from './Tablet'
+import type { WriteOnTablet } from './Tablet'
+import { tabletNote } from './tabletSession'
 import './notes.css'
 
 function DraftPreview({ load }: { load: () => Promise<CanvasNote | undefined> }) {
@@ -133,9 +134,8 @@ export function NoteEditor({
   initialMode,
   existing,
   onSave,
-  allowTablet,
-  sharedCanvas,
-  sharing,
+  writeOnTablet,
+  sharedId,
   onRemove,
   onGo,
   onClose,
@@ -146,9 +146,8 @@ export function NoteEditor({
   initialMode: NoteMode
   existing: boolean
   onSave: (mark: Mark, expectedCanvas?: string | null) => Promise<boolean>
-  allowTablet?: AllowTablet
-  sharedCanvas?: () => void
-  sharing?: boolean
+  writeOnTablet?: WriteOnTablet
+  sharedId?: string
   onRemove: () => void
   onGo: (location: Citation) => void
   onClose: () => void
@@ -191,7 +190,7 @@ export function NoteEditor({
   const [note, setNote] = useState(initial.note)
   const [color, setColor] = useState(initial.color)
   const [confirm, setConfirm] = useState(false)
-  const [pairing, setPairing] = useState(false)
+  const [sending, setSending] = useState(false)
   const [saving, setSaving] = useState(false)
   const view = useRef<EditorView | null>(null)
   const focus = useRef<HTMLElement | null>(null)
@@ -205,7 +204,11 @@ export function NoteEditor({
   const page = /^\d+$/.test(value) ? Number(value) : 0
   const valid = page >= 1 && page <= pages
   const moved = plainNote && page !== originalPage
-  const canSave = !saving && !busy && valid && (!plainNote || !!note.trim() || hasCanvas)
+  const sharing = sharedId === initial.id
+  const tabletLabel = sharing ? 'Show shared canvas' : 'Write on tablet'
+  const ready = !saving && !sending && !busy && valid
+  const canSave = ready && (!plainNote || !!note.trim() || hasCanvas)
+  const canShare = ready && (!openedExisting || canSave)
   const changed = note !== initial.note || color !== initial.color || moved || draft !== undefined
   const saved = existing && !changed
   const location = useMemo(() => {
@@ -224,9 +227,8 @@ export function NoteEditor({
   const scroll = useRef({ edit: 0, read: 0 })
 
   function switchMode(next: NoteMode) {
-    if (next === 'canvas' && sharedCanvas) {
-      if (changed) void save(sharedCanvas)
-      else sharedCanvas()
+    if (next === 'canvas' && sharedId && (sharing || initial.canvas)) {
+      void sendToTablet(true)
       return
     }
     const current = editing ? view.current?.scrollDOM : preview.current
@@ -260,7 +262,7 @@ export function NoteEditor({
   }, [mode])
 
   function close() {
-    if (saving || busy || pairing) return
+    if (saving || busy || sending) return
     if (changed) setConfirm(true)
     else onClose()
   }
@@ -281,16 +283,34 @@ export function NoteEditor({
       type: initial.image ? 'clip' : text || canvas ? 'note' : 'highlight',
     }
   }
-  async function save(done = onClose) {
+  async function save() {
     if (!canSave) return
     setSaving(true)
     try {
       const success = await onSave(await currentMark(), initial.canvas?.key ?? null)
-      if (success) done()
+      if (success) onClose()
       else setSaving(false)
     } catch (e) {
       error(e)
       setSaving(false)
+    }
+  }
+  async function sendToTablet(mirror = false) {
+    if (!writeOnTablet || !canShare) return
+    setSending(true)
+    try {
+      const target = tabletNote(
+        await currentMark(),
+        page,
+        !!reading.pageLabels,
+        openedExisting ? initial : undefined,
+        changed && canSave,
+      )
+      if (await writeOnTablet(target, mirror)) onClose()
+    } catch (e) {
+      error(e)
+    } finally {
+      setSending(false)
     }
   }
 
@@ -301,7 +321,7 @@ export function NoteEditor({
     if (
       e.nativeEvent.isComposing ||
       confirm ||
-      pairing ||
+      sending ||
       !(e.metaKey || e.ctrlKey) ||
       e.altKey ||
       e.shiftKey
@@ -330,6 +350,7 @@ export function NoteEditor({
     <Modal
       title={title}
       onClose={close}
+      inert={sending}
       initial={editing ? focus : drawing ? undefined : preview}
       className={cx(
         'note-editor',
@@ -523,16 +544,19 @@ export function NoteEditor({
             <Trash2 size={16} />
           </IconButton>
         )}
-        {drawing && allowTablet && (
-          <button
-            type="button"
-            className="text-btn"
-            disabled={saving || busy || !valid || (existing && !canSave)}
-            onClick={() => setPairing(true)}
-          >
-            <Tablet size={16} />
-            Write on tablet
-          </button>
+        {writeOnTablet && (
+          <Tip label={editing && !initial.image && !initial.answerId && tabletLabel}>
+            <button
+              type="button"
+              className="text-btn write-tablet"
+              disabled={!canShare}
+              aria-label={tabletLabel}
+              onClick={() => void sendToTablet()}
+            >
+              <Tablet size={16} />
+              <span>{sending && sharedId ? 'Switching…' : tabletLabel}</span>
+            </button>
+          </Tip>
         )}
         <span className="grow" />
         {mode === 'read' && saved ? (
@@ -552,34 +576,6 @@ export function NoteEditor({
           </>
         )}
       </div>
-      {pairing && allowTablet && (
-        <PairTablet
-          cancel={() => setPairing(false)}
-          done={onClose}
-          allow={allowTablet}
-          saving={changed && canSave}
-          prepare={async () => {
-            const mark = await currentMark()
-            const { readCanvas } = await import('../canvas/document')
-            return {
-              mark,
-              page,
-              pdf: !!reading.pageLabels,
-              items: await readCanvas(mark),
-              save: changed && canSave,
-              original: openedExisting
-                ? {
-                    note: initial.note,
-                    color: initial.color,
-                    page: initial.page,
-                    offset: initial.offset,
-                    revision: initial.canvas?.key,
-                  }
-                : undefined,
-            }
-          }}
-        />
-      )}
       {confirm && (
         <Confirm
           title="Discard changes?"

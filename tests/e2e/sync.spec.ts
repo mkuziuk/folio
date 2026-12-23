@@ -41,6 +41,7 @@ test('sets up a detected folder and restores an offline library on a second comp
   )
   await expect(r.button('Sync Now')).toBeVisible()
   await expect(r.page.locator('.sync-account').getByRole('status')).toContainText('Saved to folder')
+  await expect(r.label('Sync schedule').locator('option:checked')).toHaveText('Adaptive')
   await r.label('Sync schedule').selectOption('manual')
   await expect(r.label('Sync schedule')).toHaveValue('manual')
   await r.button('Pause Sync').click()
@@ -49,7 +50,7 @@ test('sets up a detected folder and restores an offline library on a second comp
   await expect(r.button('Sync Now')).toBeVisible()
   expect(await readdir(r.path('Koofr', 'Rillo', 'changes'))).toHaveLength(1)
 
-  await r.label('Sync schedule').selectOption('auto')
+  await r.label('Sync schedule').selectOption({ label: 'Adaptive' })
   await expect(r.label('Sync schedule')).toHaveValue('auto')
   await r.page.evaluate(
     (id) => window.rillo.update({ type: 'edit', ids: [id], changes: { favorite: true } }),
