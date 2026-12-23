@@ -330,8 +330,10 @@ export class SharedNote {
         textOnly &&
         !canvasOnly(this.mark) &&
         !canvasOnly(mark) &&
-        this.mark.page === mark.page &&
-        this.mark.offset === mark.offset
+        // In a reflowed book the same text offset can appear on another page.
+        // Keep the live clipping and undo history when its anchor has not moved.
+        this.mark.offset === mark.offset &&
+        (mark.offset !== undefined || this.mark.page === mark.page)
       ) {
         const { id, note, color } = mark
         this.mark = await window.rillo.changeTablet(this.id, { type: 'text', id, note, color })

@@ -1304,6 +1304,40 @@ test('a reflowed EPUB page note can be paired from Read and keeps its text ancho
   ])
 })
 
+test('editing a reflowed clipping keeps the image behind the tablet ink', async ({ reader: r }) => {
+  await enableWriting(r)
+  await r.open('The Great Gatsby')
+  const id = (await r.shelf()).books.find((b) => b.title === 'The Great Gatsby')!.id
+  await r.go(29)
+  await r.button('Select area').click()
+  await r.page.mouse.move(330, 230)
+  await r.page.mouse.down()
+  await r.page.mouse.move(750, 355, { steps: 10 })
+  await r.page.mouse.up()
+  await r.button('Save clip').click()
+  await expect.poll(() => r.marks(id)).toHaveLength(1)
+  const [before] = await r.marks(id)
+  await r.size(870, 580)
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Annotation options').first().click()
+  await r.menu('Add note').click()
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await expect(pad.locator('header strong')).not.toHaveText('Page ' + before.page)
+  await r.button('Table of contents').click()
+  await r.button('Annotation options').first().click()
+  await r.menu('Add note').click()
+  await r.label('Note').fill('About the passage')
+  await r.button('Save').click()
+  await expect(r.page.locator('.note-editor')).toBeHidden()
+  await draw(pad, 180)
+  await saved(pad)
+  expect(await itemsFor(r, id, before.id)).toMatchObject([{ type: 'image' }, { type: 'pen' }])
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toEqual([{ ...before, note: 'About the passage' }])
+})
+
 test('a saved highlight or clipping can gain ink without losing its anchor or making a copy', async ({
   reader: r,
 }) => {
