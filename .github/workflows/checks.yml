@@ -271,6 +271,7 @@ jobs:
       - name: Check the updated desktop identity on X11 and Wayland
         if: ${{ !cancelled() && hashFiles('release/next/*.deb') != '' }}
         run: |
+          bash tests/fixtures/fetch-weston.sh
           sudo apt-get install -y --no-install-recommends weston x11-utils ./release/next/*.deb
           RILLO_TEST_X11_ICON=1 RILLO_TEST_APP=/opt/rillo xvfb-run -a -s '-noreset -screen 0 1600x1200x24' \
             npx playwright test tests/e2e/distribution.spec.ts --grep X11

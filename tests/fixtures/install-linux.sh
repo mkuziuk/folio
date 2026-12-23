@@ -2,7 +2,7 @@
 set -euo pipefail
 trap 'echo "Linux install test failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
-[[ "$RUNNER_ENVIRONMENT" == github-hosted && $EUID -ne 0 ]]
+[[ "$RUNNER_ENVIRONMENT" == github-hosted && "$GITHUB_ACTIONS" == true && $EUID -ne 0 ]] || exit 1
 sudo apt-get update -qq
 sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils fonts-liberation desktop-file-utils ./release/files/*.deb
 desktop-file-validate /usr/share/applications/app.rillo.reader.desktop
@@ -43,9 +43,10 @@ test_package() {
 # wait for the suite to pass before APT changes any installed libraries.
 test_package /opt/rillo &
 deb_tests=$!
-sudo apt-get install -y --no-install-recommends --download-only weston ||
-  echo 'Weston prefetch failed. Retrying during installation.'
+fetch_status=0
+bash tests/fixtures/fetch-weston.sh || fetch_status=$?
 wait "$deb_tests"
+if (( fetch_status )); then exit "$fetch_status"; fi
 sudo apt-get install -y --no-install-recommends weston
 bash tests/fixtures/wayland.sh
 
