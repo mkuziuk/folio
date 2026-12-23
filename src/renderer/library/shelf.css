@@ -889,6 +889,26 @@
     padding-top: 8px;
   }
 }
+/* Leave room to scroll folders at 150% scale in a minimum-height window. */
+@media (max-height: 450px) {
+  .brand {
+    padding-bottom: 6px;
+  }
+  .shelf-filters,
+  .shelf-tabs {
+    gap: 1px;
+  }
+  .shelf-sidebar .tab,
+  .shelf-footer .shelf-update {
+    height: 29px;
+  }
+  .shelf-footer .shelf-update {
+    width: 29px;
+  }
+  .folder-heading {
+    margin-block: 6px 4px;
+  }
+}
 @container (max-width: 865px) {
   .book-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
