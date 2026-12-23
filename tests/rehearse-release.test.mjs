@@ -55,6 +55,7 @@ function fixture(checkUpgrades = false) {
   const request = vi.fn((path, method, data) => {
     beforeRequest(path, method)
     if (path === 'git/ref/heads/t3%2Frelease') return { object: { sha: state.head } }
+    if (path === 'actions/runs/11/artifacts') return { artifacts: state.uploads || [] }
     if (path === 'actions/workflows/' + workflow + '.yml/dispatches' && method === 'POST') {
       state.dispatches.push(data)
       return {
@@ -129,8 +130,8 @@ function fixture(checkUpgrades = false) {
     }
   })
   const delay = vi.fn(async (ms) => vi.advanceTimersByTime(ms))
-  const allRuns = (waitSeconds = 120) =>
-    rehearse({ sha, branch, request, waitSeconds, vm, delay, checkUpgrades })
+  const allRuns = (waitSeconds = 120, windowsLinuxRun) =>
+    rehearse({ sha, branch, request, waitSeconds, vm, delay, checkUpgrades, windowsLinuxRun })
   const start = async (waitSeconds = 120) => (await allRuns(waitSeconds))[0]
   return { start, allRuns, state, vm, connect, proceed, decline, delay, beforeRequest }
 }
@@ -210,6 +211,62 @@ describe('Mac capacity fallback', () => {
     expect(proceed).toHaveBeenCalledOnce()
     expect(state.cancelled).toEqual([])
     expect(state.removed).toEqual([77])
+  })
+
+  it('can retry only the Mac while the original four packages are still building', async () => {
+    const { state, allRuns, proceed } = fixture()
+    expect(await allRuns(0, '11')).toEqual([13])
+    expect(state.dispatches).toEqual([
+      { ref: branch, inputs: { targets: 'local-mac', windows_linux_run: '11' } },
+    ])
+    expect(state.cancelled).toEqual([])
+    expect(proceed).toHaveBeenCalledOnce()
+  })
+
+  it('can keep a completed peer with four matching uploads and try the hosted Mac first', async () => {
+    const { state, allRuns, vm } = fixture()
+    state.peer = { status: 'completed', conclusion: 'success' }
+    state.uploads = ['Windows-x64', 'Windows-arm64', 'Linux-x64', 'Linux-arm64'].map(
+      (target, index) => ({
+        name: 'Rillo-' + target,
+        id: index + 10,
+        expired: false,
+        size_in_bytes: 123,
+        digest: 'sha256:' + 'b'.repeat(64),
+        workflow_run: { id: 11, head_sha: sha },
+      }),
+    )
+    state.job.runner_id = 17
+    expect(await allRuns(120, '11')).toEqual([12])
+    expect(state.dispatches).toEqual([
+      { ref: branch, inputs: { targets: 'mac', windows_linux_run: '11' } },
+    ])
+    expect(vm).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { head_sha: 'b'.repeat(40) },
+    { head_branch: 'another' },
+    { actor: { id: 21 } },
+    { display_title: 'Release with hosted Mac' },
+    { status: 'completed', conclusion: 'failure' },
+    { status: 'completed', conclusion: 'success' }, // no uploads
+  ])('refuses an unsuitable package peer before any dispatch %j', async (peer) => {
+    const { state, allRuns, vm } = fixture()
+    state.peer = peer
+    await expect(allRuns(120, '11')).rejects.toThrow()
+    expect(state.dispatches).toEqual([])
+    expect(state.cancelled).toEqual([])
+    expect(vm).not.toHaveBeenCalled()
+  })
+
+  it('rejects invalid run IDs and upgrade requests before dispatch', async () => {
+    for (const upgrades of [true, false]) {
+      const { state, allRuns } = fixture(upgrades)
+      for (const id of upgrades ? ['11'] : ['', '0', '-1', '1e3', '9007199254740992'])
+        await expect(allRuns(0, id)).rejects.toThrow('package run ID')
+      expect(state.dispatches).toEqual([])
+    }
   })
 
   it('waits for the initial GitHub record to populate before deciding whether to switch', async () => {

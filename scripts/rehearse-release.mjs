@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { setTimeout as pause } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
-import { isRehearsal } from './release-candidate.mjs'
+import { isRehearsal, windowsLinux } from './release-candidate.mjs'
 import { prepareMac, withMacRunner } from './release-mac-vm.mjs'
 
 const repo = 'mkuziuk/rillo'
@@ -128,6 +128,7 @@ export async function rehearse({
   sha,
   waitSeconds,
   checkUpgrades = false,
+  windowsLinuxRun,
   request = api,
   vm = withMacRunner,
   signal,
@@ -138,6 +139,13 @@ export async function rehearse({
     Number.isInteger(waitSeconds) && waitSeconds >= 0 && waitSeconds <= 840,
     'Set RILLO_MAC_WAIT_SECONDS to 0–840',
   )
+  if (windowsLinuxRun !== undefined)
+    assert(
+      !checkUpgrades &&
+        /^[1-9]\d*$/.test(windowsLinuxRun) &&
+        Number.isSafeInteger(Number(windowsLinuxRun)),
+      'Expected a Windows and Linux package run ID',
+    )
   const { workflow, title, macName } = checkUpgrades ? upgrades : packages
   const windowsTitle = title + ' Windows and Linux'
   const hostedTitle = title + ' with hosted Mac'
@@ -212,13 +220,26 @@ export async function rehearse({
     return builds.find((job) => job.name === macName)
   }
   checkHead()
-  const peer = dispatch('windows-linux')
+  // An explicitly requested Mac retry must keep the original peer. Check
+  // its source before dispatch and reject missing or expired uploads.
+  const peer = windowsLinuxRun === undefined ? dispatch('windows-linux') : Number(windowsLinuxRun)
+  if (windowsLinuxRun !== undefined) {
+    const previous = checkedRun(peer, windowsTitle)
+    assert(
+      previous.status === 'queued' ||
+        previous.status === 'in_progress' ||
+        (previous.status === 'completed' && (await windowsLinux(peer, sha, repoId, request))),
+      'The original Windows and Linux builds failed or are no longer available.',
+    )
+    console.log('windows-linux', previous.html_url)
+    checkHead()
+  }
   const hosted = waitSeconds > 0 ? dispatch('mac', peer) : null
   // Release assembly already waits for its peer. The independent upgrade
   // checks have no assembly step, so the command must wait for all three.
   const restart = checkUpgrades ? dispatch('linux-restart') : null
   const runs = (macID) => (restart ? [macID, peer, restart] : [macID])
-  await waitForRecord(peer, windowsTitle)
+  if (windowsLinuxRun === undefined) await waitForRecord(peer, windowsTitle)
   if (restart) await waitForRecord(restart, 'Check Linux restart')
   if (hosted) await waitForRecord(hosted, hostedTitle)
   const until = Date.now() + 16 * 60 * 1000
@@ -400,18 +421,25 @@ export async function rehearse({
 }
 
 async function main() {
-  if (process.argv[2] === '--prepare-mac') {
+  const [mode, windowsLinuxRun] = process.argv.slice(2)
+  if (mode === '--prepare-mac' && process.argv.length === 3) {
     prepareMac(runnerDownload(api))
     console.log('The build image and runner are cached. No workflow was started.')
     return
   }
-  const checkUpgrades = process.argv[2] === '--upgrades'
-  assert(process.argv.length === (checkUpgrades ? 3 : 2), 'Expected --prepare-mac or --upgrades')
+  const checkUpgrades = mode === '--upgrades'
+  assert(
+    process.argv.length === 2 ||
+      (checkUpgrades && process.argv.length === 3) ||
+      (mode === '--windows-linux-run' && process.argv.length === 4),
+    'Expected --prepare-mac, --upgrades or --windows-linux-run RUN_ID',
+  )
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
   const stop = new AbortController()
   for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(name, () => stop.abort())
   const ids = await rehearse({
     checkUpgrades,
+    windowsLinuxRun,
     signal: stop.signal,
     branch: git('branch', '--show-current'),
     sha: git('rev-parse', 'HEAD'),
