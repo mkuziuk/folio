@@ -9,7 +9,7 @@ import { _electron as electron } from '@playwright/test'
 const pdf = resolve('output/pdf/Harbor-Almanac.pdf')
 const digest = createHash('sha256').update(readFileSync(pdf)).digest('hex')
 export const button = (page, name) => page.getByRole('button', { name, exact: true })
-export const status = (page) => page.evaluate(() => window.folio.updateStatus())
+export const status = (page) => page.evaluate(() => (window.rillo ?? window.folio).updateStatus())
 
 export async function launch(executablePath, home, native = false) {
   // Native installer dialogs may only run on disposable CI desktops.
@@ -39,21 +39,34 @@ export async function launch(executablePath, home, native = false) {
     timeout: 60000,
     env: {
       ...env,
-      FOLIO_TEST_HIDDEN: native ? '' : '1',
-      FOLIO_USER_DATA: productionMac ? '' : join(home, 'data'),
-      FOLIO_CODEX: join(home, 'offline'),
+      RILLO_TEST_HIDDEN: native ? '' : '1',
+      RILLO_USER_DATA: productionMac
+        ? ''
+        : join(home, process.platform === 'darwin' ? 'data' : 'Rillo Reader'),
+      ...(native && process.env.RILLO_BASE_VERSION === '1.11.2'
+        ? {
+            FOLIO_USER_DATA: productionMac ? '' : join(home, 'Folio Reader'),
+            FOLIO_CODEX: join(home, 'offline'),
+          }
+        : {}),
+      RILLO_CODEX: join(home, 'offline'),
     },
   })
   try {
     const page = await app.firstWindow({ timeout: 45000 })
     await page.waitForSelector('.shelf-inner', { timeout: 45000 })
     // This scenario starts the check from Settings after preparing a test library.
-    await page.evaluate(() => localStorage.setItem('folio.last-update-check', String(Date.now())))
+    await page.evaluate(() =>
+      localStorage.setItem(
+        location.protocol.slice(0, -1) + '.last-update-check',
+        String(Date.now()),
+      ),
+    )
     await app.evaluate(
       ({ app, BrowserWindow, dialog }, { downloads, pdf }) => {
         const w = BrowserWindow.getAllWindows()[0]
         if (
-          process.env.FOLIO_TEST_HIDDEN &&
+          process.env.RILLO_TEST_HIDDEN &&
           (w.isFocused() || w.isVisible() || !w.webContents.isOffscreen())
         )
           throw new Error('Expected an offscreen reader')
@@ -92,7 +105,7 @@ export async function seed(page) {
   const image = readFileSync('docs/select-area.png')
   await page.evaluate(
     async (image) => {
-      const f = window.folio
+      const f = window.rillo ?? window.folio
       const [file] = await f.choose()
       const [{ book, error }] = await f.finishImports(
         [{ id: file.info.id, metadata: { title: 'Update log', author: 'Test' } }],
@@ -183,7 +196,7 @@ export async function seed(page) {
 
 async function snapshot(page) {
   return page.evaluate(async () => {
-    const f = window.folio
+    const f = window.rillo ?? window.folio
     const { books } = await f.library()
     const book = books.find((b) => b.title === 'Update log')
     const marks = await f.getMarks(book.id)
@@ -201,6 +214,9 @@ async function snapshot(page) {
       const hash = await crypto.subtle.digest('SHA-256', bytes)
       return new Uint8Array(hash).toHex()
     }
+    const image = await hash(messages[0].clips[0].image)
+    // Compare the stored media path independently of the client's URL scheme.
+    messages[0].clips[0].image = new URL(messages[0].clips[0].image).pathname
     return {
       book,
       marks,
@@ -209,7 +225,7 @@ async function snapshot(page) {
       messages,
       workspace,
       pdf: await hash('/books/' + book.id + '/content'),
-      image: await hash(messages[0].clips[0].image),
+      image,
     }
   })
 }
@@ -220,9 +236,9 @@ export async function verify(page, before, version, kind) {
   assert.equal(state.current, version)
   assert.equal(state.kind, kind)
   assert.deepEqual(await snapshot(page), before)
-  const { settings } = await page.evaluate(() => window.folio.library())
+  const { settings } = await page.evaluate(() => window.rillo.library())
   assert.equal(settings.tabletWriting, false)
-  assert.equal(await page.evaluate(async () => (await window.folio.syncStatus()).phase), 'off')
+  assert.equal(await page.evaluate(async () => (await window.rillo.syncStatus()).phase), 'off')
   console.log('Restored the original canvas preview and editable stroke.')
   await button(page, 'Open Update log').first().click()
   await page
@@ -241,7 +257,7 @@ export async function verify(page, before, version, kind) {
   await button(page, 'New chat').click()
   await page.waitForFunction(
     (previous) =>
-      window.folio
+      window.rillo
         .library()
         .then(({ books }) => books.some((b) => b.chatId && b.chatId !== previous)),
     before.chat.id,

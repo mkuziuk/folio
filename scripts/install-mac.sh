@@ -9,7 +9,7 @@ case "${1:-}" in
   '') [[ $# = 0 ]] || fail 'Invalid installer option.' ;;
   --replace) [[ $# = 1 ]] || fail "Usage: $0 [--replace]" ;;
   --stage)
-    [[ $# = 2 && $2 = /* && -d $2 && ! -L $2 && ! -e $2/Folio.app && ! -e $2/install-folio ]] ||
+    [[ $# = 2 && $2 = /* && -d $2 && ! -L $2 && ! -e $2/Rillo.app && ! -e $2/install-rillo ]] ||
       fail 'Expected an empty, private update folder.'
     stage=$2 ;;
   *) fail "Usage: $0 [--replace]" ;;
@@ -18,11 +18,9 @@ esac
 [[ $(sysctl -in hw.optional.arm64) = 1 ]] || fail 'Rillo for Mac requires Apple silicon.'
 [[ $EUID -ne 0 ]] || fail 'Run this as your normal user, without sudo.'
 if [[ $# = 0 ]]; then
-  for bundle in Rillo.app Folio.app; do
-    if [[ -e "$HOME/Applications/$bundle" || ( ${FOLIO_INSTALL_USER_ONLY:-0} != 1 && -e /Applications/$bundle ) ]]; then
-      fail "$bundle is already installed. To update, quit the reader and run \"$0\" --replace"
-    fi
-  done
+  if [[ -e "$HOME/Applications/Rillo.app" || ( ${RILLO_INSTALL_USER_ONLY:-0} != 1 && -e /Applications/Rillo.app ) ]]; then
+    fail "Rillo is already installed. To update, quit the reader and run \"$0\" --replace"
+  fi
 fi
 
 version=$(sw_vers -productVersion)
@@ -36,7 +34,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd -P)
 # A translated Terminal can run the native, verified Node.js archive.
 checksum=6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/folio-build.XXXXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/rillo-build.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 mkdir "$work/source" "$work/node"
@@ -56,8 +54,8 @@ unset ELECTRON_RUN_AS_NODE
 [[ $(node -p 'process.arch') = arm64 ]] || fail 'Unexpected Node.js architecture.'
 
 cd source
-folio_version=$(node -p 'require("./package.json").version')
-echo "Installing dependencies for Rillo $folio_version..."
+rillo_version=$(node -p 'require("./package.json").version')
+echo "Installing dependencies for Rillo $rillo_version..."
 npm ci --include=dev --include=optional --no-fund --no-audit
 # Electron's first import starts a separate download outside npm's retry
 # handling. Keep its bundled checksum verification on every attempt.
@@ -68,13 +66,15 @@ for attempt in 1 2 3; do
   echo 'Retrying the Electron download...' >&2
   sleep "$((attempt * 2))"
 done
-echo "Building Rillo $folio_version on this Mac..."
+echo "Building Rillo $rillo_version on this Mac..."
 if [[ -n $stage ]]; then
   npm run package
-  # Keep the handoff filenames understood by previous releases.
-  ditto release/.mac.noindex/Rillo.app "$stage/Folio.app"
-  codesign --verify --deep --strict "$stage/Folio.app"
-  swiftc -target arm64-apple-macosx13.0 scripts/install-mac.swift -o "$stage/install-folio"
+  ditto release/.mac.noindex/Rillo.app "$stage/Rillo.app"
+  codesign --verify --deep --strict "$stage/Rillo.app"
+  swiftc -target arm64-apple-macosx13.0 scripts/install-mac.swift -o "$stage/install-rillo"
 else
   npm run install:mac -- "$@"
+  if [[ ${1:-} == --replace ]]; then
+    node scripts/import-profile.mjs "$HOME/Library/Application Support"
+  fi
 fi

@@ -2,13 +2,13 @@
 set -euo pipefail
 
 [[ "$RUNNER_ENVIRONMENT" == github-hosted ]]
-export FOLIO_INSTALL_USER_ONLY=1
-mount="$RUNNER_TEMP/FolioMount"
+export RILLO_INSTALL_USER_ONLY=1
+mount="$RUNNER_TEMP/RilloMount"
 copy="$RUNNER_TEMP/Installed Apps/Rillo.app"
 download="$RUNNER_TEMP/Browser download"
 blocked="$download/release/.mac.noindex/Rillo.app"
 installed="$HOME/Applications/Rillo.app"
-[[ ! -e "$installed" && ! -L "$installed" && ! -e "$HOME/Applications/Folio.app" ]]
+[[ ! -e "$installed" && ! -L "$installed" ]]
 mkdir -p "$mount" "$RUNNER_TEMP/Installed Apps" "$download/release/.mac.noindex"
 
 copy_from_disk() (
@@ -19,7 +19,7 @@ copy_from_disk() (
   codesign --verify --deep --strict "$mount/Rillo.app"
   local info="$mount/Rillo.app/Contents/Info.plist"
   test "$(plutil -extract CFBundleDisplayName raw "$info")" = Rillo
-  test "$(plutil -extract CFBundleIdentifier raw "$info")" = app.folio.reader
+  test "$(plutil -extract CFBundleIdentifier raw "$info")" = app.rillo.reader
   cmp dist/Rillo.icns "$mount/Rillo.app/Contents/Resources/$(plutil -extract CFBundleIconFile raw "$info")"
   test "$(lipo -archs "$mount/Rillo.app/Contents/MacOS/Rillo")" = arm64
   ditto "$mount/Rillo.app" "$2"
@@ -28,14 +28,14 @@ copy_from_disk() (
 
 # Functional tests and download policy checks need separate copies.
 copy_from_disk release/files/*.dmg "$copy"
-FOLIO_TEST_APP="$copy" npm run test:package
+RILLO_TEST_APP="$copy" npm run test:package
 
 # Model a browser download without modifying the release image. The mounted
 # volume carries quarantine over to the copied app. Never clear that attribute.
-ditto release/files/*.dmg "$download/Folio.dmg"
-marker=$(printf '0083;%08x;FolioInstallTest;%s' "$(date +%s)" "$(uuidgen)")
-xattr -w com.apple.quarantine "$marker" "$download/Folio.dmg"
-copy_from_disk "$download/Folio.dmg" "$blocked"
+ditto release/files/*.dmg "$download/Rillo.dmg"
+marker=$(printf '0083;%08x;RilloInstallTest;%s' "$(date +%s)" "$(uuidgen)")
+xattr -w com.apple.quarantine "$marker" "$download/Rillo.dmg"
+copy_from_disk "$download/Rillo.dmg" "$blocked"
 xattr -p com.apple.quarantine "$blocked"
 cmp "$blocked/Contents/Resources/app.asar" "$copy/Contents/Resources/app.asar"
 signature=$(codesign -dv "$blocked" 2>&1)
@@ -80,4 +80,4 @@ swift tests/fixtures/launch-mac.swift
 ELECTRON_RUN_AS_NODE=1 swift tests/fixtures/launch-mac.swift
 
 # Exercise successful and failed launches with the packaged Electron runtime.
-FOLIO_TEST_BUNDLE_ID=app.folio.reader swift tests/fixtures/focus.swift node tests/fixtures/update-mac.mjs
+RILLO_TEST_BUNDLE_ID=app.rillo.reader swift tests/fixtures/focus.swift node tests/fixtures/update-mac.mjs

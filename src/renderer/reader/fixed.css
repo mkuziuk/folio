@@ -7,6 +7,11 @@
   overflow-anchor: none;
   direction: ltr;
 }
+.fixed-host[data-horizontal-lock='true'] {
+  overflow-x: hidden;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+}
 .fixed-track {
   position: relative;
   margin: 0 auto;

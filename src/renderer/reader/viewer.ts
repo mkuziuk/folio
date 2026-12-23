@@ -16,8 +16,31 @@ import { zoomImage } from '../../shared/geometry'
 
 // The restored chat and its loading placeholder must occupy the same space.
 // Otherwise the reader paginates once for each width as the panel opens.
-export function chatPanelWidth(preferred = 700, viewport = window.innerWidth) {
-  return clamp(Math.round(preferred), 318, Math.min(700, viewport - 380))
+export const minimumChatWidth = 318
+export function chatPanelWidth(preferred: number | 'full', viewport = window.innerWidth) {
+  if (preferred === 'full') return viewport
+  const width = Number.isFinite(preferred) ? Math.round(preferred) : 370
+  return Math.min(viewport, Math.max(minimumChatWidth, width))
+}
+
+// Keep a swipe that starts as a pan from turning the page on its momentum
+// tail. A new swipe at the edge can turn once, even if the next page is wider.
+export function pageSwipe() {
+  let time = -Infinity
+  let distance = 0
+  let gesture: 'pan' | 'turn' | 'done' = 'turn'
+  return (delta: number, now: number, canPan: boolean) => {
+    if (now - time > 160 || (distance * delta < 0 && Math.abs(delta) > 4)) {
+      distance = 0
+      gesture = canPan ? 'pan' : 'turn'
+    }
+    time = now
+    distance += delta
+    if (gesture === 'pan') return 'pan'
+    if (gesture === 'done' || Math.abs(distance) <= 48) return 0
+    gesture = 'done'
+    return Math.sign(distance)
+  }
 }
 
 export type Hit = Location & { before: string; match: string; after: string; span: TextSpan }
@@ -71,7 +94,7 @@ export type BookPages = Pick<
 export interface ViewPort {
   finishNavigation?(): void
   snapshot?(signal: AbortSignal, last: number): BookPages
-  turn(direction: number): void
+  turn(direction: number, byPage?: boolean): void
   go(location: Citation, hit?: TextSpan, query?: string): void
   keep?(location: Location): void
   pageFor(location: Location): number

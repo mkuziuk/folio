@@ -1,12 +1,9 @@
-**Rillo 1.11.2** lets you move around a [tablet note](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#write-on-a-tablet-preview) with one finger while keeping the same zoom.
+**Rillo 1.11.3** adds app-wide scaling, full-window Codex chat and a horizontal lock for zoomed PDFs.
 
-- With **Draw with finger** off, drag with one finger to move the canvas and write with your pen.
-- Pinch to zoom. Lift one finger and keep dragging with the other to move at the new zoom.
-- Tap the hand to turn finger drawing on. You can then use two fingers to move the canvas.
-
-Panning changes only your tablet’s view. Your drawing, undo history and view on the computer stay in place.
-
-**Already using Rillo?** If the tablet is connected, wait for **Saved to computer** and end the session. Update Rillo on your computer in **Settings → Software Update**, then pair the tablet again on trusted private Wi-Fi.
+- Adjust **Settings → App scale** from 80% to 150%. Use **Ctrl +**, **Ctrl −** and **Ctrl 0** to enlarge, reduce or reset the interface. On Mac, Command works too.
+- Drag the Codex divider all the way left to fill the window. Double-click it to restore the usual width.
+- Pan across a zoomed PDF, then swipe again at the edge to turn the page. To keep the same column in view, click the lock beside the zoom controls. Sideways swipes turn pages, and vertical scrolling stays available. Rillo remembers the lock per book.
+- Downloads and installed applications now use the Rillo name across all platforms.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#what-gets-shared)
 
@@ -16,10 +13,10 @@ Panning changes only your tablet’s view. Your drawing, undo history and view o
 
 | System | Intel or AMD (x64) | Arm64 |
 | --- | --- | --- |
-| Windows | [Setup](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Windows-x64-Setup.exe) · [ZIP](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Windows-x64.zip) | [Setup](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Windows-arm64-Setup.exe) · [ZIP](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Windows-arm64.zip) |
-| Linux | [DEB](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Linux-x64.deb) · [tar.gz](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Linux-x64.tar.gz) | [DEB](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Linux-arm64.deb) · [tar.gz](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Linux-arm64.tar.gz) |
+| Windows | [Setup](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Windows-x64-Setup.exe) · [ZIP](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Windows-x64.zip) | [Setup](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Windows-arm64-Setup.exe) · [ZIP](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Windows-arm64.zip) |
+| Linux | [DEB](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Linux-x64.deb) · [tar.gz](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Linux-x64.tar.gz) | [DEB](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Linux-arm64.deb) · [tar.gz](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Linux-arm64.tar.gz) |
 
-- **Mac** — Open Rillo in Applications. If you use the [Apple silicon DMG](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-macOS-arm64.dmg), macOS may block the unnotarized download.
+- **Mac** — Open Rillo in Applications. If you use the [Apple silicon DMG](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-macOS-arm64.dmg), macOS may block the unnotarized download.
 - **Windows** — Run Setup or follow the [portable ZIP instructions](https://github.com/mkuziuk/rillo/blob/main/docs/install.md#windows).
 - **Linux** — Prefer the DEB on Debian and Ubuntu. For other desktops, see [archive installation](https://github.com/mkuziuk/rillo/blob/main/docs/install.md#linux).
 

@@ -53,15 +53,17 @@ export const defaultReader: ReaderSettings = {
   pdfTint: false,
 }
 export const chatFontRange = { min: 11, max: 28 }
+export const appScaleRange = { min: 80, max: 150, step: 10 }
 export interface Settings {
   reader: ReaderSettings
   appearance: Appearance
+  appScale: number
   view: View
   shelf?: { filter: string; top: number }
   sort: Sort
   bookSize: number
   chat: ChatOptions
-  chatWidth: number
+  chatWidth: number | 'full'
   chatFontSize: number
   checkForUpdates: boolean
   tabletWriting: boolean
@@ -72,6 +74,7 @@ export interface Settings {
 export const defaultSettings: Settings = {
   reader: defaultReader,
   appearance: 'light',
+  appScale: 100,
   view: 'grid',
   sort: 'manual',
   bookSize: 1,
@@ -226,6 +229,8 @@ export type FixedZoom = 'width' | number
 export interface DocumentView {
   zoom: FixedZoom
   rotations: Record<number, number>
+  /** Fraction of the horizontal scroll range to keep fixed across page turns. */
+  horizontalLock?: number
 }
 export const navigationTabs = ['contents', 'bookmarks', 'notes'] as const
 export type NavigationTab = (typeof navigationTabs)[number]

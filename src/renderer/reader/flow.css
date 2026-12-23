@@ -291,22 +291,22 @@
   background: linear-gradient(transparent, var(--ink-line) 15%, var(--ink-line) 85%, transparent);
   pointer-events: none;
 }
-::highlight(folio-yellow) {
+::highlight(rillo-yellow) {
   background-color: rgb(255 216 72 / 50%);
 }
-::highlight(folio-mint) {
+::highlight(rillo-mint) {
   background-color: rgb(94 220 145 / 40%);
 }
-::highlight(folio-blue) {
+::highlight(rillo-blue) {
   background-color: rgb(110 186 255 / 43%);
 }
-::highlight(folio-rose) {
+::highlight(rillo-rose) {
   background-color: rgb(255 128 157 / 40%);
 }
-::highlight(folio-purple) {
+::highlight(rillo-purple) {
   background-color: rgb(184 139 255 / 43%);
 }
-::highlight(folio-find) {
+::highlight(rillo-find) {
   background-color: rgb(245 151 35 / 52%);
   text-decoration: underline;
 }

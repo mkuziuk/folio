@@ -117,10 +117,10 @@ export function showReply(clip: Clip) {
   const rect = range.getBoundingClientRect()
   log.scrollTop +=
     rect.top - log.getBoundingClientRect().top - Math.max(12, (log.clientHeight - rect.height) / 2)
-  addHighlight('folio-reply', [range])
-  const active = CSS.highlights.get('folio-reply')
+  addHighlight('rillo-reply', [range])
+  const active = CSS.highlights.get('rillo-reply')
   window.setTimeout(() => {
-    if (CSS.highlights.get('folio-reply') === active) CSS.highlights.delete('folio-reply')
+    if (CSS.highlights.get('rillo-reply') === active) CSS.highlights.delete('rillo-reply')
   }, 2400)
 }
 
@@ -173,7 +173,7 @@ export function ReplyQuote({
     window.addEventListener('resize', hide, options)
     return () => {
       controller.abort()
-      CSS.highlights.delete('folio-reply')
+      CSS.highlights.delete('rillo-reply')
     }
   }, [log])
 

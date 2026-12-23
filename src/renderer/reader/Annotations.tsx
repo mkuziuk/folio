@@ -35,7 +35,7 @@ export function useMarks(book: Book) {
   const [marks, setMarks] = useState<Mark[]>([])
   useEffect(() => {
     let live = true
-    window.folio
+    window.rillo
       .getMarks(book.id)
       .then((result) => {
         if (live) setMarks(result)
@@ -53,7 +53,7 @@ export function useMarks(book: Book) {
   }
   const put = async (mark: Mark, expectedCanvas?: string | null) => {
     try {
-      await window.folio.putMark(mark, expectedCanvas)
+      await window.rillo.putMark(mark, expectedCanvas)
       if (mark.canvas?.items) mark = { ...mark, canvas: { ...mark.canvas, items: undefined } }
       reflect(mark.id, mark)
       return true
@@ -65,10 +65,10 @@ export function useMarks(book: Book) {
   const remove = async (mark: Mark, undo = true) => {
     try {
       if (undo && mark.canvas) {
-        const items = await window.folio.getCanvas(mark.bookId, mark.id, mark.canvas.key)
+        const items = await window.rillo.getCanvas(mark.bookId, mark.id, mark.canvas.key)
         mark = { ...mark, canvas: { ...mark.canvas, items } }
       }
-      await window.folio.removeMark(mark.id)
+      await window.rillo.removeMark(mark.id)
       reflect(mark.id)
       if (undo)
         alert({
@@ -318,7 +318,7 @@ export function SelectionMenu({
         {isMac && !mark && !clip.image && clip.text.length <= 80 && (
           <IconButton
             label="Look up in Dictionary"
-            onClick={() => void window.folio.defineSelection().catch(error)}
+            onClick={() => void window.rillo.defineSelection().catch(error)}
           >
             <BookA size={16} />
           </IconButton>
@@ -429,7 +429,7 @@ export function AreaPicker({
       if (!root.current) return
       const image =
         original?.image ??
-        (await window.folio.capture({
+        (await window.rillo.capture({
           x: absolute.left,
           y: absolute.top,
           width: absolute.width,

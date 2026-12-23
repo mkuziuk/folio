@@ -17,7 +17,7 @@ test('reconnects if access changes while the CLI is still loading models', async
   reader: r,
 }) => {
   await r.app.evaluate(() => {
-    process.env.FOLIO_TEST_HOLD_MODELS = '1'
+    process.env.RILLO_TEST_HOLD_MODELS = '1'
   })
   await r.pdf()
   await r.button('Ask Codex').click()
@@ -27,7 +27,7 @@ test('reconnects if access changes while the CLI is still loading models', async
   await requestAccess(r)
   await expect.poll(pending).toEqual([false, true])
   await r.app.evaluate(() => {
-    delete process.env.FOLIO_TEST_HOLD_MODELS
+    delete process.env.RILLO_TEST_HOLD_MODELS
   })
   await r.button('Full access').click()
   await expect(r.button('Full access')).toHaveAttribute('aria-pressed', 'false')
@@ -163,8 +163,8 @@ test('opens a validated revision, retaining the original book, source and chat',
   expect(await readFile(r.path('data', 'Books', revised.id, 'original.txt'), 'utf8')).toBe(
     'A newly revised paragraph.',
   )
-  const [chat] = await r.page.evaluate((id) => window.folio.chats(id), original.id)
-  const history = await r.page.evaluate((id) => window.folio.history(id), chat.id)
+  const [chat] = await r.page.evaluate((id) => window.rillo.chats(id), original.id)
+  const history = await r.page.evaluate((id) => window.rillo.history(id), chat.id)
   expect(history.at(-1)?.revisionId).toBe(revised.id)
   expect(JSON.stringify(history)).not.toContain('fullAccess')
   await r.page.locator('.chat-answer').getByRole('button', { name: 'Open revision' }).click()

@@ -93,7 +93,7 @@ test('reflows an EPUB and preserves a passage, note, search, and bookmark', asyn
   await r.button('Search book').click()
   await r.label('Search in book').fill('harpoon')
   await p.locator('.search-hit').first().click()
-  await expect.poll(() => p.evaluate(() => CSS.highlights.has('folio-find'))).toBe(true)
+  await expect.poll(() => p.evaluate(() => CSS.highlights.has('rillo-find'))).toBe(true)
   await r.button('Return to previous location').click()
   await expect(paragraph).toBeInViewport()
   await r.button('Table of contents').click()
@@ -222,7 +222,7 @@ test('supports selectable PDF pages, zoom, links, notes, crops, search and OCR',
   await p.keyboard.press('Escape')
   await expect(p.locator('.fixed-sheet')).toHaveCount(2)
   await expect
-    .poll(() => p.evaluate((book) => window.folio.recognized(book), id), { timeout: 115000 })
+    .poll(() => p.evaluate((book) => window.rillo.recognized(book), id), { timeout: 115000 })
     .toMatchObject([{ page: 3, lines: expect.any(Array) }])
   await r.button('Back to library').click()
   await r.open('Harbor Almanac')
@@ -277,7 +277,7 @@ test('recognizes only scans in a mixed PDF, updates search, and reuses the saved
   await expect(r.sheet(3).locator('.scan-word').filter({ hasText: 'Nine gulls' })).toBeVisible()
   const book = (await r.shelf()).books[0]
   expect(
-    (await p.evaluate((id) => window.folio.recognized(id), book.id)).map((value) => value.page),
+    (await p.evaluate((id) => window.rillo.recognized(id), book.id)).map((value) => value.page),
   ).toEqual([3])
   await r.restart()
   await r.open('Harbor Almanac')
@@ -590,7 +590,7 @@ test('drag-selects a phrase, invokes the Mac Ask Codex command and returns to th
   await p.locator('.chat-answer .page-link').click()
   await expect(line).toBeInViewport()
   await expect
-    .poll(() => p.evaluate(() => [...(CSS.highlights.get('folio-find') ?? [])][0]?.toString()))
+    .poll(() => p.evaluate(() => [...(CSS.highlights.get('rillo-find') ?? [])][0]?.toString()))
     .toBe(phrase)
 })
 

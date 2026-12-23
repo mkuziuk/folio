@@ -4,7 +4,7 @@ import Foundation
 // Count only the hidden test agent's activations. A Space change is diagnostic:
 // the reader may be working in another desktop while the suite runs.
 let center = NSWorkspace.shared.notificationCenter
-let bundle = ProcessInfo.processInfo.environment["FOLIO_TEST_BUNDLE_ID"] ?? "app.folio.hidden-tests"
+let bundle = ProcessInfo.processInfo.environment["RILLO_TEST_BUNDLE_ID"] ?? "app.rillo.hidden-tests"
 var activations = 0
 var spaces = 0
 let focus = center.addObserver(

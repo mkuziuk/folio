@@ -12,8 +12,8 @@ const { arch, env, platform } = process
 assert(platform === 'win32' && ['arm64', 'x64'].includes(arch), 'Build on the target Windows PC.')
 
 function field(key) {
-  const value = env['FOLIO_STORE_' + key]?.trim()
-  assert(value, 'Set FOLIO_STORE_' + key + ' from the product identity in Partner Center.')
+  const value = env['RILLO_STORE_' + key]?.trim()
+  assert(value, 'Set RILLO_STORE_' + key + ' from the product identity in Partner Center.')
   return value
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
@@ -63,7 +63,7 @@ const manifest = `<?xml version="1.0" encoding="utf-8"?>
   </Dependencies>
   <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
   <Applications>
-    <Application Id="Folio" Executable="Folio\\Folio.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+    <Application Id="Rillo" Executable="Rillo\\Rillo.exe" uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
       <uap:VisualElements DisplayName="${name}" Description="Read and annotate books, PDFs and Markdown"
         Square150x150Logo="Assets\\Tile.png" Square44x44Logo="Assets\\Small.png" BackgroundColor="transparent"/>
     </Application>
@@ -78,7 +78,7 @@ async function hash(path) {
 
 const scratch = await mkdtemp(resolve('dist/store-'))
 const stage = join(scratch, 'package')
-const output = resolve('release/store', 'Folio-' + version + '-' + arch + '.msix')
+const output = resolve('release/store', 'Rillo-' + version + '-' + arch + '.msix')
 try {
   await mkdir(join(stage, 'Assets'), { recursive: true })
   for (const [label, size] of [
@@ -89,17 +89,17 @@ try {
     await writeFile(join(stage, 'Assets', label + '.png'), iconPng(size))
   }
   await writeFile(join(stage, 'AppxManifest.xml'), manifest)
-  await cp('release/Folio', join(stage, 'Folio'), {
+  await cp('release/Rillo', join(stage, 'Rillo'), {
     recursive: true,
-    filter: (path) => path !== join('release', 'Folio', 'INSTALL.txt'),
+    filter: (path) => path !== join('release', 'Rillo', 'INSTALL.txt'),
   })
   await mkdir(resolve('release/store'), { recursive: true })
   const unpacked = join(scratch, 'unpacked')
-  const msix = join(scratch, 'Folio.msix')
+  const msix = join(scratch, 'Rillo.msix')
   execFileSync(makeAppx, ['pack', '/d', stage, '/p', msix, '/o'], { stdio: 'inherit' })
   execFileSync(makeAppx, ['unpack', '/p', msix, '/d', unpacked, '/o'], { stdio: 'inherit' })
-  for (const file of ['Folio.exe', 'resources/app.asar']) {
-    assert.equal(await hash(join(unpacked, 'Folio', file)), await hash(join('release/Folio', file)))
+  for (const file of ['Rillo.exe', 'resources/app.asar']) {
+    assert.equal(await hash(join(unpacked, 'Rillo', file)), await hash(join('release/Rillo', file)))
   }
   await cp(msix, output)
   console.log('Verified unsigned Store submission package: ' + output)

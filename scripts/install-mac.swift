@@ -23,9 +23,9 @@ func verify(_ app: URL, newBuild: Bool = false) throws -> String {
     let plist = try Data(contentsOf: app.appendingPathComponent("Contents/Info.plist"))
     let info = try PropertyListSerialization.propertyList(from: plist, format: nil) as? [String: Any]
     guard attributes[.type] as? FileAttributeType == .typeDirectory,
-          info?["CFBundleIdentifier"] as? String == "app.folio.reader",
-          let binary = info?["CFBundleExecutable"] as? String,
-          binary == "Rillo" || (!newBuild && binary == "Folio"),
+          let identifier = info?["CFBundleIdentifier"] as? String,
+          identifier == "app.rillo.reader" || (!newBuild && identifier == "app.folio.reader"),
+          info?["CFBundleExecutable"] as? String == "Rillo",
           let version = info?["CFBundleShortVersionString"] as? String
     else { throw Failure("Expected a Rillo app bundle at \(app.path).") }
     try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
@@ -46,18 +46,18 @@ func checkLocalBuild(_ app: URL) throws {
 }
 
 let env = ProcessInfo.processInfo.environment
-let userOnly = env["FOLIO_INSTALL_USER_ONLY"] == "1"
+let userOnly = env["RILLO_INSTALL_USER_ONLY"] == "1"
 let personal = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
 let shared = URL(fileURLWithPath: "/Applications")
 // Upgrade in place so the old path, Dock shortcuts and atomic rollback still work.
-let locations = (userOnly ? [personal] : [personal, shared]).flatMap { folder in
-    ["Rillo.app", "Folio.app"].map { folder.appendingPathComponent($0) }
+let locations = (userOnly ? [personal] : [personal, shared]).map { folder in
+    folder.appendingPathComponent("Rillo.app")
 }
 
 func destination() throws -> URL {
     let installed = locations.filter { files.fileExists(atPath: $0.path) }
     guard installed.count < 2 else {
-        throw Failure("More than one copy of Rillo or Folio is installed. Keep one copy and retry.")
+        throw Failure("More than one copy of Rillo is installed. Keep one copy and retry.")
     }
     let folder = !userOnly && files.isWritableFile(atPath: shared.path) ? shared : personal
     return installed.first ?? folder.appendingPathComponent("Rillo.app")
@@ -79,7 +79,7 @@ func launch(_ target: URL, expecting version: String? = nil) throws {
     let startup = Startup()
     let center = DistributedNotificationCenter.default()
     center.addObserver(startup, selector: #selector(Startup.ready(_:)),
-                       name: Notification.Name("app.folio.reader.ready." + token),
+                       name: Notification.Name("app.rillo.reader.ready." + token),
                        object: nil, suspensionBehavior: .deliverImmediately)
     defer { center.removeObserver(startup) }
 
@@ -88,8 +88,8 @@ func launch(_ target: URL, expecting version: String? = nil) throws {
     config.allowsRunningApplicationSubstitution = false
     config.createsNewApplicationInstance = true
     config.promptsUserIfNeeded = false
-    var environment = version == nil ? [:] : ["FOLIO_UPDATE_ID": token]
-    if userOnly && env["FOLIO_TEST_HIDDEN"] == "1" {
+    var environment = version == nil ? [:] : ["RILLO_UPDATE_ID": token]
+    if userOnly && env["RILLO_TEST_HIDDEN"] == "1" {
         let home = files.homeDirectoryForCurrentUser.path
         guard locations.contains(target), env["CFFIXED_USER_HOME"] == home, env["HOME"] == home else {
             throw Failure("Expected an isolated test installation.")
@@ -99,9 +99,9 @@ func launch(_ target: URL, expecting version: String? = nil) throws {
         environment["HOME"] = home
         environment["CFFIXED_USER_HOME"] = home
         environment["TMPDIR"] = env["TMPDIR"]
-        environment["FOLIO_TEST_HIDDEN"] = "1"
-        environment["FOLIO_USER_DATA"] = home + "/data"
-        environment["FOLIO_CODEX"] = home + "/offline"
+        environment["RILLO_TEST_HIDDEN"] = "1"
+        environment["RILLO_USER_DATA"] = home + "/data"
+        environment["RILLO_CODEX"] = home + "/offline"
     }
     config.environment = environment
     var launched: NSRunningApplication?
@@ -134,13 +134,13 @@ func install() throws {
         throw Failure("Usage: npm run install:mac [-- --replace]")
     }
     let root = URL(fileURLWithPath: files.currentDirectoryPath)
-    let source = root.appendingPathComponent(handoff ? "Folio.app" : "release/.mac.noindex/Rillo.app")
+    let source = root.appendingPathComponent(handoff ? "Rillo.app" : "release/.mac.noindex/Rillo.app")
     let version = try verify(source, newBuild: true)
     try checkLocalBuild(source)
     let target: URL
     if handoff {
         guard let pid = pid_t(args[1]), pid > 1, pid == getppid(), args[3] == version,
-              root.lastPathComponent.hasPrefix("Folio-update-"),
+              root.lastPathComponent.hasPrefix("Rillo-update-"),
               let temp = env["TMPDIR"],
               root.deletingLastPathComponent().resolvingSymlinksInPath().path ==
                 URL(fileURLWithPath: temp).resolvingSymlinksInPath().path,
@@ -166,7 +166,7 @@ func install() throws {
     }
 
     // Keep both apps on the destination volume until startup is confirmed.
-    let staging = applications.appendingPathComponent(".folio-install-\(UUID().uuidString)")
+    let staging = applications.appendingPathComponent(".rillo-install-\(UUID().uuidString)")
     try files.createDirectory(at: staging, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     var keepBackup = false
     defer { if !keepBackup { try? files.removeItem(at: staging) } }
@@ -185,7 +185,7 @@ func install() throws {
         guard parent > 1, String(parent) == args[1], files.changeCurrentDirectoryPath(applications.path) else {
             throw Failure("The original reader is no longer available.")
         }
-        FileHandle.standardOutput.write(Data("FOLIO_READY\n".utf8))
+        FileHandle.standardOutput.write(Data("RILLO_READY\n".utf8))
         guard readLine() == "INSTALL" else { throw Failure("Update cancelled.") }
         let deadline = Date().addingTimeInterval(60)
         while getppid() == parent && Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
@@ -194,7 +194,7 @@ func install() throws {
         }
     }
     if existing {
-        guard NSRunningApplication.runningApplications(withBundleIdentifier: "app.folio.reader").isEmpty else {
+        guard ["app.rillo.reader", "app.folio.reader"].allSatisfy({ NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }) else {
             throw Failure("Quit the reader before updating.")
         }
     }
@@ -210,7 +210,7 @@ func install() throws {
             // Never replace a live app or discard the last known good copy
             // if another process changed the installation or rollback fails.
             keepBackup = true
-            if NSRunningApplication.runningApplications(withBundleIdentifier: "app.folio.reader").isEmpty,
+            if NSRunningApplication.runningApplications(withBundleIdentifier: "app.rillo.reader").isEmpty,
                try verify(target) == version, try verify(copy) == prior,
                renamex_np(copy.path, target.path, UInt32(RENAME_SWAP)) == 0 {
                 keepBackup = false

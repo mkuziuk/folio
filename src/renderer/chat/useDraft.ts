@@ -18,7 +18,7 @@ export function useDraft(bookId: string) {
     if (!chat.current || current.current === saved.current) return
     const next = current.current
     saved.current = next
-    void window.folio.saveChatDraft(bookId, chat.current, next).catch(error)
+    void window.rillo.saveChatDraft(bookId, chat.current, next).catch(error)
   }, [bookId, error])
   useEffect(() => {
     window.addEventListener('beforeunload', flush)

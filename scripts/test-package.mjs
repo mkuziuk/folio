@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
 const packaged =
-  process.env.FOLIO_TEST_APP ||
-  resolve('release', process.platform === 'darwin' ? '.mac.noindex/Rillo.app' : 'Folio')
+  process.env.RILLO_TEST_APP ||
+  resolve('release', process.platform === 'darwin' ? '.mac.noindex/Rillo.app' : 'Rillo')
 execFileSync(
   process.execPath,
   [
@@ -29,7 +29,7 @@ execFileSync(
     'illustrated.spec.ts',
   ],
   {
-    env: { ...process.env, FOLIO_TEST_APP: packaged },
+    env: { ...process.env, RILLO_TEST_APP: packaged },
     stdio: 'inherit',
   },
 )

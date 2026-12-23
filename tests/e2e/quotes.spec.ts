@@ -57,7 +57,7 @@ test('quotes only the selected part of a reply and returns to it after restartin
   await r.button('Show reply').click()
   await expect
     .poll(() =>
-      r.page.evaluate(() => CSS.highlights.get('folio-reply')?.values().next().value?.toString()),
+      r.page.evaluate(() => CSS.highlights.get('rillo-reply')?.values().next().value?.toString()),
     )
     .toMatch(/^is math .*p\. 1\.$/)
   await r.button('Preview Codex quote').click()
@@ -98,7 +98,7 @@ test('keeps the right source when two replies say the same thing and exports a p
   await expect
     .poll(() =>
       replies.nth(1).evaluate((reply) => {
-        const range = CSS.highlights.get('folio-reply')?.values().next().value
+        const range = CSS.highlights.get('rillo-reply')?.values().next().value
         return !!range && reply.contains(range.startContainer)
       }),
     )

@@ -41,11 +41,11 @@ function useStatus(setup = false) {
   useEffect(() => {
     let live = true
     let received = false
-    const off = window.folio.onSyncStatus((next) => {
+    const off = window.rillo.onSyncStatus((next) => {
       received = true
       setState((old) => ({ ...next, size: old?.size, suggested: old?.suggested }))
     })
-    window.folio
+    window.rillo
       .syncStatus(setup)
       .then((next) => {
         if (live)
@@ -124,7 +124,7 @@ function Connect({ state, run }: { state: SyncStatus; run: Run }) {
         {!custom && !suggested && (
           <button
             className="text-btn"
-            onClick={() => void window.folio.syncLink('account').catch(error)}
+            onClick={() => void window.rillo.syncLink('account').catch(error)}
           >
             Create account <ArrowUpRight size={14} />
           </button>
@@ -184,7 +184,7 @@ function Connect({ state, run }: { state: SyncStatus; run: Run }) {
                   <button
                     type="button"
                     className="text-btn"
-                    onClick={() => void window.folio.syncLink('password').catch(error)}
+                    onClick={() => void window.rillo.syncLink('password').catch(error)}
                   >
                     Generate in Koofr <ArrowUpRight size={14} />
                   </button>
@@ -400,7 +400,7 @@ function Manage({ state, run }: { state: SyncStatus; run: Run }) {
   const paused = state.phase === 'paused'
   const showKey = async () => {
     try {
-      setRecovery(await window.folio.syncRecoveryKey())
+      setRecovery(await window.rillo.syncRecoveryKey())
       setPanel('key')
     } catch (e) {
       error(e)
@@ -467,7 +467,7 @@ function Manage({ state, run }: { state: SyncStatus; run: Run }) {
               <button
                 type="button"
                 className="text-btn"
-                onClick={() => void window.folio.syncLink('password').catch(error)}
+                onClick={() => void window.rillo.syncLink('password').catch(error)}
               >
                 Generate in Koofr <ArrowUpRight size={14} />
               </button>
@@ -657,7 +657,7 @@ export function LibrarySync({ onClose }: { onClose: () => void }) {
   const { error } = useApp()
   const run: Run = async (action) => {
     try {
-      return await window.folio.syncAction(action)
+      return await window.rillo.syncAction(action)
     } catch (e) {
       error(e)
     }

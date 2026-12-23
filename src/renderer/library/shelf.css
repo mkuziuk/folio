@@ -911,3 +911,32 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+@container (max-width: 515px) {
+  .shelf-summary .book-count,
+  .add-books span {
+    display: none;
+  }
+  .add-books {
+    flex: none;
+    padding: 0 10px;
+  }
+  .shelf-search {
+    min-width: 0;
+  }
+  .shelf-search input {
+    min-width: 0;
+  }
+}
+@container (max-width: 410px) {
+  .book-grid,
+  .book-grid[data-size='2'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .book-grid[data-size='0'] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .view-btn .lucide-chevron-down,
+  .shelf-search > svg {
+    display: none;
+  }
+}

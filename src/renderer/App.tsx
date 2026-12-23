@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState, Component, memo } from 'react
 import type { ReactNode, Ref } from 'react'
 import { Tooltip } from 'radix-ui'
 import { AlertCircle, BookPlus, Check, Files, FolderPlus, RefreshCcw, X } from 'lucide-react'
-import { errorMessage } from '../shared/model'
+import { appScaleRange, defaultSettings, errorMessage } from '../shared/model'
 import type { Book, ImportResult, Library, LibraryAction, Settings } from '../shared/model'
 import type { ImportMetadata } from '../shared/api'
-import { reduceLibrary } from '../shared/library'
+import { appScale, reduceLibrary } from '../shared/library'
+import { isMac } from './platform'
 import { AppContext, type AlertInfo, type AppState } from './state'
 import { Busy, Modal, overlayOpen, useCurrent, useMenu } from './components/UI'
 import { SoftwareUpdate } from './components/Updates'
@@ -67,7 +68,7 @@ function useAppearance(settings: Settings | undefined, reading: boolean) {
   useEffect(() => {
     if (!appearance) return
     document.documentElement.dataset.dark = String(dark)
-    window.folio.setWindowAppearance(dark, reading)
+    window.rillo.setWindowAppearance(dark, reading)
   }, [appearance, dark, reading])
 }
 
@@ -132,13 +133,13 @@ function Application() {
     [alert],
   )
   const closeBook = useCallback(() => {
-    window.folio.syncReading('')
+    window.rillo.syncReading('')
     setOpenId('')
     dismiss()
   }, [dismiss])
   const openBook = useCallback(
     (book: Book) => {
-      window.folio.syncReading(book.id)
+      window.rillo.syncReading(book.id)
       setOpenId(book.id)
       setModal('')
       dismiss()
@@ -158,11 +159,11 @@ function Application() {
       try {
         const changed = reduceLibrary(libraryRef.current!, action)
         replace(changed)
-        await window.folio.update(action)
+        await window.rillo.update(action)
         return changed
       } catch (e) {
         error(e)
-        const reloaded = await window.folio.library()
+        const reloaded = await window.rillo.library()
         replace(reloaded)
         return reloaded
       }
@@ -184,16 +185,16 @@ function Application() {
       // its copy. In that case fetch again after the edit reaches storage.
       while (live) {
         const shown = libraryRef.current
-        const latest = await window.folio.library()
+        const latest = await window.rillo.library()
         if (shown !== libraryRef.current) continue
         if (live) replace(latest)
         break
       }
     }
-    const unsubscribe = window.folio.onSyncApplied(() => {
+    const unsubscribe = window.rillo.onSyncApplied(() => {
       void refresh().catch(error)
     })
-    window.folio.syncReading('')
+    window.rillo.syncReading('')
     return () => {
       live = false
       unsubscribe()
@@ -202,7 +203,7 @@ function Application() {
   useEffect(() => {
     let previous = ''
     let conflicts = 0
-    return window.folio.onSyncStatus((state) => {
+    return window.rillo.onSyncStatus((state) => {
       const problem = state.problem ?? ''
       if (problem && previous !== problem && state.provider && !overlayOpen())
         alert({
@@ -227,11 +228,11 @@ function Application() {
     if (!active || active.controller.signal.aborted) return
     active.controller.abort()
     setJob('Stopping…')
-    active.stopping = window.folio.cancelImport().catch(error)
+    active.stopping = window.rillo.cancelImport().catch(error)
   }
   useEffect(
     () =>
-      window.folio.onImportProgress((count) => {
+      window.rillo.onImportProgress((count) => {
         const active = activeJob.current
         if (active && !active.controller.signal.aborted && count > 1)
           setJob('Preparing file ' + count + '…')
@@ -265,12 +266,12 @@ function Application() {
           const flush = async () => {
             if (!pending.length) return
             const batch = pending.splice(0)
-            const saved = await window.folio.finishImports(batch, options.folder ?? null)
+            const saved = await window.rillo.finishImports(batch, options.folder ?? null)
             const newBooks: Book[] = []
             for (const [index, result] of saved.entries()) {
               if ('book' in result) newBooks.push(result.book)
               else {
-                await window.folio.abandon(batch[index].id)
+                await window.rillo.abandon(batch[index].id)
                 failed.push({ name: batch[index].name, error: result.error })
               }
             }
@@ -301,7 +302,7 @@ function Application() {
                 size += metadata.cover?.length ?? 0
               } catch (e) {
                 if (signal.aborted) break
-                await window.folio.abandon(item.info.id)
+                await window.rillo.abandon(item.info.id)
                 failed.push({ name: item.name, error: errorMessage(e) })
               }
             }
@@ -375,7 +376,7 @@ function Application() {
             )
         })
         .catch(async (e) => {
-          await window.folio.cancelImport().catch(error)
+          await window.rillo.cancelImport().catch(error)
           error(e)
         })
         .finally(() => {
@@ -387,24 +388,53 @@ function Application() {
   )
   const addBooks = useCallback(
     (folder?: string | null, directory = false) =>
-      enqueue(() => window.folio.choose(directory), { folder }),
+      enqueue(() => window.rillo.choose(directory), { folder }),
     [enqueue],
   )
 
   useEffect(() => {
-    const remove = window.folio.onFiles(() =>
-      enqueue(() => window.folio.takeIncoming(), { open: true }),
+    const remove = window.rillo.onFiles(() =>
+      enqueue(() => window.rillo.takeIncoming(), { open: true }),
     )
-    window.folio
+    window.rillo
       .library()
       .then((value) => {
         replace(value)
-        window.folio.ready()
+        window.rillo.ready()
       })
       .catch((e) => setErrorLoading(errorMessage(e)))
     return remove
   }, [enqueue, replace])
+  const changeScale = useCallback(
+    (direction: number) => {
+      const current = libraryRef.current?.settings.appScale
+      if (current === undefined) return
+      const next =
+        direction === 0
+          ? defaultSettings.appScale
+          : appScale(current + direction * appScaleRange.step)
+      if (next !== current) configure({ appScale: next })
+    },
+    [configure, libraryRef],
+  )
+  useEffect(() => {
+    // Capture before editors and dialogs, including shifted + and keypad keys.
+    const key = (event: KeyboardEvent) => {
+      if (event.isComposing || event.altKey || !(event.ctrlKey || (isMac && event.metaKey))) return
+      if (event.key === '+' || event.key === '=') changeScale(1)
+      else if (event.key === '-') changeScale(-1)
+      else if (event.key === '0') changeScale(0)
+      else return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [changeScale])
   useMenu((cmd) => {
+    if (cmd === 'increaseScale') return changeScale(1)
+    if (cmd === 'decreaseScale') return changeScale(-1)
+    if (cmd === 'resetScale') return changeScale(0)
     if (overlayOpen()) return
     if (cmd === 'settings') setModal('settings')
     if (cmd === 'updates') showUpdates()
@@ -483,7 +513,7 @@ function Application() {
               const files = Array.from(e.dataTransfer.files)
               if (!files.length) return
               const folder = dropZone(e.target)
-              enqueue(() => window.folio.drop(files), {
+              enqueue(() => window.rillo.drop(files), {
                 folder: folder === 'all' ? null : folder,
                 explicitFolder:
                   e.target instanceof Element && !!e.target.closest('[data-drop-folder]'),

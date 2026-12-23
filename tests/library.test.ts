@@ -9,7 +9,7 @@ import {
   sortBooks,
 } from '../src/shared/library'
 import { findInText, passageExcerpt } from '../src/renderer/reader/text'
-import { bookPageLimits } from '../src/renderer/reader/viewer'
+import { bookPageLimits, chatPanelWidth, pageSwipe } from '../src/renderer/reader/viewer'
 
 function book(id: string, properties: Partial<Book> = {}): Book {
   return {
@@ -207,4 +207,40 @@ it('cuts search excerpts at paragraph and spoiler boundaries without losing the 
   expect(passageExcerpt(text, match, limit)?.text).toBe('The boat floats here.')
   expect(passageExcerpt(text, match, start + 2)).toBeUndefined()
   expect(passageExcerpt(text, match, text.length, true)?.text).toContain('First section')
+})
+
+describe('desktop layout', () => {
+  it('normalizes saved scale and clamps changes independently of reading preferences', () => {
+    for (const [value, expected] of [
+      [undefined, 100],
+      [NaN, 100],
+      [0, 80],
+      [107, 110],
+      [999, 150],
+    ] as const) {
+      expect(restoreSettings({ appScale: value }).appScale).toBe(expected)
+      const next = reduceLibrary(library, { type: 'settings', settings: { appScale: value } })
+      expect(next.settings).toEqual({ ...defaultSettings, appScale: expected })
+    }
+  })
+})
+
+describe('reader gestures and layout', () => {
+  it('reserves one turn per swipe and ignores momentum after a pan', () => {
+    const swipe = pageSwipe()
+    expect(swipe(100, 0, true)).toBe('pan')
+    expect(swipe(120, 45, false)).toBe('pan')
+    expect(swipe(24, 240, false)).toBe(0)
+    expect(swipe(32, 260, false)).toBe(1)
+    expect(swipe(150, 280, true)).toBe(0)
+    expect(swipe(-3, 300, true)).toBe(0)
+    expect(swipe(-80, 320, false)).toBe(-1)
+  })
+  it('uses the entire window when requested and keeps the preferred split on larger screens', () => {
+    expect(chatPanelWidth('full', 1900)).toBe(1900)
+    expect(chatPanelWidth(1090, 770)).toBe(770)
+    expect(chatPanelWidth(1090, 1600)).toBe(1090)
+    expect(chatPanelWidth(-1, 980)).toBe(318)
+    expect(chatPanelWidth(NaN, 980)).toBe(370)
+  })
 })

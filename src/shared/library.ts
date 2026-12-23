@@ -3,11 +3,19 @@ import {
   type Library,
   type LibraryAction,
   type Settings,
+  appScaleRange,
   chatFontRange,
   clamp,
   defaultSettings,
   clean,
 } from './model'
+
+export function appScale(value?: number) {
+  const { min, max, step } = appScaleRange
+  return typeof value === 'number' && Number.isFinite(value)
+    ? clamp(Math.round(value / step) * step, min, max)
+    : defaultSettings.appScale
+}
 
 function chatFontSize(value?: number) {
   return typeof value === 'number' && Number.isFinite(value)
@@ -25,6 +33,7 @@ export function restoreSettings(settings?: Partial<Settings>): Settings {
   return {
     ...defaultSettings,
     ...appSettings(settings ?? {}),
+    appScale: appScale(settings?.appScale),
     tabletWriting: settings?.tabletWriting === true,
     checkForUpdates: settings?.checkForUpdates ?? defaultSettings.checkForUpdates,
     chatFontSize: chatFontSize(settings?.chatFontSize),
@@ -42,6 +51,7 @@ export function reduceLibrary(library: Library, action: LibraryAction): Library 
   switch (action.type) {
     case 'settings': {
       const next = { ...settings, ...appSettings(action.settings) }
+      next.appScale = appScale(next.appScale)
       next.chatFontSize = chatFontSize(next.chatFontSize)
       return { ...library, settings: next }
     }

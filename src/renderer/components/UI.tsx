@@ -10,10 +10,10 @@ import { cx, useCurrent } from './interactions'
 export { cx, useCurrent, isTyping } from './interactions'
 export function useMenu(handler: (cmd: MenuCommand) => void) {
   const ref = useCurrent(handler)
-  useEffect(() => window.folio.onMenu((cmd) => ref.current(cmd)), [ref])
+  useEffect(() => window.rillo.onMenu((cmd) => ref.current(cmd)), [ref])
 }
 export function overlayOpen() {
-  return !!document.querySelector('[data-folio-overlay][data-state=open]')
+  return !!document.querySelector('[data-rillo-overlay][data-state=open]')
 }
 export function Tip({
   label,
@@ -98,7 +98,7 @@ export function Pop({
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          data-folio-overlay=""
+          data-rillo-overlay=""
           className={cx('panel pop', className)}
           sideOffset={9}
           side={side}
@@ -132,7 +132,7 @@ export function Menu({
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          data-folio-overlay=""
+          data-rillo-overlay=""
           className={cx('panel menu', className)}
           align={align}
           side={side}
@@ -249,7 +249,7 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="scrim" />
         <Dialog.Content
-          data-folio-overlay=""
+          data-rillo-overlay=""
           className={cx('panel modal', className)}
           aria-describedby={undefined}
           onKeyDown={onKeyDown}
@@ -336,10 +336,12 @@ export function Toggle({
     </Switch.Root>
   )
 }
-export function FontSizeControl({
+export function SizeControl({
   value,
   min,
   max,
+  step = 1,
+  unit = '',
   label,
   onChange,
   shortcuts,
@@ -348,27 +350,34 @@ export function FontSizeControl({
   value: number
   min: number
   max: number
+  step?: number
+  unit?: string
   label: string
   onChange: (size: number) => void
   shortcuts?: boolean
   reset?: number
 }) {
   const name = label.toLowerCase()
-  const number = <output aria-label={label}>{value}</output>
+  const number = (
+    <output aria-label={label}>
+      {value}
+      {unit}
+    </output>
+  )
   return (
     <div className="font-step">
       <IconButton
         label={'Decrease ' + name}
         disabled={value <= min}
         shortcut={shortcuts ? '⌘−' : undefined}
-        onClick={() => onChange(value - 1)}
+        onClick={() => onChange(value - step)}
       >
         <Minus size={16} />
       </IconButton>
       {reset === undefined ? (
         number
       ) : (
-        <Tip label={'Reset to ' + reset}>
+        <Tip label={'Reset to ' + reset + unit} shortcut={shortcuts ? '⌘0' : undefined}>
           <button type="button" aria-label={'Reset ' + name} onClick={() => onChange(reset)}>
             {number}
           </button>
@@ -378,7 +387,7 @@ export function FontSizeControl({
         label={'Increase ' + name}
         disabled={value >= max}
         shortcut={shortcuts ? '⌘+' : undefined}
-        onClick={() => onChange(value + 1)}
+        onClick={() => onChange(value + step)}
       >
         <Plus size={16} />
       </IconButton>

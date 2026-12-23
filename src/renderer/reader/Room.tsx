@@ -48,7 +48,14 @@ import { PageNav } from './PageNav'
 import { FindBar, useFind } from './Find'
 import { BookPanel, type Panel } from './BookPanel'
 import type { Hit, SelectionInfo, ViewPort, ViewProps } from './viewer'
-import { chapterAt, chatPanelWidth, emptySelection, scrollEdges, scrollMotion } from './viewer'
+import {
+  chapterAt,
+  chatPanelWidth,
+  emptySelection,
+  pageSwipe,
+  scrollEdges,
+  scrollMotion,
+} from './viewer'
 import { AreaPicker, SelectionMenu, useMarks } from './Annotations'
 import { NoteEditor, type NoteMode } from './NoteEditor'
 import { PairTablet, useTablet, type AllowTablet } from './Tablet'
@@ -135,12 +142,23 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const [picking, setPicking] = useState(false)
   const [view, setView] = useState<DocumentView>(book.document ?? { zoom: 1, rotations: {} })
   const { zoom, rotations } = view
+  const horizontalLock =
+    typeof view.horizontalLock === 'number' && Number.isFinite(view.horizontalLock)
+      ? clamp(view.horizontalLock, 0, 1)
+      : undefined
   const saveView = (next: DocumentView) => {
     closeSelection()
     setView(next)
     void update({ type: 'edit', ids: [book.id], changes: { document: next } })
   }
   const setZoom = (zoom: DocumentView['zoom']) => saveView({ ...view, zoom })
+  const toggleLock = () => {
+    const host = pane.current?.querySelector<HTMLElement>('.fixed-host')
+    if (!host) return
+    const range = host.scrollWidth - host.clientWidth
+    const offset = range > 0 ? clamp(host.scrollLeft / range, 0, 1) : 0.5
+    saveView({ ...view, horizontalLock: horizontalLock === undefined ? offset : undefined })
+  }
   const rotate = (degrees: number) => {
     if (!position) return
     const updated = { ...rotations }
@@ -155,6 +173,16 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const [pager, setPager] = useState(false)
   const [chat, showChat] = useState(!!book.chatOpen)
   const [chatAwake, setChatAwake] = useState(!!book.chatOpen)
+  const [windowWidth, setWindowWidth] = useState(innerWidth)
+  useEffect(() => {
+    const resize = () => setWindowWidth(innerWidth)
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  const chatWidth = chatPanelWidth(global.chatWidth, windowWidth)
+  // Keep the book at a usable layout width behind a wide chat. A zero-width
+  // page would invalidate pagination and the current page shared with Codex.
+  const chatOverlay = chat && windowWidth - chatWidth < 380
   const setChat = (open: boolean) => {
     if (open === chat) return
     showChat(open)
@@ -192,6 +220,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     alert('Marked as finished')
   }
   const go = (location: Citation, hit?: Hit, q?: string) => {
+    if (chatOverlay) setChat(false)
     closeSelection()
     setPicking(false)
     setPanel(undefined)
@@ -223,15 +252,16 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     closeSelection()
     port.current?.go(target)
   }
-  const turn = (d: number) => {
+  const turn = (d: number, byPage = false) => {
     if (!picking) {
       if (panel) setPanel(undefined)
       if (find.index !== undefined) find.close()
       closeSelection()
-      port.current?.turn(d)
+      port.current?.turn(d, byPage)
     }
   }
   const showPanel = (which: Panel) => {
+    if (chatOverlay) setChat(false)
     closeSelection()
     setPicking(false)
     setHideUI(false)
@@ -240,6 +270,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     setPanel(panel === which ? undefined : which)
   }
   const togglePick = () => {
+    if (chatOverlay) setChat(false)
     closeSelection()
     setPanel(undefined)
     setHideUI(false)
@@ -374,6 +405,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         turn(-1)
         break
       case 'readerSettings':
+        if (chatOverlay) setChat(false)
         setPanel(undefined)
         setAppearance(true)
         setHideUI(false)
@@ -383,7 +415,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const key = useCurrent((e: KeyboardEvent) => {
     if (e.defaultPrevented || overlayOpen() || editor || lightbox) return
     if (e.key === 'Escape') {
-      if (picking) setPicking(false)
+      if (chatOverlay) setChat(false)
+      else if (picking) setPicking(false)
       else if (selection) closeSelection()
       else if (panel) setPanel(undefined)
       else if (find.index !== undefined) find.close()
@@ -415,6 +448,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       return
     if (e.metaKey || e.ctrlKey) {
       if (e.key.toLowerCase() === 'g') {
+        if (chatOverlay) setChat(false)
         setPanel(undefined)
         setPager(true)
         e.preventDefault()
@@ -502,12 +536,20 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     return () => window.removeEventListener('keydown', handler)
   }, [key])
 
-  const scroll = useCurrent({ turn, settings, zoom, size, selection, closeSelection, picking })
+  const scroll = useCurrent({
+    turn,
+    settings,
+    horizontalLock,
+    size,
+    selection,
+    closeSelection,
+    picking,
+  })
   useEffect(() => {
     const root = pane.current!
-    let total = 0,
-      time = 0,
-      locked = false
+    const sideways = pageSwipe()
+    const vertical = pageSwipe()
+    let lastZoom = -Infinity
     const wheel = (e: WheelEvent) => {
       if (
         !(e.target instanceof Element) ||
@@ -515,45 +557,39 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         scroll.current.picking
       )
         return
-      const { turn, settings, size, selection, closeSelection } = scroll.current
+      const { turn, settings, horizontalLock, size, selection, closeSelection } = scroll.current
       if (selection) closeSelection()
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
-        if (Math.abs(e.deltaY) > 1 && performance.now() - time > 120) {
+        if (Math.abs(e.deltaY) > 1 && performance.now() - lastZoom > 120) {
           size(e.deltaY < 0 ? 1 : -1)
-          time = performance.now()
+          lastZoom = performance.now()
         }
         return
       }
-      if (settings.mode === 'scroll') return
       const doc = root.querySelector<HTMLElement>('.fixed-host')
       const horizontal = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)
+      if (settings.mode === 'scroll' && !(doc && horizontal)) return
       const pan = e.target.closest<HTMLElement>('[data-pan]')
       if (pan && canPan(pan, horizontal, e.deltaY)) return
-      if (
-        doc &&
-        (horizontal
-          ? doc.scrollWidth > doc.clientWidth + 1
-          : doc.scrollHeight > doc.clientHeight + 1)
-      )
-        return
+      if (doc && !horizontal && doc.scrollHeight > doc.clientHeight + 1) return
+      const delta = horizontal ? e.deltaX || e.deltaY : e.deltaY
+      if (!delta) return
+      const room =
+        !!doc &&
+        horizontal &&
+        horizontalLock === undefined &&
+        (delta > 0 ? doc.scrollLeft + doc.clientWidth < doc.scrollWidth - 1 : doc.scrollLeft > 1)
+      const unit = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? root.clientWidth : 1
+      const swipe = horizontal ? sideways : vertical
+      const action = swipe(delta * unit, performance.now(), room)
+      if (action === 'pan') return
       e.preventDefault()
-      const delta = (horizontal ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 24 : 1)
-      const now = performance.now()
-      if (now - time > 160 || (Math.sign(total) !== Math.sign(delta) && Math.abs(delta) > 4)) {
-        total = 0
-        locked = false
-      }
-      time = now
-      total += delta
-      if (!locked && Math.abs(total) > 48) {
-        locked = true
-        turn(total > 0 ? 1 : -1)
-      }
+      if (action) turn(action, horizontal)
     }
     root.addEventListener('wheel', wheel, { passive: false })
     return () => root.removeEventListener('wheel', wheel)
-  }, [scroll])
+  }, [scroll, horizontalLock, settings.mode])
   useEffect(() => {
     if (!settings.autoHide) {
       setHideUI(false)
@@ -596,7 +632,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const finalPage = reading && reading.position.page + reading.spread > reading.position.pages
   const loadingChat = chat && (
-    <div className="chat-loading" style={{ width: chatPanelWidth(global.chatWidth) }}>
+    <div className="chat-loading" style={{ width: chatWidth }}>
       <Busy />
     </div>
   )
@@ -608,6 +644,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         fixed && 'fixed-reader',
         settings.mode === 'scroll' && 'scroll-reader',
         chat && 'chat-open',
+        chatOverlay && 'chat-overlay',
       )}
       style={
         { '--paper': paper.bg, '--ink': paper.ink, '--ink-accent': paper.accent } as CSSProperties
@@ -616,6 +653,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     >
       <div
         className="reading-pane"
+        inert={chatOverlay}
+        aria-hidden={chatOverlay || undefined}
         ref={pane}
         onFocusCapture={(event) => {
           // Reveal the book if Tab reaches it. Toggling inert on the whole
@@ -764,6 +803,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               {...props}
               source={source}
               zoom={zoom}
+              horizontalLock={horizontalLock}
               rotations={rotations}
             />
           ) : (
@@ -852,7 +892,13 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             jump={go}
           />
           {fixed ? (
-            <ZoomControls zoom={zoom} onZoom={setZoom} rotate={rotate} />
+            <ZoomControls
+              zoom={zoom}
+              onZoom={setZoom}
+              rotate={rotate}
+              locked={horizontalLock !== undefined}
+              toggleLock={toggleLock}
+            />
           ) : (
             finalPage &&
             !finished && (
@@ -934,10 +980,14 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         )}
         {lightbox && <Lightbox {...lightbox} onClose={() => setLightbox(undefined)} ask={ask} />}
       </div>
+      {chatOverlay && <div className="chat-backdrop" onClick={() => setChat(false)} />}
       {chatAwake && reading && port.current ? (
         <Suspense fallback={loadingChat}>
           <ChatPane
             open={chat}
+            width={chatWidth}
+            viewport={windowWidth}
+            overlay={chatOverlay}
             close={() => setChat(false)}
             focusRequest={focusRequest}
             book={book}

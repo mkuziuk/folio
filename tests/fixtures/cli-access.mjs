@@ -12,7 +12,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 
 const cli = process.argv[2]
 assert(cli && isAbsolute(cli), 'Supply an absolute path to the Codex executable')
-const root = mkdtempSync(join(tmpdir(), 'folio-cli-'))
+const root = mkdtempSync(join(tmpdir(), 'rillo-cli-'))
 const home = join(root, 'codex')
 mkdirSync(home)
 const bundled = join(root, 'reader.cjs')
@@ -121,9 +121,9 @@ try {
   writeFileSync(
     join(home, 'config.toml'),
     [
-      'model_provider = "folio_fixture"',
-      '[model_providers.folio_fixture]',
-      'name = "Folio fixture"',
+      'model_provider = "rillo_fixture"',
+      '[model_providers.rillo_fixture]',
+      'name = "Rillo fixture"',
       'base_url = "http://127.0.0.1:' + port + '/v1"',
       'wire_api = "responses"',
       'requires_openai_auth = false',
@@ -141,7 +141,7 @@ try {
     TEMP: root,
     TMP: root,
     CODEX_HOME: home,
-    FOLIO_CODEX: cli,
+    RILLO_CODEX: cli,
   })
   const status = await agent.models()
   assert(status.connected && status.models.length, status.problem)

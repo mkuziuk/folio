@@ -34,7 +34,7 @@ describe('Markdown resources', () => {
     ])
   })
   it('packs just the required tree and deduplicates standalone and folder imports', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'folio-markdown-'))
+    const root = await mkdtemp(join(tmpdir(), 'rillo-markdown-'))
     try {
       const base = join(root, 'Personal', 'Journal')
       const img = join(base, 'charts', 'moon.png')

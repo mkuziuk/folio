@@ -285,7 +285,7 @@ export function plateBook() {
     'Book/content.opf':
       strToU8(`<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
       <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-        <dc:identifier id="id">urn:folio:plates</dc:identifier>
+        <dc:identifier id="id">urn:rillo:plates</dc:identifier>
         <dc:title>Three plates</dc:title>
         <dc:language>en</dc:language>
         <meta property="rendition:layout">pre-paginated</meta>

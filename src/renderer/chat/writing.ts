@@ -104,7 +104,7 @@ export async function saveInPlace(
   const source = await openSource({ ...app.opened, ...tool.info }, async () => null, signal)
   source.dispose()
   signal.throwIfAborted()
-  const library = await window.folio.commitBookEdit(callId)
+  const library = await window.rillo.commitBookEdit(callId)
   app.replace(library)
 }
 
@@ -120,7 +120,7 @@ export async function saveRevision(
     const { readMetadata } = await import('../books')
     const metadata = await readMetadata(info, signal)
     signal.throwIfAborted()
-    const [result] = await window.folio.finishImports(
+    const [result] = await window.rillo.finishImports(
       [
         {
           id: info.id,
@@ -134,10 +134,10 @@ export async function saveRevision(
       source.folder,
     )
     if ('error' in result) throw new Error(result.error)
-    app.replace(await window.folio.library())
+    app.replace(await window.rillo.library())
     return result.book
   } catch (e) {
-    await window.folio.abandon(info.id)
+    await window.rillo.abandon(info.id)
     throw e
   }
 }

@@ -7,7 +7,6 @@ import {
   candidate,
   fileName,
   isNewer,
-  releaseProject,
   updateKind,
   verifyRelease,
   type Release,
@@ -16,22 +15,29 @@ import * as network from '../src/main/updates/network'
 import { Updates } from '../src/main/updates/controller'
 import { installedMac } from '../src/main/updates/mac'
 import { hasDebInstaller } from '../src/main/updates/linux'
-import bundle from './fixtures/updates/v1.2.2.json'
+import bundle from './fixtures/updates/v1.11.1.json'
 
 const proof = { attestations: [{ bundle }] }
 const release = {
   version: '1.2.2',
-  name: 'Folio-macOS-arm64.dmg',
+  name: 'Rillo-macOS-arm64.dmg',
   hash: '578ba0a3bcc552b896ab8c1fcb08f966f2a8c3e999267e6a393b1aa8fd179a9b',
   size: 162529086,
 }
 const asset = { name: release.name, size: release.size, digest: 'sha256:' + release.hash }
 const latest = { tag_name: 'v1.2.2', draft: false, prerelease: false, assets: [asset] }
-const commit = '434768d78a8471d3125c63d1539b993fa4f12803'
+const commit = '16acb590cf061ca8d46385f280846b0e9b1c409e'
+// Verify an actual signed subject independently of the current installer names.
+const signed = {
+  version: '1.11.1',
+  name: 'SHA256SUMS',
+  hash: 'd51680d2207e935fa9d86835ca95a82249ff35b36d229d2618452ac0c75251ca',
+  size: 810,
+}
 const signal = new AbortController().signal
 const temp: string[] = []
 async function folder() {
-  const path = await mkdtemp(join(tmpdir(), 'folio-update-test-'))
+  const path = await mkdtemp(join(tmpdir(), 'rillo-update-test-'))
   temp.push(path)
   return path
 }
@@ -42,13 +48,6 @@ afterEach(async () => {
 })
 
 describe('stable Rillo updates', () => {
-  it('pins the signed repository at the release that preceded the rename', () => {
-    expect(releaseProject('1.9.1')).toBe('https://github.com/mkuziuk/folio')
-    expect(releaseProject('1.9.2')).toBe('https://github.com/mkuziuk/rillo')
-    expect(releaseProject('1.10.0')).toBe('https://github.com/mkuziuk/rillo')
-    expect(releaseProject('2.0.0')).toBe('https://github.com/mkuziuk/rillo')
-    expect(() => releaseProject('1.9.1-preview')).toThrow()
-  })
   it('orders numeric components and excludes invalid tags, drafts and previews', () => {
     expect(isNewer('1.10.0', '1.9.9')).toBe(true)
     for (const v of [
@@ -78,21 +77,21 @@ describe('stable Rillo updates', () => {
     expect(candidate(latest, '1.2.1', 'mac', 'arm64')).toEqual(release)
   })
   it('restricts Mac updates to Apple silicon and supports both Windows and Linux architectures', () => {
-    expect(fileName(updateKind('darwin', false), 'arm64')).toBe('Folio-macOS-arm64.dmg')
+    expect(fileName(updateKind('darwin', false), 'arm64')).toBe('Rillo-macOS-arm64.dmg')
     expect(() => candidate(latest, '1.2.1', 'mac', 'x64')).toThrow(/Apple silicon/)
     for (const arch of ['x64', 'arm64']) {
       expect(fileName(updateKind('win32', false), arch)).toBe(
-        'Folio-Windows-' + arch + '-Setup.exe',
+        'Rillo-Windows-' + arch + '-Setup.exe',
       )
-      expect(fileName(updateKind('win32', true), arch)).toBe('Folio-Windows-' + arch + '.zip')
-      expect(fileName(updateKind('linux', false), arch)).toBe('Folio-Linux-' + arch + '.deb')
-      expect(fileName(updateKind('linux', true), arch)).toBe('Folio-Linux-' + arch + '.tar.gz')
+      expect(fileName(updateKind('win32', true), arch)).toBe('Rillo-Windows-' + arch + '.zip')
+      expect(fileName(updateKind('linux', false), arch)).toBe('Rillo-Linux-' + arch + '.deb')
+      expect(fileName(updateKind('linux', true), arch)).toBe('Rillo-Linux-' + arch + '.tar.gz')
     }
     expect(() => fileName('mac', 'arm')).toThrow()
     expect(() => updateKind('freebsd', false)).toThrow()
   })
   it('checks for a DEB handler before asking the desktop to open the package', async () => {
-    const file = '/home/me/Downloads/Folio 1.3.0/Folio-Linux-x64.deb'
+    const file = '/home/me/Downloads/Rillo 1.3.0/Rillo-Linux-x64.deb'
     const type = 'application/vnd.debian.binary-package'
     const query = vi.fn().mockResolvedValueOnce(type).mockResolvedValueOnce('gdebi.desktop')
     expect(await hasDebInstaller(file, query)).toBe(true)
@@ -109,22 +108,16 @@ describe('stable Rillo updates', () => {
   })
   it('only updates an installed Mac bundle', () => {
     if (process.platform === 'win32') return
-    for (const [bundle, binary] of [
-      ['Rillo', 'Rillo'],
-      ['Folio', 'Folio'],
-      ['Folio', 'Rillo'],
-    ]) {
-      const suffix = '/' + bundle + '.app/Contents/MacOS/' + binary
-      for (const path of ['/Applications', '/Users/me/Applications'])
-        expect(installedMac(path + suffix, '/Users/me')).toBe(path + '/' + bundle + '.app')
-      for (const path of ['/Volumes/Rillo', '/Users/me/Downloads', '/tmp', '/Applications/Sub'])
-        expect(installedMac(path + suffix, '/Users/me')).toBeUndefined()
-    }
+    const suffix = '/Rillo.app/Contents/MacOS/Rillo'
+    for (const path of ['/Applications', '/Users/me/Applications'])
+      expect(installedMac(path + suffix, '/Users/me')).toBe(path + '/Rillo.app')
+    for (const path of ['/Volumes/Rillo', '/Users/me/Downloads', '/tmp', '/Applications/Sub'])
+      expect(installedMac(path + suffix, '/Users/me')).toBeUndefined()
     expect(installedMac('/Applications/Rillo.app/Contents/MacOS/Other')).toBeUndefined()
   })
   it('checks the real public Sigstore record and fails closed on tampering, replay or missing evidence', () => {
-    expect(verifyRelease(release, proof).commit).toBe(commit)
-    expect(verifyRelease(release, { attestations: [{ bundle: null }, { bundle }] }).commit).toBe(
+    expect(verifyRelease(signed, proof).commit).toBe(commit)
+    expect(verifyRelease(signed, { attestations: [{ bundle: null }, { bundle }] }).commit).toBe(
       commit,
     )
     for (const change of [
@@ -132,18 +125,18 @@ describe('stable Rillo updates', () => {
       { version: '1.3.0' },
       { hash: '0'.repeat(64) },
     ]) {
-      expect(() => verifyRelease({ ...release, ...change }, proof)).toThrow(/signature/)
+      expect(() => verifyRelease({ ...signed, ...change }, proof)).toThrow(/signature/)
     }
     const tampered = structuredClone(proof)
     const env = tampered.attestations[0].bundle.dsseEnvelope
     env.payload = Buffer.from(
       Buffer.from(env.payload, 'base64').toString().replaceAll(commit, 'a'.repeat(40)),
     ).toString('base64')
-    expect(() => verifyRelease(release, tampered)).toThrow(/signature/)
-    expect(() => verifyRelease(release, {})).toThrow(/signature/)
+    expect(() => verifyRelease(signed, tampered)).toThrow(/signature/)
+    expect(() => verifyRelease(signed, {})).toThrow(/signature/)
     const unlogged = structuredClone(proof)
     unlogged.attestations[0].bundle.verificationMaterial.tlogEntries = []
-    expect(() => verifyRelease(release, unlogged)).toThrow(/signature/)
+    expect(() => verifyRelease(signed, unlogged)).toThrow(/signature/)
   })
   it('restricts requests to GitHub and never follows an external redirect', async () => {
     const fetcher = vi
@@ -151,7 +144,7 @@ describe('stable Rillo updates', () => {
       .mockResolvedValueOnce(Response.json(latest))
       .mockResolvedValueOnce(Response.json(proof))
     vi.stubGlobal('fetch', fetcher)
-    expect((await network.checkRelease('1.2.1', 'mac', 'arm64', signal))?.commit).toBe(commit)
+    await expect(network.checkRelease('1.2.1', 'mac', 'arm64', signal)).rejects.toThrow(/signature/)
     expect(fetcher.mock.calls.map((c) => c[0])).toEqual([
       'https://api.github.com/repos/mkuziuk/rillo/releases/latest',
       'https://api.github.com/repos/mkuziuk/rillo/attestations/sha256:' + release.hash,
@@ -170,7 +163,7 @@ describe('stable Rillo updates', () => {
     const file: Release = {
       ...release,
       commit,
-      name: 'Folio-Linux-arm64.deb',
+      name: 'Rillo-Linux-arm64.deb',
       size: bytes.length,
       hash: createHash('sha256').update(bytes).digest('hex'),
     }
@@ -302,7 +295,7 @@ describe('stable Rillo updates', () => {
     expect((await pending).phase).toBe('idle')
     fetcher.mockResolvedValueOnce(new Response(null, { status: 403 }))
     expect((await controller.run('check')).detail).toContain('limiting')
-    fetcher.mockResolvedValueOnce(Response.json(latest)).mockResolvedValueOnce(Response.json(proof))
+    vi.spyOn(network, 'checkRelease').mockResolvedValueOnce({ ...release, commit })
     expect((await controller.run('check')).phase).toBe('available')
     expect((await controller.run('install')).phase).toBe('available')
     expect((await controller.run('prepare')).phase).toBe('error')

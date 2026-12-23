@@ -18,7 +18,7 @@ import { darkPaper, paint, type Pictures } from './paint'
 export async function readCanvas(mark: Mark) {
   if (!mark.canvas) return []
   const items =
-    mark.canvas.items ?? (await window.folio.getCanvas(mark.bookId, mark.id, mark.canvas.key))
+    mark.canvas.items ?? (await window.rillo.getCanvas(mark.bookId, mark.id, mark.canvas.key))
   checkCanvas(items)
   return items
 }
@@ -84,7 +84,7 @@ export async function pictureFrom(
 ): Promise<Picture> {
   const error = 'Choose a PNG, JPEG, GIF, AVIF or WebP image up to 24 MB.'
   if (typeof source === 'string') {
-    if (!/^(data:image\/(?:jpeg|png|webp);base64,|folio:\/\/app\/media\/)/.test(source))
+    if (!/^(data:image\/(?:jpeg|png|webp);base64,|rillo:\/\/app\/media\/)/.test(source))
       throw new Error('Attach a screenshot or image to use it on the canvas.')
   } else if (
     !/^image\/(?:png|jpeg|gif|webp|avif)$/i.test(source.type) ||

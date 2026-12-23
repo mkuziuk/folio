@@ -93,7 +93,7 @@ export function longEpub(
       '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="Book/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>',
     ),
     'Book/content.opf': strToU8(
-      '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:folio:survey</dc:identifier><dc:title>' +
+      '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:rillo:survey</dc:identifier><dc:title>' +
         title +
         '</dc:title><dc:language>en</dc:language></metadata><manifest>' +
         chapters

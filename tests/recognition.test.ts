@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { Recognition } from '../src/main/recognition'
 
 it('recognizes printed pages in order offline and returns relative text bounds', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'folio ocr-'))
+  const dir = await mkdtemp(join(tmpdir(), 'rillo ocr-'))
   const engine = new Recognition(join(dir, 'recognize.cjs'))
   try {
     execFileSync(process.execPath, ['scripts/ocr.mjs', dir])
@@ -28,7 +28,7 @@ it('recognizes printed pages in order offline and returns relative text bounds',
       return 'data:image/png;base64,' + img.render().asPng().toString('base64')
     }
     const [one, two] = await Promise.all(
-      ['Folio reads a printed page.', 'Chapter number two.'].map((text) =>
+      ['Rillo reads a printed page.', 'Chapter number two.'].map((text) =>
         engine.recognize(page(text), () => {}),
       ),
     )

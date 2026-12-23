@@ -85,7 +85,7 @@ function CodexSummary({ state, disabled }: { state: CodexUpdateState; disabled: 
           <button
             className="btn toned"
             disabled={disabled}
-            onClick={() => void window.folio.updateCodex('install').catch(error)}
+            onClick={() => void window.rillo.updateCodex('install').catch(error)}
           >
             Update Codex CLI
           </button>
@@ -94,7 +94,7 @@ function CodexSummary({ state, disabled }: { state: CodexUpdateState; disabled: 
           <button
             className="text-btn update-guide"
             onClick={() =>
-              void window.folio.openLink('https://developers.openai.com/codex/cli/').catch(error)
+              void window.rillo.openLink('https://developers.openai.com/codex/cli/').catch(error)
             }
           >
             Installation guide <ArrowUpRight size={14} />
@@ -114,7 +114,7 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
   } = useApp()
   const { state } = useUpdates()
   const checked = useRef(false)
-  const run = (action: UpdateAction) => void window.folio.updateApp(action).catch(error)
+  const run = (action: UpdateAction) => void window.rillo.updateApp(action).catch(error)
   useEffect(() => {
     if (!state || checked.current) return
     checked.current = true
@@ -250,7 +250,7 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
             onClick={() => {
               if (phase === 'checking' || preparing) run('cancel')
               // The two "checking" notifications arrive separately.
-              if (checking) void window.folio.updateCodex('cancel').catch(error)
+              if (checking) void window.rillo.updateCodex('cancel').catch(error)
             }}
           >
             Cancel

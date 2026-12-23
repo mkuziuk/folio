@@ -6,8 +6,8 @@ import { Busy, Tip, overlayOpen, useCurrent } from './UI'
 
 const hour = 60 * 60 * 1000
 const day = 24 * hour
-const lastCheck = 'folio.last-update-check'
-const reminder = 'folio.update-reminder'
+const lastCheck = 'rillo.last-update-check'
+const reminder = 'rillo.update-reminder'
 
 type Center = {
   state?: UpdateSnapshot
@@ -46,8 +46,8 @@ export function checkUpdates(state: UpdateSnapshot, refresh = false) {
   const cli = check(state.codex.phase)
   if (app || cli) localStorage.setItem(lastCheck, String(Date.now()))
   return Promise.all([
-    app && window.folio.updateApp('check'),
-    cli && window.folio.updateCodex('check'),
+    app && window.rillo.updateApp('check'),
+    cli && window.rillo.updateCodex('check'),
   ])
 }
 
@@ -70,11 +70,11 @@ export function UpdateCenter({
   const [saved] = useState(readReminder)
   useEffect(() => {
     let received = false
-    const off = window.folio.onUpdateStatus((value) => {
+    const off = window.rillo.onUpdateStatus((value) => {
       received = true
       setState(value)
     })
-    window.folio
+    window.rillo
       .updateStatus()
       .then((value) => {
         if (!received) setState(value)
@@ -139,18 +139,18 @@ export function UpdateCenter({
   const announced = useRef('')
   useEffect(() => {
     if (checking || working || !state) return
-    const folio = phase === 'available' || ready ? app : undefined
+    const rillo = phase === 'available' || ready ? app : undefined
     const codexVersion = codex?.phase === 'available' ? cli : undefined
-    if (!folio && !codexVersion) return
-    const key = [folio, codexVersion, ready].join('/')
+    if (!rillo && !codexVersion) return
+    const key = [rillo, codexVersion, ready].join('/')
     if (key === announced.current) return
     announced.current = key
     if (visible || overlayOpen()) return
     const message = ready
-      ? 'Rillo ' + folio + ' is ready to install'
-      : folio && codexVersion
+      ? 'Rillo ' + rillo + ' is ready to install'
+      : rillo && codexVersion
         ? 'Rillo and Codex CLI updates are available'
-        : (folio ? 'Rillo ' + folio : 'Codex CLI ' + codexVersion) + ' is available'
+        : (rillo ? 'Rillo ' + rillo : 'Codex CLI ' + codexVersion) + ' is available'
     alert({ message, action: 'View', onAction: latest.current.show })
   }, [app, cli, phase, codex?.phase, state, ready, checking, working, visible, alert, latest])
 

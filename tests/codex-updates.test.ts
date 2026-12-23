@@ -19,7 +19,7 @@ function registry(data: unknown = { name: '@openai/codex', version: '0.180.0' })
 }
 
 async function fixture() {
-  dir = await mkdtemp(join(tmpdir(), 'folio cli & update-'))
+  dir = await mkdtemp(join(tmpdir(), 'rillo cli & update-'))
   const file = join(dir, 'codex.mjs')
   const audit = join(dir, 'log')
   await writeFile(
@@ -43,7 +43,7 @@ async function fixture() {
   `,
     { mode: 0o755 },
   )
-  vi.stubEnv('FOLIO_CODEX', file)
+  vi.stubEnv('RILLO_CODEX', file)
   vi.stubEnv('AUDIT_FILE', audit)
   const reset = vi.fn()
   const busy = vi.fn(() => false)
@@ -69,7 +69,7 @@ describe('daily updates', () => {
 
   it('skips the registry if the CLI is absent and requires an available update before installing', async () => {
     const { updates, reset } = await fixture()
-    vi.stubEnv('FOLIO_CODEX', join(dir, 'missing'))
+    vi.stubEnv('RILLO_CODEX', join(dir, 'missing'))
     const request = registry()
     expect(await updates.run('install')).toEqual({ phase: 'idle' })
     expect(await updates.run('check')).toEqual({ phase: 'missing' })

@@ -165,7 +165,7 @@ export const BookCard = memo(function BookCard({
       </MenuItem>
       <MenuItem
         icon={<Download size={16} />}
-        onClick={() => void window.folio.exportOriginal(book.id).catch(actions.current.error)}
+        onClick={() => void window.rillo.exportOriginal(book.id).catch(actions.current.error)}
       >
         Save a copy…
       </MenuItem>

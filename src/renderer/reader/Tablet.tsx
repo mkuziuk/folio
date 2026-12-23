@@ -93,7 +93,7 @@ export function useTablet(
     )
     live.current = current
     try {
-      current.mark = await window.folio.allowTablet(id, code, target)
+      current.mark = await window.rillo.allowTablet(id, code, target)
       if (target.save) book.reflect(mark.id, current.mark)
       if (live.current === current) show(current)
     } catch (e) {
@@ -129,12 +129,12 @@ export function useTablet(
           if (event.type === 'list') {
             const choices = await current.list(event.offset)
             if (live.current === current)
-              await window.folio.tabletPicker(current.id, { type: 'list', ...choices })
+              await window.rillo.tabletPicker(current.id, { type: 'list', ...choices })
           } else if (event.type === 'done') await current.end(true)
           else if (event.type === 'choose') await current.select(event.key)
         } catch {
           if (live.current === current)
-            await window.folio
+            await window.rillo
               .tabletPicker(current.id, {
                 type: 'unavailable',
                 message: 'Finish editing on the computer and choose a canvas again.',
@@ -160,14 +160,14 @@ export function useTablet(
       } catch (e) {
         if (live.current !== current) return
         callbacks.current.error(e)
-        await window.folio.endTablet(current.id, true)
+        await window.rillo.endTablet(current.id, true)
       }
     }
-    const unsubscribe = window.folio.onTablet((event) => void receive(event))
+    const unsubscribe = window.rillo.onTablet((event) => void receive(event))
     return () => {
       unsubscribe()
       live.current?.close()
-      if (live.current) void window.folio.endTablet(live.current.id)
+      if (live.current) void window.rillo.endTablet(live.current.id)
       live.current = undefined
     }
   }, [callbacks])
@@ -283,7 +283,7 @@ export function PairTablet({
     setIssue('')
     setCopied(false)
     setCode('')
-    const unsubscribe = window.folio.onTablet((event) => {
+    const unsubscribe = window.rillo.onTablet((event) => {
       if (event.id !== owner.current) return
       if (event.type === 'request') {
         setIssue('')
@@ -293,10 +293,10 @@ export function PairTablet({
       if (event.type === 'ended')
         setIssue(event.reason === 'expired' ? 'This code expired.' : 'Session ended.')
     })
-    void window.folio
+    void window.rillo
       .startTablet(address)
       .then((result) => {
-        if (!live) return window.folio.endTablet(result.id)
+        if (!live) return window.rillo.endTablet(result.id)
         owner.current = result.id
         setInvitation(result)
       })
@@ -306,7 +306,7 @@ export function PairTablet({
     return () => {
       live = false
       unsubscribe()
-      if (owner.current) void window.folio.endTablet(owner.current)
+      if (owner.current) void window.rillo.endTablet(owner.current)
       owner.current = ''
     }
   }, [address, attempt])

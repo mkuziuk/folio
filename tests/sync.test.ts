@@ -669,7 +669,7 @@ describe('encrypted library handoff', () => {
       if (phase !== 'before swap') await rename(target, old)
       if (phase === 'after swap' || phase === 'after commit') await rename(next, target)
       if (phase === 'after commit') {
-        const db = new DatabaseSync(join(profile, 'Folio.sqlite3'))
+        const db = new DatabaseSync(join(profile, 'Rillo.sqlite3'))
         db.exec("INSERT INTO sync_install VALUES(1,'restoring')")
         db.close()
       }

@@ -25,7 +25,7 @@ export class ReaderApp {
   async start() {
     const cli = resolve('tests/fixtures/cli.mjs')
     await access(cli, constants.R_OK)
-    const packaged = process.env.FOLIO_TEST_APP
+    const packaged = process.env.RILLO_TEST_APP
     this.app = await electron.launch({
       executablePath: testExecutable(packaged),
       args: packaged ? [] : ['.'],
@@ -34,12 +34,12 @@ export class ReaderApp {
       timeout: process.env.CI ? 45000 : 20000,
       env: {
         ...process.env,
-        FOLIO_TEST_HIDDEN: '1',
-        FOLIO_TEST_STARTERS: this.starterBooks && !this.app ? '1' : '',
-        FOLIO_USER_DATA: this.path('data'),
-        FOLIO_CODEX: cli,
-        FOLIO_TEST_AUDIT: this.path('audit.txt'),
-        FOLIO_TEST_SIGNED_OUT: this.signedOut ? 'yes' : '',
+        RILLO_TEST_HIDDEN: '1',
+        RILLO_TEST_STARTERS: this.starterBooks && !this.app ? '1' : '',
+        RILLO_USER_DATA: this.path('data'),
+        RILLO_CODEX: cli,
+        RILLO_TEST_AUDIT: this.path('audit.txt'),
+        RILLO_TEST_SIGNED_OUT: this.signedOut ? 'yes' : '',
       },
     })
     this.page = await this.app.firstWindow({ timeout: process.env.CI ? 30000 : 15000 })
@@ -51,8 +51,8 @@ export class ReaderApp {
     await this.page.waitForSelector('.shelf-inner')
     // Keep unrelated tests offline. Scheduler tests advance this timestamp explicitly.
     await this.page.evaluate(() => {
-      if (!localStorage.getItem('folio.last-update-check'))
-        localStorage.setItem('folio.last-update-check', String(Date.now()))
+      if (!localStorage.getItem('rillo.last-update-check'))
+        localStorage.setItem('rillo.last-update-check', String(Date.now()))
     })
     await this.app.evaluate(({ app, BrowserWindow }) => {
       const w = BrowserWindow.getAllWindows()[0]
@@ -83,7 +83,10 @@ export class ReaderApp {
       },
       [width, height],
     )
-    await expect.poll(() => this.page.evaluate(() => innerWidth)).toBe(width)
+    const zoom = await this.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].webContents.getZoomFactor(),
+    )
+    await expect.poll(() => this.page.evaluate(() => innerWidth)).toBe(Math.round(width / zoom))
   }
   async restart() {
     await this.app.close()
@@ -177,10 +180,10 @@ export class ReaderApp {
     return path
   }
   async shelf() {
-    return this.page.evaluate(() => window.folio.library())
+    return this.page.evaluate(() => window.rillo.library())
   }
   async marks(id: string) {
-    return this.page.evaluate((book) => window.folio.getMarks(book), id)
+    return this.page.evaluate((book) => window.rillo.getMarks(book), id)
   }
   async allowSpoilers() {
     await this.button('Book access').click()
@@ -216,7 +219,7 @@ export const test = base.extend<{ reader: ReaderApp; signedOut: boolean; starter
   signedOut: [false, { option: true }],
   starterBooks: [true, { option: true }],
   reader: async ({ signedOut, starterBooks }, use, info) => {
-    const dir = await mkdtemp(join(tmpdir(), 'folio-window-'))
+    const dir = await mkdtemp(join(tmpdir(), 'rillo-window-'))
     const reader = new ReaderApp(dir, signedOut, info, starterBooks)
     try {
       await reader.start()

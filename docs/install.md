@@ -1,151 +1,90 @@
 # Install Rillo
 
-[Mac](#macos) · [Windows](#windows) · [Linux](#linux) · [Updates](#update-rillo) · [Downloads](https://github.com/mkuziuk/rillo/releases/latest)
+[Mac](#macos) · [Windows](#windows) · [Linux](#linux) · [Downloads](https://github.com/mkuziuk/rillo/releases/latest)
 
-Reading and notes work offline. For chat, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` to sign in.
+Books and notes work offline. To use chat, install [Codex CLI](https://developers.openai.com/codex/cli/) and run `codex` to sign in.
 
 ## Update Rillo
 
-Daily checks for Rillo and Codex CLI are on by default. Rillo remembers your choice. When an update is available, you’ll see a notice and an arrow by Settings in the library sidebar and reader toolbar.
+Open **Settings → Software Update** or click the arrow beside Settings. Rillo checks GitHub and the public npm registry daily while open. You can turn off **Check automatically**. Books, notes, chats and credentials stay out of these requests.
 
-Click the arrow, or go to **Settings → Software Update** to check manually or turn off **Check automatically**. Rillo checks only while open. You choose when to download and install.
-
-- **Mac with Apple silicon** — Choose **Prepare Update**. Keep reading while Rillo builds on your Mac. Save any open note, then choose **Install and Restart**.
-- **Windows Setup** — Choose **Download Update**, then **Open Setup and Quit**. Complete the installer and reopen Rillo.
-- **Debian or Ubuntu** — Choose **Download Update**, then **Open Installer**. Finish in your package manager and reopen Rillo. If your desktop has no DEB installer, choose **Show in Folder**, quit Rillo and run the [APT command](#debian-and-ubuntu) in that folder.
-- **Portable ZIP or tar.gz** — Choose **Download Update**, then **Show in Folder**. Quit Rillo and extract into a fresh folder. For a system-wide Linux installation from an archive, follow the [system installation steps](#other-linux-desktops).
-
-**Codex CLI** — Finish other Codex work first. Choose **Update Codex CLI** to run [`codex update`](https://developers.openai.com/codex/cli/reference/#codex-update). It may restart the Codex background server. Rillo blocks the update during an active reply. After updating, it checks the installed version again and reconnects chat. For a CLI bundled with another app or without a built-in updater, use its original installer.
-
-Rillo verifies GitHub’s signed build record before offering an update. It checks the source commit on Mac and the downloaded file’s SHA-256 on Windows and Linux.
-
-Update checks contact GitHub for Rillo and the public npm registry for Codex CLI when installed. They don’t send your books, notes, chats or sign-in details.
+- **Mac** — Choose **Prepare Update** to build while you read. Save your work, then choose **Install and Restart**.
+- **Windows** — Choose **Download Update → Open Setup and Quit**.
+- **Debian or Ubuntu** — Choose **Download Update → Open Installer** and follow your package manager.
+- **Archives** — Choose **Show in Folder** after downloading. Quit Rillo and extract into an empty folder.
 
 ## macOS
 
-**No Open Anyway button?** macOS can quarantine the unnotarized DMG. Eject it and build locally. If you already copied the app into Applications, see the replacement instructions below.
-
 ### Build on your Mac
 
-Use macOS 13.5 or later on an Apple silicon Mac. If you don’t have Apple’s Command Line Tools, run `xcode-select --install` in Terminal and finish Apple’s setup first.
+Use an Apple silicon Mac with macOS 13.5 or later. If needed, run `xcode-select --install` in Terminal and finish installing Apple’s Command Line Tools.
 
-1. Quit Rillo if it’s open. Download the source for 1.11.2 in Terminal.
+```sh
+git clone --depth 1 --branch v1.11.3 https://github.com/mkuziuk/rillo.git Rillo-1.11.3
+./Rillo-1.11.3/scripts/install-mac.sh
+```
 
-   ```sh
-   git clone --depth 1 --branch v1.11.2 https://github.com/mkuziuk/rillo.git Rillo-1.11.2
-   ```
-
-2. Choose one command.
-
-   **Replacing an existing or blocked copy**
-
-   ```sh
-   ./Rillo-1.11.2/scripts/install-mac.sh --replace
-   ```
-
-   **First installation**
-
-   ```sh
-   ./Rillo-1.11.2/scripts/install-mac.sh
-   ```
-
-3. Open Rillo in **Applications**. If the shared folder isn’t writable, new installs go to `~/Applications`. Press **Shift-Command-G** in Finder to go there.
-
-The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes the build folder afterward. You can remove the cloned source folder after installation. To build a development checkout with Node.js 26 already installed, see [Build from source](distribution.md#build-from-source).
-
-**More than one copy?** In Spotlight, select a result and press **Command-Return** to see its location. Check both Applications folders and eject any mounted disk image for the reader. Keep the copy you intend to use. Back up the [library](guide.md#keep-your-library) before changing versions.
+Open Rillo in **Applications** or `~/Applications`. The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes its build files. You can delete the clone. Developers can also [build from source](distribution.md#build-from-source).
 
 ### Using a DMG
 
-1. Check for an Apple chip under **About This Mac**. Download the [Apple silicon DMG](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-macOS-arm64.dmg).
-2. For a first installation, [verify the DMG](#verify-a-download), drag the app into **Applications**, eject the image and open the installed copy. If you already have a copy installed, use [the replacement command](#build-on-your-mac) to avoid installing a second copy.
-
-macOS may offer an individual exception in **System Settings → Privacy & Security**. If it’s missing, use the [local build](#build-on-your-mac). See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
-
-If macOS reports damage or malware, stop. Keep Gatekeeper enabled and leave quarantine in place. On a managed Mac, follow your administrator’s policy.
-
-## Verify a download
-
-Compare the file’s SHA-256 with the matching line in [**SHA256SUMS**](https://github.com/mkuziuk/rillo/releases/latest/download/SHA256SUMS) on the same release. Stop if they differ.
-
-| System | Command in the download folder |
-| --- | --- |
-| macOS | `shasum -a 256 Folio-macOS-arm64.dmg` |
-| Windows PowerShell | `Get-FileHash .\Folio-Windows-x64-Setup.exe -Algorithm SHA256` |
-| Linux | `sha256sum Folio-Linux-x64.deb` |
-
-Substitute your file name. A matching checksum detects a damaged download.
-
-[GitHub CLI](https://cli.github.com/) can also verify which workflow built the file. For Rillo 1.11.2, use the following command.
-
-```sh
-gh attestation verify Folio-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.11.2
-```
-
-[Build provenance](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) verifies the source and build. Apple and Microsoft make separate decisions about whether to allow an app to run.
+[Verify](#verify-a-download) the [Apple silicon DMG](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-macOS-arm64.dmg), drag Rillo into Applications and eject the image. macOS may block this unnotarized download. If so, use the [local build](#build-on-your-mac). If macOS reports damage or malware, stop. Keep Gatekeeper enabled and follow [Apple’s guidance](https://support.apple.com/en-us/102445).
 
 ## Windows
 
-Check **Settings → System → About → System type**. Use **x64** for Intel or AMD and **Arm64** for an Arm processor.
+Check **Settings → System → About → System type**. Intel and AMD use x64.
 
-| Download | Intel or AMD | Arm64 |
+| Download | x64 | Arm64 |
 | --- | --- | --- |
-| Setup | [x64 installer](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Windows-x64-Setup.exe) | [Arm64 installer](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Windows-arm64-Setup.exe) |
-| Portable ZIP | [x64 ZIP](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Windows-x64.zip) | [Arm64 ZIP](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Windows-arm64.zip) |
+| Setup | [Installer](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Windows-x64-Setup.exe) | [Installer](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Windows-arm64-Setup.exe) |
+| Portable | [ZIP](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Windows-x64.zip) | [ZIP](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Windows-arm64.zip) |
 
-- **Setup** installs for your account and adds a Start menu shortcut. Open Setup from [Software Update](#update-rillo) for future versions.
-- **ZIP** is portable. Choose **Extract All** and open `Folio\Folio.exe`. Keep the whole folder together.
+**Setup** installs for your account and adds a Start menu shortcut. For **ZIP**, choose **Extract All** and open `Rillo\Rillo.exe`. Keep the folder together.
 
-**Both downloads are unsigned.** If [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) warns you, verify the download and its origin first.
-
-On a personal PC, **More info** may offer **Run anyway**. Use it only if you trust this specific release.
-
-[Smart App Control](https://learn.microsoft.com/en-us/windows/security/application-security/application-control/smart-app-control) or your organization may block unsigned apps. The ZIP has the same restriction. Keep protection enabled and use an approved distribution on managed PCs.
+Both downloads are unsigned. [Verify your file](#verify-a-download) before running it. [SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation), Smart App Control or your organization may block it. Keep protections enabled.
 
 ## Linux
 
-Run `uname -m`. Choose **x64** for `x86_64` or **Arm64** for `aarch64`. The examples use x64.
-
-| Download | Intel or AMD | Arm64 |
-| --- | --- | --- |
-| Debian and Ubuntu | [x64 DEB](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Linux-x64.deb) | [Arm64 DEB](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Linux-arm64.deb) |
-| Other desktops | [x64 archive](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Linux-x64.tar.gz) | [Arm64 archive](https://github.com/mkuziuk/rillo/releases/latest/download/Folio-Linux-arm64.tar.gz) |
+Run `uname -m`. Use the x64 commands below for `x86_64`. For `aarch64`, substitute `arm64`.
 
 ### Debian and Ubuntu
 
-Use the **DEB**. APT installs dependencies, the desktop launcher and the Chromium sandbox helper.
-
-Switching from the archive’s system install? Quit Rillo and run `sudo /opt/folio-reader/uninstall.sh` first.
+Download the DEB for [x64](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Linux-x64.deb) or [Arm64](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Linux-arm64.deb). APT installs dependencies, a launcher and the sandbox helper.
 
 ```sh
-sudo apt install ./Folio-Linux-x64.deb
-folio-reader
+sudo apt install ./Rillo-Linux-x64.deb
+rillo-reader
 ```
 
-Use [Software Update](#update-rillo) for the next DEB. To remove the app, run `sudo apt remove folio-reader`.
+Remove with `sudo apt remove rillo-reader`.
 
 ### Other Linux desktops
 
-The tarball requires a desktop with GTK 3, NSS and ALSA libraries. On systems with unprivileged user namespaces, extract it into an empty directory and run Rillo as your usual user.
+Download the archive for [x64](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Linux-x64.tar.gz) or [Arm64](https://github.com/mkuziuk/rillo/releases/latest/download/Rillo-Linux-arm64.tar.gz). With GTK 3, NSS, ALSA and unprivileged user namespaces available, run as your usual user.
 
 ```sh
-tar -xzf Folio-Linux-x64.tar.gz
-./Folio/Folio
+tar -xzf Rillo-Linux-x64.tar.gz
+./Rillo/Rillo
 ```
 
-**If Chromium reports a sandbox error**, use the DEB where available. Otherwise, [verify the archive](#verify-a-download) before running its system installer.
+If Chromium reports a sandbox error, use the DEB or [verify the archive](#verify-a-download) and run `sudo ./Rillo/install.sh`. Start `rillo-reader` as a regular user. Keep sandboxing enabled. To remove the system copy before switching formats, quit and run `sudo /opt/rillo-reader/uninstall.sh`.
+
+## Verify a download
+
+In your download folder, substitute the filename and compare the result with [SHA256SUMS](https://github.com/mkuziuk/rillo/releases/latest/download/SHA256SUMS) from the same release. Stop if they differ.
+
+| System | Command |
+| --- | --- |
+| macOS | `shasum -a 256 Rillo-macOS-arm64.dmg` |
+| Windows PowerShell | `Get-FileHash .\Rillo-Windows-x64-Setup.exe -Algorithm SHA256` |
+| Linux | `sha256sum Rillo-Linux-x64.deb` |
+
+[GitHub CLI](https://cli.github.com/) can verify the build’s origin too.
 
 ```sh
-sudo ./Folio/install.sh
-folio-reader
+gh attestation verify Rillo-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.11.3
 ```
-
-This installs a root-owned copy in `/opt/folio-reader` and adds a desktop launcher. Only the installed Chromium helper gets special permissions.
-
-Quit Rillo and run `sudo /opt/folio-reader/uninstall.sh` before installing a newer archive. Your library stays in your home folder.
-
-Run Rillo as a regular user. Keep [Chromium sandboxing](https://www.electronjs.org/docs/latest/tutorial/sandbox) enabled.
 
 ## Keep your books and notes
 
-Quit Rillo before changing versions. Back up the entire [library folder](guide.md#keep-your-library), especially before switching install methods.
+Quit Rillo and [back up your library](guide.md#keep-your-library) before changing installation methods.

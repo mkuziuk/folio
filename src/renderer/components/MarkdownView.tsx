@@ -23,7 +23,7 @@ function linkedText(text: Text): RootContent[] {
       if (separator) parts.push({ type: 'text', value: separator })
       parts.push({
         type: 'link',
-        url: '#folio-page-' + page,
+        url: '#rillo-page-' + page,
         children: [{ type: 'text', value: 'p. ' + page }],
       })
     }
@@ -57,7 +57,7 @@ function ExternalLink({ url, children }: { url: string; children: ReactNode }) {
       title={url}
       onClick={(event) => {
         event.preventDefault()
-        void window.folio.openLink(url).catch(error)
+        void window.rillo.openLink(url).catch(error)
       }}
     >
       {children}
@@ -177,7 +177,7 @@ export const MarkdownView = memo(function MarkdownView({
           span: preview ? 'span' : mathSpan,
           a: ({ children, href }) => {
             if (preview) return <>{children}</>
-            if (href?.startsWith('#folio-page-')) {
+            if (href?.startsWith('#rillo-page-')) {
               const page = Number(href.slice(12))
               const location = citations?.find((c) => c.page === page)
               return location && go ? (

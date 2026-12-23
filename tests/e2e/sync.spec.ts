@@ -36,7 +36,7 @@ test('sets up a detected folder and restores an offline library on a second comp
   expect(key.length).toBe(43)
   await r.button('I’ve Saved It').click()
   await expect(r.page.locator('.sync-value')).toHaveCount(0)
-  expect(JSON.stringify(await r.page.evaluate(() => window.folio.syncStatus())).includes(key)).toBe(
+  expect(JSON.stringify(await r.page.evaluate(() => window.rillo.syncStatus())).includes(key)).toBe(
     false,
   )
   await expect(r.button('Sync Now')).toBeVisible()
@@ -52,7 +52,7 @@ test('sets up a detected folder and restores an offline library on a second comp
   await r.label('Sync schedule').selectOption('auto')
   await expect(r.label('Sync schedule')).toHaveValue('auto')
   await r.page.evaluate(
-    (id) => window.folio.update({ type: 'edit', ids: [id], changes: { favorite: true } }),
+    (id) => window.rillo.update({ type: 'edit', ids: [id], changes: { favorite: true } }),
     book.id,
   )
   await r.app.close()
@@ -111,7 +111,7 @@ test('keeps app passwords private, handles login errors and offers a custom fold
   await r.label('App password').fill('temporary-app-password')
   await r.button('Connect Koofr').click()
   await expect(r.page.locator('.sync-dialog [role=alert]')).toContainText('Access denied')
-  expect(JSON.stringify(await r.page.evaluate(() => window.folio.syncStatus(true)))).not.toContain(
+  expect(JSON.stringify(await r.page.evaluate(() => window.rillo.syncStatus(true)))).not.toContain(
     'temporary-app-password',
   )
   await r.button('Other options').click()

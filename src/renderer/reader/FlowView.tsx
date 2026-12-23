@@ -126,7 +126,7 @@ class FlowLayout implements ViewPort {
     this.observer.disconnect()
     this.illustrations?.disconnect()
     this.frames.track.replaceChildren()
-    for (const color of highlightColors) CSS.highlights.delete('folio-' + color)
+    for (const color of highlightColors) CSS.highlights.delete('rillo-' + color)
     this.clearFind()
   }
   private schedule(refresh = false) {
@@ -476,7 +476,7 @@ class FlowLayout implements ViewPort {
     if (hit) {
       this.highlight = hit
       const range = this.index.range(hit)
-      addHighlight('folio-find', [range])
+      addHighlight('rillo-find', [range])
       const pan = (
         range.startContainer instanceof Element
           ? range.startContainer
@@ -669,7 +669,7 @@ class FlowLayout implements ViewPort {
     for (const color of highlightColors) {
       const group = this.marks.filter((m) => m.color === color)
       addHighlight(
-        'folio-' + color,
+        'rillo-' + color,
         group.map((m) => this.index.range(m.span!)),
       )
     }
@@ -677,7 +677,7 @@ class FlowLayout implements ViewPort {
   clearFind() {
     if (this.highlight) {
       this.highlight = undefined
-      CSS.highlights.delete('folio-find')
+      CSS.highlights.delete('rillo-find')
     }
   }
   private onKeyUp = (e: KeyboardEvent) => {
@@ -822,7 +822,7 @@ class FlowLayout implements ViewPort {
         const destination = { offset, page: this.pageFor({ page: 1, offset }) }
         if (link.dataset.noteref && this.footnote(link, target, destination)) return
         follow(destination)
-      } else window.folio.openLink(href).catch(error)
+      } else window.rillo.openLink(href).catch(error)
       return
     }
     const caret = document.caretPositionFromPoint(e.clientX, e.clientY)

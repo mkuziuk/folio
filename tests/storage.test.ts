@@ -10,7 +10,7 @@ import { Storage } from '../src/main/storage'
 let temp: string, db: Storage, source: string
 const connect = () => new Storage(join(temp, 'profile'), join(temp, 'shelf'))
 beforeEach(async () => {
-  temp = await mkdtemp(join(tmpdir(), 'folio-storage-'))
+  temp = await mkdtemp(join(tmpdir(), 'rillo-storage-'))
   await mkdir(join(temp, 'shelf'))
   await writeFile(join(temp, 'shelf', 'catalog.json'), '[]')
   source = join(temp, 'The_River.txt')
@@ -337,7 +337,7 @@ describe('conversation images', () => {
     db = connect()
     const messages = db.history('chat')
     const url = saved.clips![0].image!
-    expect(url).toMatch(/^folio:\/\/app\/media\//)
+    expect(url).toMatch(/^rillo:\/\/app\/media\//)
     expect(messages.map((m) => m.clips![0].image)).toEqual([url, url, url])
     expect(JSON.stringify(messages).length).toBeLessThan(1800)
     expect(db.resolveClips(bookId, messages[0].clips!)[0].image).toBe(image)

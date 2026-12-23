@@ -14,12 +14,14 @@ assert.equal(env.GITHUB_ACTIONS, 'true')
 assert.equal(process.platform, 'darwin')
 assert.equal(process.arch, 'arm64')
 const home = homedir()
-const profile = join(home, 'Library/Application Support/Folio Reader')
-assert(!existsSync(profile))
+const profile = join(home, 'Library/Application Support/Rillo Reader')
+const previous = env.RILLO_BASE_VERSION === '1.11.2'
+const baseline = previous ? join(home, 'Library/Application Support/Folio Reader') : profile
+assert(!existsSync(profile) && !existsSync(baseline))
 const run = (binary, ...args) =>
   execFileSync(binary, args, { encoding: 'utf8', timeout: 90000 }).trim()
 const candidates = ['/Applications', join(home, 'Applications')]
-  .flatMap((dir) => [join(dir, 'Folio.app'), join(dir, 'Rillo.app')])
+  .map((dir) => join(dir, 'Rillo.app'))
   .filter(existsSync)
 assert.equal(candidates.length, 1)
 const [installed] = candidates
@@ -32,7 +34,7 @@ const executable = () => {
     'raw',
     join(installed, 'Contents/Info.plist'),
   )
-  assert(['Folio', 'Rillo'].includes(name))
+  assert.equal(name, 'Rillo')
   return join(installed, 'Contents/MacOS', name)
 }
 const observer = join(env.RUNNER_TEMP, 'observe')
@@ -44,10 +46,9 @@ const version = () =>
     'raw',
     join(installed, 'Contents/Info.plist'),
   )
-assert.match(env.FOLIO_BASE_VERSION, /^\d+\.\d+\.\d+$/)
-assert.equal(version(), env.FOLIO_BASE_VERSION)
-for (const name of ['Folio', 'Rillo'])
-  assert.equal(spawnSync('/usr/bin/pgrep', ['-x', name]).status, 1)
+assert.match(env.RILLO_BASE_VERSION, /^\d+\.\d+\.\d+$/)
+assert.equal(version(), env.RILLO_BASE_VERSION)
+assert.equal(spawnSync('/usr/bin/pgrep', ['-x', 'Rillo']).status, 1)
 run('swiftc', 'tests/fixtures/updates/observe-mac.swift', '-o', observer)
 const { app, page, state } = await launch(executable(), home, true)
 const old = app.process()
@@ -56,15 +57,13 @@ app.once('close', () => {
   closed = true
 })
 try {
-  assert.equal(state.current, env.FOLIO_BASE_VERSION)
+  assert.equal(state.current, env.RILLO_BASE_VERSION)
   assert.equal(state.kind, 'mac')
-  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile)
+  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), baseline)
   const before = await seed(page)
-  const localUpgrade = env.FOLIO_TEST_LOCAL_UPGRADE === 'true'
-  // Folio expects the old repository name in every release signature.
-  // Exercise the same replacement command that users run for this transition.
+  const localUpgrade = env.RILLO_TEST_LOCAL_UPGRADE === 'true'
   let target
-  if (localUpgrade || state.current === '1.9.1') {
+  if (localUpgrade || previous) {
     target = JSON.parse(readFileSync('package.json', 'utf8')).version
     assert.notEqual(target, state.current)
     await app.close()
@@ -75,15 +74,16 @@ try {
     assert.equal(version(), target)
     assert.equal(executable(), join(installed, 'Contents/MacOS/Rillo'))
     run('/usr/bin/codesign', '--verify', '--deep', '--strict', installed)
-    console.log('Verified manual upgrade', installed, state.current, '->', target)
+    console.log('Verified source installation', installed, state.current, '->', target)
   } else {
     target = await automaticUpgrade()
   }
   const next = await launch(executable(), home, true)
   try {
+    assert.equal(await next.app.evaluate(({ app }) => app.getPath('userData')), profile)
     await verify(next.page, before, target, 'mac')
     if (!localUpgrade) {
-      const again = await next.page.evaluate(() => window.folio.updateApp('check'))
+      const again = await next.page.evaluate(() => window.rillo.updateApp('check'))
       assert.equal(again.phase, 'current', again.detail)
     }
   } finally {
@@ -108,17 +108,17 @@ async function automaticUpgrade() {
   for (let i = 0; i < 100 && old.exitCode === null; i++) await pause(100)
   assert.equal(old.exitCode, 0)
   const ready = () =>
-    version() === target && !readdirSync(applications).some((n) => n.startsWith('.folio-install-'))
+    version() === target && !readdirSync(applications).some((n) => n.startsWith('.rillo-install-'))
   for (let i = 0; i < 200 && !ready(); i++) await pause(500)
   assert(ready(), 'The installed reader did not confirm startup')
-  assert(!readdirSync(tmpdir()).some((n) => n.startsWith('Folio-update-')))
+  assert(!readdirSync(tmpdir()).some((n) => n.startsWith('Rillo-update-')))
   run('/usr/bin/codesign', '--verify', '--deep', '--strict', installed)
   const pid = Number(run(observer, installed))
   assert(pid > 1 && pid !== old.pid)
   assert(
     run('/usr/sbin/lsof', '-Fn', '-p', String(pid))
       .split('\n')
-      .includes('n' + realpathSync(join(profile, 'Folio.sqlite3'))),
+      .includes('n' + realpathSync(join(profile, 'Rillo.sqlite3'))),
   )
   console.log(
     'Confirmed automatic restart of',

@@ -94,8 +94,8 @@ function forkChat(value: string, id: string, book: string) {
     clips: m.clips?.map((clip) => ({
       ...clip,
       image: clip.image?.replace(
-        'folio://app/media/' + book + '/' + m.chatId + '/',
-        'folio://app/media/' + book + '/' + id + '/',
+        '://app/media/' + book + '/' + m.chatId + '/',
+        '://app/media/' + book + '/' + id + '/',
       ),
       reply: clip.reply && { ...clip.reply, id: alternate(clip.reply.id) },
     })),

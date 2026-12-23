@@ -203,10 +203,10 @@ test('only keeps nearby and previously used figures running in a long conversati
   await r.ask('Just the graph')
   const book = (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!
   await r.page.evaluate(async (bookId) => {
-    const [chat] = await window.folio.chats(bookId)
+    const [chat] = await window.rillo.chats(bookId)
     const time = Date.now()
     for (let i = 1; i <= 20; i++) {
-      await window.folio.saveMessage({
+      await window.rillo.saveMessage({
         id: crypto.randomUUID(),
         time: time + i,
         chatId: chat.id,
@@ -276,12 +276,12 @@ test('isolates scripts from the reader, local data and navigation even with Full
     }
     return {
       origin: window.origin,
-      app: 'folio' in window,
+      app: 'rillo' in window,
       node: 'require' in window || 'process' in window,
       parent: denied(() => window.parent.document),
       storage: denied(() => window.localStorage),
       popup: window.open('about:blank') === null,
-      local: await fetch('folio://app/index.html').then(
+      local: await fetch('rillo://app/index.html').then(
         () => true,
         () => false,
       ),
@@ -305,7 +305,7 @@ test('isolates scripts from the reader, local data and navigation even with Full
   await r.button('Enlarge visual').click()
   await expect(page.locator('.visual-dialog iframe')).toBeVisible()
   await child.evaluate(() => {
-    location.href = 'folio://app/index.html'
+    location.href = 'rillo://app/index.html'
   })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await r.ask('After a blocked navigation')

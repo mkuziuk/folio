@@ -125,7 +125,7 @@ test('opens files forwarded to an existing desktop instance', async ({ reader: r
   test.skip(process.platform === 'darwin', 'Finder sends open-file instead of command line paths')
   const file = await r.newDocument('A new desktop request.', 'A book with spaces.txt')
   await r.app.evaluate(({ app }, filename) => {
-    const argv = app.isPackaged ? ['Folio'] : ['electron', '.']
+    const argv = app.isPackaged ? ['Rillo'] : ['electron', '.']
     app.emit('second-instance', {}, [...argv, '--log-file=a.log', filename], process.cwd(), {})
   }, file)
   await expect(r.page.locator('.flow-host')).toContainText('A new desktop request.')

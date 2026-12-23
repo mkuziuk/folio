@@ -159,7 +159,7 @@ export class SharedNote {
         const { scene, ...changes } = this.queue.shift()!
         const canvas = await canvasNote(scene.items, this.pictures)
         if (this.closed) return
-        const saved = await window.folio.saveTablet(this.id, {
+        const saved = await window.rillo.saveTablet(this.id, {
           mark: this.mark.id,
           canvas,
           ids: scene.ids,
@@ -173,7 +173,7 @@ export class SharedNote {
       if (!this.closed) {
         this.error(e)
         this.close()
-        await window.folio.endTablet(this.id, true)
+        await window.rillo.endTablet(this.id, true)
       }
     } finally {
       this.saving = undefined
@@ -216,10 +216,10 @@ export class SharedNote {
     const page = existing ? pageFor(mark) : mark.page
     await this.transition(async () => {
       const items = mark.canvas
-        ? await window.folio.getCanvas(mark.bookId, mark.id, mark.canvas.key)
+        ? await window.rillo.getCanvas(mark.bookId, mark.id, mark.canvas.key)
         : []
       if (this.closed) return
-      const next = await window.folio.changeTablet(
+      const next = await window.rillo.changeTablet(
         this.id,
         mark.canvas
           ? { type: 'open', id: mark.id, revision: mark.canvas.key, page, pdf: this.pdf }
@@ -246,12 +246,12 @@ export class SharedNote {
         this.mark.offset === mark.offset
       ) {
         const { id, note, color } = mark
-        this.mark = await window.folio.changeTablet(this.id, { type: 'text', id, note, color })
+        this.mark = await window.rillo.changeTablet(this.id, { type: 'text', id, note, color })
         this.book().reflect(id, this.mark)
         return
       }
       const page = this.book().pageFor(mark)
-      const next = await window.folio.changeTablet(this.id, {
+      const next = await window.rillo.changeTablet(this.id, {
         type: 'revise',
         mark,
         revision,
@@ -272,7 +272,7 @@ export class SharedNote {
       const { pictureFrom } = await import('../canvas/document')
       const { center, extent, rounded } = await import('../canvas/geometry')
       const picture = await pictureFrom(source, center)
-      await window.folio.pauseTablet(this.id, true)
+      await window.rillo.pauseTablet(this.id, true)
       try {
         const { drawing } = this
         if (drawing.items.length) {
@@ -283,15 +283,15 @@ export class SharedNote {
         this.edit([drawing.edit(drawing.scene, [...drawing.items, picture], false)])
         await this.saving
       } finally {
-        if (!this.closed) await window.folio.pauseTablet(this.id, false)
+        if (!this.closed) await window.rillo.pauseTablet(this.id, false)
       }
     })
   }
 
   async end(fromTablet = false) {
     await this.transition(async () => {
-      if (!fromTablet && !this.offline) await window.folio.pauseTablet(this.id, true)
-      await window.folio.endTablet(this.id)
+      if (!fromTablet && !this.offline) await window.rillo.pauseTablet(this.id, true)
+      await window.rillo.endTablet(this.id)
     })
   }
 }

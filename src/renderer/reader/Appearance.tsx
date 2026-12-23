@@ -7,6 +7,8 @@ import {
   ChevronDown,
   ChevronRight,
   File,
+  Lock,
+  LockOpen,
   Minus,
   Plus,
   RectangleVertical,
@@ -23,7 +25,7 @@ import type { FontName, PageMode, Paper, ReaderSettings } from '../../shared/mod
 import {
   cx,
   Divider,
-  FontSizeControl,
+  SizeControl,
   IconButton,
   Menu,
   MenuItem,
@@ -148,12 +150,11 @@ export function Appearance({
                 </MenuItem>
               ))}
             </Menu>
-            <FontSizeControl
+            <SizeControl
               label="Text size"
               value={r.fontSize}
               min={13}
               max={44}
-              shortcuts
               onChange={(fontSize) => set({ fontSize })}
             />
           </div>
@@ -310,14 +311,29 @@ export function ZoomControls({
   zoom,
   onZoom,
   rotate,
+  locked,
+  toggleLock,
 }: {
   zoom: number | 'width'
   onZoom: (zoom: number | 'width') => void
   rotate: (degrees: number) => void
+  locked: boolean
+  toggleLock: () => void
 }) {
   const value = typeof zoom === 'number' ? zoom : 1
   return (
     <div className="zoom-controls">
+      {(locked || value > 1) && (
+        <IconButton
+          className="small horizontal-lock"
+          label={locked ? 'Unlock horizontal position' : 'Lock horizontal position'}
+          active={locked}
+          aria-pressed={locked}
+          onClick={toggleLock}
+        >
+          {locked ? <Lock size={14} /> : <LockOpen size={14} />}
+        </IconButton>
+      )}
       <IconButton
         className="small"
         label="Zoom out"

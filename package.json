@@ -1,7 +1,7 @@
 {
-  "name": "folio-reader",
+  "name": "rillo-reader",
   "productName": "Rillo",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "description": "A personal library, book reader and Codex companion for macOS, Windows and Linux.",
   "private": true,
   "homepage": "https://github.com/mkuziuk/rillo",

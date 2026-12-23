@@ -19,15 +19,14 @@ const { arch, platform, env } = process
 const { version, homepage } = JSON.parse(await readFile('package.json', 'utf8'))
 assert.match(version, /^\d+\.\d+\.\d+$/)
 assert(arch === 'arm64' || (arch === 'x64' && platform !== 'darwin'))
-// Published installers keep the filenames recognized by earlier update clients.
 const files = resolve('release/files')
-const app = resolve(platform === 'darwin' ? 'release/.mac.noindex/Rillo' : 'release/Folio')
+const app = resolve(platform === 'darwin' ? 'release/.mac.noindex/Rillo' : 'release/Rillo')
 const run = (binary, ...args) => execFileSync(binary, args, { stdio: 'inherit' })
 await mkdir(files, { recursive: true })
 const staging = await mkdtemp(resolve('dist/.distribution-'))
 
 async function mac() {
-  const output = join(files, 'Folio-macOS-arm64.dmg')
+  const output = join(files, 'Rillo-macOS-arm64.dmg')
   run('/usr/bin/ditto', app + '.app', join(staging, 'Rillo.app'))
   await symlink('/Applications', join(staging, 'Applications'))
   await copyFile('resources/packaging/install-mac.txt', join(staging, 'Install Rillo.txt'))
@@ -50,7 +49,7 @@ async function mac() {
 }
 
 async function windows() {
-  const name = 'Folio-Windows-' + arch
+  const name = 'Rillo-Windows-' + arch
   const iscc =
     [
       env['ProgramFiles(x86)'],
@@ -63,20 +62,20 @@ async function windows() {
   run(
     iscc,
     '/Qp',
-    '/DFolioVersion=' + version,
-    '/DFolioArch=' + (arch === 'x64' ? 'x64compatible' : 'arm64'),
-    '/DFolioOutput=' + name + '-Setup',
-    'resources/packaging/Folio.iss',
+    '/DRilloVersion=' + version,
+    '/DRilloArch=' + (arch === 'x64' ? 'x64compatible' : 'arm64'),
+    '/DRilloOutput=' + name + '-Setup',
+    'resources/packaging/Rillo.iss',
   )
   const archive = join(files, name + '.zip')
   await copyFile('resources/packaging/install-windows.txt', join(app, 'INSTALL.txt'))
-  run('tar.exe', '-a', '-cf', archive, '-C', 'release', 'Folio')
-  run('tar.exe', '-tf', archive, 'Folio/Folio.exe')
+  run('tar.exe', '-a', '-cf', archive, '-C', 'release', 'Rillo')
+  run('tar.exe', '-tf', archive, 'Rillo/Rillo.exe')
 }
 
 async function linux() {
-  const name = join(files, 'Folio-Linux-' + arch)
-  const target = join(staging, 'opt/folio')
+  const name = join(files, 'Rillo-Linux-' + arch)
+  const target = join(staging, 'opt/rillo')
   const control = join(staging, 'DEBIAN')
   const bin = join(staging, 'usr/bin')
   const desktop = join(staging, 'usr/share/applications')
@@ -89,14 +88,14 @@ async function linux() {
   await cp(app, target, { recursive: true })
   await chmod(target, 0o755)
   await chmod(join(target, 'chrome-sandbox'), 0o4755)
-  await symlink('/opt/folio/Folio', join(bin, 'folio-reader'))
-  await copyFile('resources/packaging/folio-reader.desktop', join(desktop, 'folio-reader.desktop'))
-  await copyFile('dist/Rillo.png', join(icon, 'folio-reader.png'))
+  await symlink('/opt/rillo/Rillo', join(bin, 'rillo-reader'))
+  await copyFile('resources/packaging/rillo-reader.desktop', join(desktop, 'rillo-reader.desktop'))
+  await copyFile('dist/Rillo.png', join(icon, 'rillo-reader.png'))
   const size = execFileSync('du', ['-sk', target], { encoding: 'utf8' }).split(/\s/)[0]
   await writeFile(
     join(control, 'control'),
     [
-      'Package: folio-reader',
+      'Package: rillo-reader',
       'Version: ' + version,
       'Architecture: ' + (arch === 'x64' ? 'amd64' : 'arm64'),
       'Section: text',
@@ -115,16 +114,16 @@ async function linux() {
   run('dpkg-deb', '--info', name + '.deb')
   // Keep the unpacked program unprivileged. The optional system installer
   // verifies the files again after copying them to a private, root-owned stage.
-  const portable = join(staging, 'Folio')
+  const portable = join(staging, 'Rillo')
   await cp(app, portable, { recursive: true })
   await chmod(portable, 0o755)
   await chmod(join(portable, 'chrome-sandbox'), 0o755)
-  const menu = await readFile('resources/packaging/folio-reader.desktop', 'utf8')
+  const menu = await readFile('resources/packaging/rillo-reader.desktop', 'utf8')
   await writeFile(
-    join(portable, 'folio-reader.desktop'),
+    join(portable, 'rillo-reader.desktop'),
     menu
-      .replace('/opt/folio/', '/opt/folio-reader/')
-      .replace('Icon=folio-reader', 'Icon=/opt/folio-reader/resources/Rillo.png'),
+      .replace('/opt/rillo/', '/opt/rillo-reader/')
+      .replace('Icon=rillo-reader', 'Icon=/opt/rillo-reader/resources/Rillo.png'),
   )
   await copyFile('resources/packaging/install-linux.txt', join(portable, 'INSTALL.txt'))
   await copyFile('resources/packaging/uninstall-linux.sh', join(portable, 'uninstall.sh'))
@@ -144,7 +143,7 @@ async function linux() {
     encoding: 'utf8',
   })
   const script = await readFile('resources/packaging/install-linux.sh', 'utf8')
-  await writeFile(join(portable, 'install.sh'), script.replace('@FOLIO_FILES@', sums.trimEnd()), {
+  await writeFile(join(portable, 'install.sh'), script.replace('@RILLO_FILES@', sums.trimEnd()), {
     mode: 0o755,
   })
   run(
@@ -156,9 +155,9 @@ async function linux() {
     name + '.tar.gz',
     '-C',
     staging,
-    'Folio',
+    'Rillo',
   )
-  run('tar', '-tzf', name + '.tar.gz', 'Folio/Folio')
+  run('tar', '-tzf', name + '.tar.gz', 'Rillo/Rillo')
 }
 
 try {

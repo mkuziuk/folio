@@ -75,8 +75,8 @@ export function codexCommand(host = system()) {
   }
   const npmEntry = (dir: string) =>
     path.join(dir, 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
-  if (env.FOLIO_CODEX) {
-    const file = env.FOLIO_CODEX
+  if (env.RILLO_CODEX) {
+    const file = env.RILLO_CODEX
     if (path.isAbsolute(file)) {
       if (windows && /\.(cmd|bat|ps1)$/i.test(file)) {
         const js = npmEntry(path.dirname(file))
@@ -85,7 +85,7 @@ export function codexCommand(host = system()) {
         return /\.[cm]?js$/i.test(file) ? nodeScript(file) : command(file)
       }
     }
-    throw new Error('FOLIO_CODEX does not point to a Codex executable.')
+    throw new Error('RILLO_CODEX does not point to a Codex executable.')
   }
 
   const codexHome =
