@@ -31,5 +31,5 @@ chmod 0711 "$stage"
 chmod 0644 "$package"
 umask 022
 export DEBIAN_FRONTEND=noninteractive
-apt-get -y --no-install-recommends --no-remove install "$package"
+apt-get -qq -y --no-install-recommends --no-remove install "$package" >/dev/null
 [ "$(dpkg-query -W -f='${Status} ${Version}' rillo-reader)" = "install ok installed $version" ]

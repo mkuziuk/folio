@@ -28,6 +28,9 @@
     color: var(--foreground);
     accent-color: var(--accent);
     scrollbar-width: thin;
+    /* A responsive SVG must measure at the same width before and after the
+       parent resizes the frame, even on desktops with classic scrollbars. */
+    scrollbar-gutter: stable;
     overflow-wrap: anywhere;
   }
   :where(*) {

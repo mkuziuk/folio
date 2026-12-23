@@ -26,7 +26,7 @@ import {
 } from 'node:fs'
 import { Updates } from './updates/controller'
 import { CodexUpdates } from './updates/codex'
-import { updateKind } from './updates/release'
+import { UpdateError, updateKind } from './updates/release'
 import { installedMac } from './updates/mac'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
@@ -404,7 +404,7 @@ function checkSource(e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) {
 // Retain paths here until that queue is ready, so stopping one job never
 // discards files from the next one.
 function ingest() {
-  if (!ready || !pending.length || incomingSent) return
+  if (!ready || !pending.length || incomingSent || updates?.installingLinux) return
   incomingSent = true
   send('incoming', undefined)
 }
@@ -417,6 +417,7 @@ function serializeImport<T>(task: () => Promise<T>) {
   return result
 }
 function importPaths(paths: string[]) {
+  if (updates?.installingLinux) throw new Error('Wait for Rillo to restart before adding books.')
   const controller = new AbortController()
   importController = controller
   let last = 0
@@ -567,6 +568,7 @@ function installHandlers() {
       drop: importPaths,
       takeIncoming: () => {
         incomingSent = false
+        if (updates.installingLinux) return Promise.resolve([])
         return importPaths(pending.splice(0))
       },
       cancelImport,
@@ -886,7 +888,11 @@ if (!app.requestSingleInstanceLock()) {
           : undefined,
       downloads: () =>
         process.platform === 'linux' ? join(home, 'Updates') : app.getPath('downloads'),
-      status: publishUpdates,
+      status: (state) => {
+        publishUpdates()
+        // Resume opening documents if authorization was canceled or failed.
+        if (state.phase === 'ready' || state.phase === 'error') ingest()
+      },
       busy: () => !!importController || codex.busy || codexUpdates.installing,
       open: async (file) => {
         if (hiddenTest) return 'Blocked in tests'
@@ -900,7 +906,14 @@ if (!app.requestSingleInstanceLock()) {
         if (process.platform === 'linux') {
           // A portable upgrade can replace the directory we launched from.
           process.chdir(dirname(process.execPath))
-          app.relaunch({ execPath: process.execPath, args: [] })
+          const scheduled: unknown = app.relaunch({
+            execPath: process.execPath,
+            args: [...pending],
+          })
+          if (scheduled === false)
+            throw new UpdateError(
+              'Rillo updated successfully. Close and reopen it to use the new version.',
+            )
         }
         app.quit()
       },

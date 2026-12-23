@@ -1,6 +1,8 @@
 .fixed-host {
   position: absolute;
-  scrollbar-gutter: stable both-edges;
+  /* A second gutter makes Chromium count an unreachable strip in scrollWidth
+     on desktops with permanent scrollbars, preventing right-edge swipes. */
+  scrollbar-gutter: stable;
   inset: 0;
   overflow: auto;
   overscroll-behavior: contain;

@@ -8,10 +8,8 @@ Books and notes work offline. To use chat, install [Codex CLI](https://developer
 
 Open **Settings → Software Update** or click the arrow beside Settings. Rillo checks GitHub and the public npm registry daily while open. You can turn off **Check automatically**. Books, notes, chats and credentials stay out of these requests.
 
-- **Mac** — Choose **Prepare Update** to build while you read. Save your work, then choose **Install and Restart**.
-- **Windows** — Choose **Download Update → Open Setup and Quit**.
-- **Debian or Ubuntu** — Choose **Download Update → Open Installer** and follow your package manager.
-- **Archives** — Choose **Show in Folder** after downloading. Quit Rillo and extract into an empty folder.
+- **Mac and Linux** — Choose **Prepare Update** while you read. Save your work, then choose **Install and Restart**. Approve the Linux system prompt if it appears. Rillo reopens with your library.
+- **Windows** — Choose **Download Update → Open Setup and Quit**. For the portable ZIP, choose **Show in Folder**.
 
 ## macOS
 

@@ -349,6 +349,13 @@ test('pans an enlarged PDF first and turns once on the next swipe at the edge', 
   await r.size(920, 660)
   await r.pdf()
   await expect(r.button('Lock horizontal position')).toHaveCount(0)
+  // Force permanent scrollbars even on Macs that hide them by default.
+  await r.page.addStyleTag({
+    content: `
+      .fixed-host { scrollbar-width: auto; scrollbar-color: auto }
+      .fixed-host::-webkit-scrollbar { width: 10px; height: 10px }
+    `,
+  })
   await r.button('Page zoom').click()
   await r.menu('300%').click()
   const host = r.page.locator('.fixed-host')

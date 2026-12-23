@@ -29,15 +29,16 @@ The [updater](../src/main/updates/release.ts) matches the asset digest to GitHub
 
 ### Testing a public upgrade
 
-Pin the previous version and commit in [Checks](../.github/workflows/checks.yml). Before tagging, run the first command on the release branch. After publication, run both tagged checks.
+Pin the previous version and commit in [Checks](../.github/workflows/checks.yml). Run the branch checks before tagging and both tagged checks after publication.
 
 ```sh
 gh workflow run checks.yml --ref "$(git branch --show-current)" -f updates=true -f baseline=previous-to-checkout
+gh workflow run checks.yml --ref "$(git branch --show-current)" -f updates=true -f baseline=linux-restart
 gh workflow run checks.yml --ref v1.11.3 -f updates=true -f baseline=published
 gh workflow run checks.yml --ref v1.11.3 -f updates=true -f baseline=candidate
 ```
 
-The first two runs restore a seeded library from 1.11.2. The candidate uses a disposable older version to exercise discovery and installation. Check the original PDF, page, notes, editable strokes, chats, drafts and access settings.
+Test a seeded 1.11.2 library against the checkout and published builds. The candidate uses a disposable older version to exercise discovery and installation. Check the PDF, page, notes, editable strokes, chats, drafts and access settings.
 
 ## macOS
 
@@ -68,4 +69,4 @@ Use `release/store` only for [Store submission](https://learn.microsoft.com/en-u
 
 ## Linux
 
-DEB installs under `/opt/rillo`. The archive runs directly with user namespaces or installs under `/opt/rillo-reader`. Verify ownership, desktop entries, sandboxing, rejection of damaged helpers and removal.
+DEB installs under `/opt/rillo`. The archive runs directly with user namespaces or installs under `/opt/rillo-reader`. The restart test checks both installers and portable updates. Hosted runners substitute sudo for desktop authorization. Verify ownership, window icons, sandboxing, rejection of damaged helpers and removal.
