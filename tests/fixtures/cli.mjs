@@ -13,9 +13,9 @@ const editRequests = [
   'Break this book in place',
 ]
 let partialSent = false
-const audit = (event) => appendFileSync(process.env.FOLIO_TEST_AUDIT, JSON.stringify(event) + '\n')
+const audit = (event) => appendFileSync(process.env.RILLO_TEST_AUDIT, JSON.stringify(event) + '\n')
 // Stand in for a self-updating CLI without changing any system installation.
-const updated = process.env.FOLIO_TEST_AUDIT + '.updated'
+const updated = process.env.RILLO_TEST_AUDIT + '.updated'
 if (process.argv[2] === '--version') {
   console.log(existsSync(updated) ? 'codex-cli 0.179.0' : 'codex-cli 0.178.0')
   process.exit(0)
@@ -79,7 +79,7 @@ createInterface({ input: process.stdin })
     const { id, method, params: p, result } = JSON.parse(line)
     if (method === 'initialize') respond(id, { userAgent: 'test' })
     if (method === 'model/list') {
-      if (process.env.FOLIO_TEST_HOLD_MODELS) {
+      if (process.env.RILLO_TEST_HOLD_MODELS) {
         audit({ type: 'listing', shell: process.argv.includes('features.shell_tool=true') })
         return
       }
@@ -88,7 +88,7 @@ createInterface({ input: process.stdin })
     if (method === 'account/read')
       respond(id, {
         requiresOpenaiAuth: true,
-        account: process.env.FOLIO_TEST_SIGNED_OUT ? null : { type: 'chatgpt' },
+        account: process.env.RILLO_TEST_SIGNED_OUT ? null : { type: 'chatgpt' },
       })
     if (method === 'thread/start') {
       threadId = randomUUID()
@@ -428,7 +428,7 @@ $$\underbrace{a_1 + a_2 + a_3 + a_4 + a_5 + a_6 + a_7 + a_8 + a_9 + a_{10} + a_{
       if (result.success && editRequests.includes(question)) {
         if (text.startsWith('{')) {
           const { workingCopy } = JSON.parse(text)
-          const base = join(process.env.FOLIO_USER_DATA, 'Imports')
+          const base = join(process.env.RILLO_USER_DATA, 'Imports')
           if (
             dirname(dirname(workingCopy)) !== base ||
             relative(base, workingCopy).startsWith('..')

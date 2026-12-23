@@ -86,9 +86,9 @@ describe('Codex process recovery', () => {
   let events: ChatEvent[]
   let server: ReturnType<typeof transport>
   beforeEach(() => {
-    cwd = mkdtempSync(join(tmpdir(), 'folio-codex-'))
+    cwd = mkdtempSync(join(tmpdir(), 'rillo-codex-'))
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    vi.stubEnv('FOLIO_CODEX', process.execPath)
+    vi.stubEnv('RILLO_CODEX', process.execPath)
     events = []
     server = transport()
     vi.mocked(spawn).mockReset().mockReturnValue(server.child)
@@ -267,7 +267,7 @@ describe('Codex process recovery', () => {
   })
 })
 
-describe('anchored Folio notes', () => {
+describe('anchored Rillo notes', () => {
   const signed: Ask = {
     ...ask,
     fullAccess: { full: true, id: 'access', chatId: 'chat' },

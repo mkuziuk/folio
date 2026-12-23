@@ -35,10 +35,10 @@ describe('desktop launch', () => {
 
   it('honors an explicit CLI path, refuses relative overrides and locates calibre', () => {
     const file = 'D:/Apps/CLI & Tools/reader.exe'
-    const cli = codexCommand(windows([file], { FOLIO_CODEX: file }))
+    const cli = codexCommand(windows([file], { RILLO_CODEX: file }))
     expect(cli.file).toBe(file)
-    expect(() => codexCommand(windows(['fake.exe'], { FOLIO_CODEX: 'fake.exe' }))).toThrow(
-      'FOLIO_CODEX',
+    expect(() => codexCommand(windows(['fake.exe'], { RILLO_CODEX: 'fake.exe' }))).toThrow(
+      'RILLO_CODEX',
     )
     const convert = 'C:/Program Files/Calibre2/ebook-convert.exe'
     expect(calibreCommand(windows([convert]))).toBe(convert.replaceAll('/', '\\'))

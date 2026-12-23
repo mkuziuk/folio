@@ -1,25 +1,25 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { Folio } from '../shared/api'
+import type { Rillo } from '../shared/api'
 
 type Command = {
-  [K in keyof Folio]: ReturnType<Folio[K]> extends Promise<unknown> ? K : never
-}[keyof Folio]
+  [K in keyof Rillo]: ReturnType<Rillo[K]> extends Promise<unknown> ? K : never
+}[keyof Rillo]
 const invoke = <K extends Command>(
   name: K,
-  ...args: K extends 'drop' ? [string[]] : Parameters<Folio[K]>
-) => ipcRenderer.invoke('folio:' + name, ...args) as ReturnType<Folio[K]>
+  ...args: K extends 'drop' ? [string[]] : Parameters<Rillo[K]>
+) => ipcRenderer.invoke('rillo:' + name, ...args) as ReturnType<Rillo[K]>
 const watch = <T>(name: string, handler: (item: T) => void) => {
   const callback = (_event: Electron.IpcRendererEvent, item: T) => handler(item)
-  ipcRenderer.on('folio:' + name, callback)
-  return () => ipcRenderer.removeListener('folio:' + name, callback)
+  ipcRenderer.on('rillo:' + name, callback)
+  return () => ipcRenderer.removeListener('rillo:' + name, callback)
 }
-const api: Folio = {
+const api: Rillo = {
   platform: () => process.platform,
   syncStatus: (setup) => invoke('syncStatus', setup),
   syncAction: (action) => invoke('syncAction', action),
   syncRecoveryKey: () => invoke('syncRecoveryKey'),
   syncLink: (page) => invoke('syncLink', page),
-  syncReading: (book) => ipcRenderer.send('folio:sync-reading', book),
+  syncReading: (book) => ipcRenderer.send('rillo:sync-reading', book),
   onSyncStatus: (handler) => watch('sync-status', handler),
   onSyncApplied: (handler) => watch('sync-applied', handler),
   updateStatus: () => invoke('updateStatus'),
@@ -71,19 +71,19 @@ const api: Folio = {
   models: () => invoke('models'),
   ask: (request) => invoke('ask', request),
   stop: (id) => invoke('stop', id),
-  answerTool: (id, result) => ipcRenderer.send('folio:tool-result', id, result),
+  answerTool: (id, result) => ipcRenderer.send('rillo:tool-result', id, result),
   capture: (rect) => invoke('capture', rect),
   recognized: (id) => invoke('recognized', id),
   recognize: (id, page, image, rotation) => invoke('recognize', id, page, image, rotation),
   onRecognitionPreview: (handler) => watch('ocr-preview', handler),
   defineSelection: () => invoke('defineSelection'),
   openLink: (url) => invoke('openLink', url),
-  setWindowAppearance: (dark, reading) => ipcRenderer.send('folio:appearance', dark, reading),
-  ready: () => ipcRenderer.send('folio:ready'),
+  setWindowAppearance: (dark, reading) => ipcRenderer.send('rillo:appearance', dark, reading),
+  ready: () => ipcRenderer.send('rillo:ready'),
   onFiles: (handler) => watch('incoming', handler),
   onImportProgress: (handler) => watch('import-progress', handler),
   onMenu: (handler) => watch('menu', handler),
   onChat: (handler) => watch('chat', handler),
   onTool: (handler) => watch('tool', handler),
 }
-contextBridge.exposeInMainWorld('folio', api)
+contextBridge.exposeInMainWorld('rillo', api)

@@ -12,7 +12,7 @@ async function startNote(r: ReaderApp) {
   return (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!
 }
 async function art(r: ReaderApp, mark: Mark) {
-  return r.page.evaluate(({ book, id, key }) => window.folio.getCanvas(book, id, key), {
+  return r.page.evaluate(({ book, id, key }) => window.rillo.getCanvas(book, id, key), {
     book: mark.bookId,
     id: mark.id,
     key: mark.canvas!.key,

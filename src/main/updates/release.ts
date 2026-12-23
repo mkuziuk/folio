@@ -28,24 +28,17 @@ export function updateKind(platform: string, portable: boolean): UpdateKind {
   throw new UpdateError('Updates are unavailable on this system.')
 }
 
-// The repository was renamed after v1.9.1. Signed source URLs are immutable.
-export function releaseProject(version: string) {
-  if (!versionPattern.test(version)) throw new UpdateError('Invalid release version.')
-  return isNewer(version, '1.9.1') ? project : 'https://github.com/mkuziuk/folio'
-}
-
-// Preserve existing release links and installer filenames.
 export function fileName(kind: UpdateKind, arch: string) {
   if (kind === 'mac') {
     if (arch !== 'arm64') throw new UpdateError('Rillo for Mac requires Apple silicon.')
-    return 'Folio-macOS-arm64.dmg'
+    return 'Rillo-macOS-arm64.dmg'
   }
   if (arch !== 'arm64' && arch !== 'x64') throw new UpdateError('This processor is not supported.')
   return {
-    setup: 'Folio-Windows-' + arch + '-Setup.exe',
-    zip: 'Folio-Windows-' + arch + '.zip',
-    deb: 'Folio-Linux-' + arch + '.deb',
-    tar: 'Folio-Linux-' + arch + '.tar.gz',
+    setup: 'Rillo-Windows-' + arch + '-Setup.exe',
+    zip: 'Rillo-Windows-' + arch + '.zip',
+    deb: 'Rillo-Linux-' + arch + '.deb',
+    tar: 'Rillo-Linux-' + arch + '.tar.gz',
   }[kind]
 }
 
@@ -94,9 +87,9 @@ export function candidate(
 // matching Actions certificate and a verified transparency log can authorize code.
 export function verifyRelease(file: Candidate, response: unknown): Release {
   const records = (response as { attestations?: { bundle?: unknown }[] })?.attestations
-  const sourceProject = releaseProject(file.version)
+  if (!versionPattern.test(file.version)) throw new UpdateError('Invalid release version.')
   const ref = 'refs/tags/v' + file.version
-  const workflow = sourceProject + '/.github/workflows/release.yml@' + ref
+  const workflow = project + '/.github/workflows/release.yml@' + ref
   if (Array.isArray(records)) {
     const verifier = new Verifier(toTrustMaterial(TrustedRoot.fromJSON(roots)))
     for (const record of records.slice(0, 8)) {
@@ -128,7 +121,7 @@ export function verifyRelease(file: Candidate, response: unknown): Release {
         const data = JSON.parse(envelope.payload.toString('utf8'))
         const build = data.predicate?.buildDefinition
         const source = build?.resolvedDependencies?.find(
-          (dep: { uri: string }) => dep.uri === 'git+' + sourceProject + '@' + ref,
+          (dep: { uri: string }) => dep.uri === 'git+' + project + '@' + ref,
         )
         const commit = source?.digest?.gitCommit
         if (

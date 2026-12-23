@@ -9,8 +9,8 @@ unsetenv("ELECTRON_RUN_AS_NODE")
 
 let files = FileManager.default
 let bundle = files.homeDirectoryForCurrentUser.appendingPathComponent("Applications/Rillo.app")
-let profile = files.temporaryDirectory.appendingPathComponent("Folio-\(UUID().uuidString)")
-let identifier = "app.folio.reader"
+let profile = files.temporaryDirectory.appendingPathComponent("Rillo-\(UUID().uuidString)")
+let identifier = "app.rillo.reader"
 let workspace = NSWorkspace.shared
 let center = workspace.notificationCenter
 var activations = 0
@@ -35,7 +35,7 @@ func launch() throws -> Bool {
     guard NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty,
           Bundle(url: bundle)?.bundleIdentifier == identifier,
           try Data(contentsOf: bundle.appendingPathComponent("Contents/Resources/app.asar"))
-            .range(of: Data("FOLIO_TEST_HIDDEN".utf8)) != nil else {
+            .range(of: Data("RILLO_TEST_HIDDEN".utf8)) != nil else {
         print("Expected an installed, closed Rillo with offscreen test support.")
         return false
     }
@@ -52,8 +52,8 @@ func launch() throws -> Bool {
     config.allowsRunningApplicationSubstitution = false
     config.promptsUserIfNeeded = false
     config.environment = [
-        "FOLIO_TEST_HIDDEN": "1", "FOLIO_USER_DATA": profile.path,
-        "FOLIO_CODEX": profile.appendingPathComponent("offline").path
+        "RILLO_TEST_HIDDEN": "1", "RILLO_USER_DATA": profile.path,
+        "RILLO_CODEX": profile.appendingPathComponent("offline").path
     ]
     var finished = false
     workspace.openApplication(at: bundle, configuration: config) { app, error in
@@ -65,7 +65,7 @@ func launch() throws -> Bool {
           app.bundleURL?.resolvingSymlinksInPath().path == bundle.resolvingSymlinksInPath().path else {
         return false
     }
-    let db = profile.appendingPathComponent("Folio.sqlite3")
+    let db = profile.appendingPathComponent("Rillo.sqlite3")
     let ready = wait(30) { files.fileExists(atPath: db.path) || app.isTerminated }
     if app.isTerminated {
         print("Rillo exited before the launch check could finish.")

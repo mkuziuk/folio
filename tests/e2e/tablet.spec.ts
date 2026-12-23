@@ -52,7 +52,7 @@ async function pair(r: ReaderApp, pad: Page, save = false) {
   const code = await modal.locator('.tablet-code').innerText()
   await expect(pad.locator('.pair strong')).toHaveText(code)
   await expect(pad.locator('canvas')).toHaveCount(0)
-  expect(await pad.evaluate(() => [location.hash, typeof window.folio])).toEqual(['', 'undefined'])
+  expect(await pad.evaluate(() => [location.hash, typeof window.rillo])).toEqual(['', 'undefined'])
   await r.button(save ? 'Save and allow' : 'Allow tablet').click()
   await expect(pad.getByRole('toolbar')).toBeVisible()
   await expect(r.button('Show tablet canvas')).toBeVisible()
@@ -108,7 +108,7 @@ async function draw(pad: Page, x: number) {
 test('tablet writing is opt-in, saves editable ink and keeps the original page', async ({
   reader: r,
 }) => {
-  await expect(r.page.evaluate(() => window.folio.startTablet())).rejects.toThrow(/Settings/)
+  await expect(r.page.evaluate(() => window.rillo.startTablet())).rejects.toThrow(/Settings/)
   const id = await enable(r)
   const pad = await tablet(r)
   const origin = await pair(r, pad)
@@ -125,10 +125,10 @@ test('tablet writing is opt-in, saves editable ink and keeps the original page',
   await expect(pad.getByRole('status')).toContainText('Saved to computer')
   const [first] = await r.marks(id)
   expect(first.page).toBe(1)
-  await expect(r.page.evaluate((m) => window.folio.putMark(m), first)).rejects.toThrow(
+  await expect(r.page.evaluate((m) => window.rillo.putMark(m), first)).rejects.toThrow(
     /shared canvas/,
   )
-  await expect(r.page.evaluate((m) => window.folio.removeMark(m), first.id)).rejects.toThrow(
+  await expect(r.page.evaluate((m) => window.rillo.removeMark(m), first.id)).rejects.toThrow(
     /shared canvas/,
   )
   await pad.getByRole('button', { name: 'Undo' }).click()
@@ -145,7 +145,7 @@ test('tablet writing is opt-in, saves editable ink and keeps the original page',
   const [mark] = await r.marks(id)
   expect(mark.id).toBe(first.id)
   const items = await r.page.evaluate(
-    (m) => window.folio.getCanvas(m.bookId, m.id, m.canvas!.key),
+    (m) => window.rillo.getCanvas(m.bookId, m.id, m.canvas!.key),
     mark,
   )
   expect(items).toMatchObject([{ type: 'pen', color: 'blue' }])
@@ -230,8 +230,8 @@ test('shares only a chosen clipping, accepts quick touch taps once, and stops wh
   const origin = await pair(r, pad, true)
   const contents = async () =>
     r.page.evaluate(async (book) => {
-      const [mark] = await window.folio.getMarks(book)
-      const items = await window.folio.getCanvas(book, mark.id, mark.canvas!.key)
+      const [mark] = await window.rillo.getMarks(book)
+      const items = await window.rillo.getCanvas(book, mark.id, mark.canvas!.key)
       return { image: !!mark.image, type: mark.type, items: items.map((item) => item.type) }
     }, id)
   expect(await contents()).toEqual({ image: true, type: 'clip', items: ['image'] })
@@ -317,7 +317,7 @@ test('starts a new page without another scan and waits for the pen to lift', asy
   expect(marks.map((m) => m.page)).toEqual([2, 1])
   for (const mark of marks) {
     const items = await r.page.evaluate(
-      (m) => window.folio.getCanvas(m.bookId, m.id, m.canvas!.key),
+      (m) => window.rillo.getCanvas(m.bookId, m.id, m.canvas!.key),
       mark,
     )
     expect(items).toMatchObject([{ type: 'pen' }])
@@ -369,7 +369,7 @@ test('a cancelled palm leaves the pen intact and offline ink catches up once', a
   await expect(pad.locator('header [role=status]')).toContainText('Saved to computer')
   const [updated] = await r.marks(id)
   const items = await r.page.evaluate(
-    (m) => window.folio.getCanvas(m.bookId, m.id, m.canvas!.key),
+    (m) => window.rillo.getCanvas(m.bookId, m.id, m.canvas!.key),
     updated,
   )
   expect(items).toHaveLength(3)
@@ -397,7 +397,7 @@ test('a note removed during pairing stays removed and no drawing is sent', async
   const url = await r.page.evaluate(() => document.body.dataset.invitation!)
   await pad.goto(url)
   await expect(r.button('Allow tablet')).toBeVisible()
-  await r.page.evaluate((id) => window.folio.removeMark(id), mark.id)
+  await r.page.evaluate((id) => window.rillo.removeMark(id), mark.id)
   await r.button('Allow tablet').click()
   await expect(r.page.locator('.tablet-pair [role=alert]')).toContainText('changed or was removed')
   await expect(pad.locator('canvas')).toHaveCount(0)
@@ -421,17 +421,17 @@ async function gesture(page: Page, x: number, y: number, u: number, v: number) {
 async function itemsFor(r: ReaderApp, book: string, id?: string) {
   return r.page.evaluate(
     async ({ book, id }) => {
-      const mark = (await window.folio.getMarks(book)).find((m) => (id ? m.id === id : m.canvas))
+      const mark = (await window.rillo.getMarks(book)).find((m) => (id ? m.id === id : m.canvas))
       if (!mark?.canvas) return []
       try {
-        return await window.folio.getCanvas(book, mark.id, mark.canvas.key)
+        return await window.rillo.getCanvas(book, mark.id, mark.canvas.key)
       } catch (error) {
         // A save can finish between these two IPC calls while an assertion
         // is polling. Retry only a newer revision of that very same note.
         if (!String(error).includes('This canvas changed or was removed')) throw error
-        const current = (await window.folio.getMarks(book)).find((m) => m.id === mark.id)
+        const current = (await window.rillo.getMarks(book)).find((m) => m.id === mark.id)
         if (!current?.canvas || current.canvas.key === mark.canvas.key) throw error
-        return window.folio.getCanvas(book, current.id, current.canvas.key)
+        return window.rillo.getCanvas(book, current.id, current.canvas.key)
       }
     },
     { book, id },
@@ -1114,7 +1114,7 @@ test('the picker pages through canvas notes in this book only and can switch bet
       const note = original.canvas!
       for (let i = 0; i < 26; i++) {
         const text = i === 25 ? 'Canvas in a different book' : 'Diagram ' + (i + 1)
-        await window.folio.putMark(
+        await window.rillo.putMark(
           {
             ...original,
             bookId: i === 25 ? other : original.bookId,
@@ -1131,7 +1131,7 @@ test('the picker pages through canvas notes in this book only and can switch bet
           null,
         )
       }
-      await window.folio.putMark(
+      await window.rillo.putMark(
         { ...original, id: crypto.randomUUID(), canvas: undefined, note: 'Text-only note' },
         null,
       )
@@ -1195,9 +1195,9 @@ test.describe('tablet writing with Library Sync', () => {
     await pair(r, pad)
     await mkdir(r.path('Koofr'))
     const key = await r.page.evaluate(async () => {
-      await window.folio.syncAction({ type: 'folder', suggested: true })
-      const key = await window.folio.syncRecoveryKey()
-      await window.folio.syncAction({ type: 'backedUp' })
+      await window.rillo.syncAction({ type: 'folder', suggested: true })
+      const key = await window.rillo.syncRecoveryKey()
+      await window.rillo.syncAction({ type: 'backedUp' })
       return key
     })
     const changes = async () =>
@@ -1216,8 +1216,8 @@ test.describe('tablet writing with Library Sync', () => {
     await rename(r.path('data'), r.path('first-computer'))
     await r.start()
     await r.page.evaluate(async (key) => {
-      await window.folio.syncAction({ type: 'folder', suggested: true })
-      await window.folio.syncAction({ type: 'unlock', key })
+      await window.rillo.syncAction({ type: 'folder', suggested: true })
+      await window.rillo.syncAction({ type: 'unlock', key })
     }, key)
     expect(await itemsFor(r, id)).toEqual(stroke)
     expect((await r.shelf()).settings.tabletWriting).toBe(false)

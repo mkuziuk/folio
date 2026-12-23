@@ -17,10 +17,10 @@ if (
   throw new Error('Build on an Apple silicon Mac or on Windows or Linux with x64 or Arm64.')
 const root = resolve('dist/package')
 const out = resolve(mac ? 'dist/.packaged.noindex' : 'dist/packaged')
-const release = resolve('release', mac ? '.mac.noindex/Rillo.app' : 'Folio')
+const release = resolve('release', mac ? '.mac.noindex/Rillo.app' : 'Rillo')
 const pkg = JSON.parse(await readFile('package.json', 'utf8'))
 const { name, version, productName, main, author, description } = pkg
-const id = 'app.folio.reader'
+const id = 'app.rillo.reader'
 const run = (program, ...args) => execFileSync(program, args, { encoding: 'utf8' }).trim()
 
 await rm(root, { force: true, recursive: true })
@@ -37,14 +37,14 @@ const types = [
     'Markdown document',
     ['md', 'markdown', 'mdown', 'mkd', 'mkdn', 'mdwn', 'mdtext', 'mdtxt', 'rmd', 'qmd'],
   ],
-  ['app.folio.kindledocument', 'Kindle book', ['mobi', 'prc', 'azw', 'azw3', 'azw4', 'kf8']],
-  ['app.folio.fictionbook', 'FictionBook', ['fb2', 'fb3', 'fbz']],
-  ['app.folio.comic', 'Comic book', ['cbz', 'cbr', 'cbt', 'cb7']],
-  ['app.folio.djvu', 'DjVu book', ['djvu', 'djv']],
-  ['app.folio.palmbook', 'PalmDOC', ['pdb']],
-  ['app.folio.psionbook', 'Psion book', ['tcr']],
-  ['app.folio.webbook', 'Compressed document', ['zhtml', 'htmlz', 'txtz']],
-  ['app.folio.kepub', 'Kobo EPUB', ['kepub']],
+  ['app.rillo.kindledocument', 'Kindle book', ['mobi', 'prc', 'azw', 'azw3', 'azw4', 'kf8']],
+  ['app.rillo.fictionbook', 'FictionBook', ['fb2', 'fb3', 'fbz']],
+  ['app.rillo.comic', 'Comic book', ['cbz', 'cbr', 'cbt', 'cb7']],
+  ['app.rillo.djvu', 'DjVu book', ['djvu', 'djv']],
+  ['app.rillo.palmbook', 'PalmDOC', ['pdb']],
+  ['app.rillo.psionbook', 'Psion book', ['tcr']],
+  ['app.rillo.webbook', 'Compressed document', ['zhtml', 'htmlz', 'txtz']],
+  ['app.rillo.kepub', 'Kobo EPUB', ['kepub']],
 ]
 const imported = types.map(([identifier, title, extensions]) => ({
   UTTypeIdentifier: identifier,
@@ -82,8 +82,7 @@ const [folder] = await packager({
   arch,
   overwrite: true,
   name: productName,
-  // Keep the installed Windows file associations and Linux launchers working.
-  executableName: mac ? productName : 'Folio',
+  executableName: productName,
   appVersion: version,
   appBundleId: id,
   appCategoryType: 'public.app-category.books',
@@ -139,7 +138,7 @@ if (mac) {
 }
 const resourceDir = mac ? 'Contents/Resources' : 'resources'
 for (const required of [
-  mac ? 'Contents/MacOS/' + productName : windows ? 'Folio.exe' : 'Folio',
+  mac ? 'Contents/MacOS/' + productName : windows ? 'Rillo.exe' : 'Rillo',
   join(resourceDir, 'app.asar'),
   join(resourceDir, 'Rillo.png'),
   join(resourceDir, 'Rillo-dark.png'),
@@ -162,7 +161,7 @@ if (existsSync(release)) {
     if (existing !== id) throw new Error('An unrelated application already exists at ' + release)
   } else if (
     !existsSync(join(release, 'resources/app.asar')) ||
-    !existsSync(join(release, windows ? 'Folio.exe' : 'Folio'))
+    !existsSync(join(release, windows ? 'Rillo.exe' : 'Rillo'))
   ) {
     throw new Error('Refusing to overwrite an unrelated folder at ' + release)
   }

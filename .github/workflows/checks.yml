@@ -13,7 +13,7 @@ on:
       baseline:
         description: Upgrade path for native tests
         type: choice
-        options: [published, candidate, previous-to-checkout]
+        options: [published, candidate, previous-to-checkout, linux-restart]
         default: published
 
 permissions:
@@ -78,7 +78,7 @@ jobs:
           retention-days: 1
 
   upgrades:
-    if: github.event_name == 'workflow_dispatch' && inputs.updates
+    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'linux-restart'
     name: Update Rillo on ${{ matrix.os }} (${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -86,9 +86,9 @@ jobs:
       contents: read
       attestations: read
     env:
-      FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: 16acb590cf061ca8d46385f280846b0e9b1c409e
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.11.1' }}
+      RILLO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
+      BASE_COMMIT: 21425fca9e98f4d7da16a0c2bbdd505a0c601fe0
+      RILLO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.11.2' }}
     strategy:
       fail-fast: false
       matrix:
@@ -124,7 +124,7 @@ jobs:
       - name: Build a disposable candidate baseline
         if: inputs.baseline == 'candidate'
         run: |
-          npm pkg set version=${{ env.FOLIO_BASE_VERSION }}
+          npm pkg set version=${{ env.RILLO_BASE_VERSION }}
           npm run dist
       - name: Fetch and authenticate the installed and portable baselines
         if: inputs.baseline != 'candidate'
@@ -133,11 +133,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh release download "v$FOLIO_BASE_VERSION" -R mkuziuk/rillo -D release/files -p "Folio-$RUNNER_OS-${{ matrix.arch }}*"
-          for file in release/files/Folio-*; do
-            gh attestation verify "$file" -R mkuziuk/rillo --source-ref "refs/tags/v$FOLIO_BASE_VERSION" \
+          gh release download "v$RILLO_BASE_VERSION" -R mkuziuk/rillo -D release/files -p "*-$RUNNER_OS-${{ matrix.arch }}*"
+          for file in release/files/*; do
+            gh attestation verify "$file" -R mkuziuk/rillo --source-ref "refs/tags/v$RILLO_BASE_VERSION" \
               --source-digest "$BASE_COMMIT" --signer-workflow mkuziuk/rillo/.github/workflows/release.yml
           done
+      - name: Authenticate published packages against the release commit
+        if: inputs.baseline == 'published'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tests/fixtures/updates/verified-release.sh ${{ matrix.arch }}
       - name: Install the Windows baseline
         timeout-minutes: 5
         if: runner.os == 'Windows'
@@ -163,17 +169,17 @@ jobs:
         run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}
 
   mac-upgrades:
-    if: github.event_name == 'workflow_dispatch' && inputs.updates
+    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline != 'linux-restart'
     name: Update the installed reader on macOS (arm64)
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 30
     permissions:
       contents: read
       attestations: read
     env:
-      FOLIO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
-      BASE_COMMIT: 16acb590cf061ca8d46385f280846b0e9b1c409e
-      FOLIO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.11.1' }}
+      RILLO_TEST_LOCAL_UPGRADE: ${{ inputs.baseline == 'previous-to-checkout' }}
+      BASE_COMMIT: 21425fca9e98f4d7da16a0c2bbdd505a0c601fe0
+      RILLO_BASE_VERSION: ${{ inputs.baseline == 'candidate' && '0.0.1' || '1.11.2' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -191,14 +197,12 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test ! -e /Applications/Rillo.app
           test ! -e "$HOME/Applications/Rillo.app"
-          test ! -e /Applications/Folio.app
-          test ! -e "$HOME/Applications/Folio.app"
       - name: Build and install the pinned Mac baseline
         if: inputs.baseline != 'candidate'
         shell: bash
         run: |
           set -euo pipefail
-          git clone --no-checkout --depth 1 --branch "v$FOLIO_BASE_VERSION" https://github.com/mkuziuk/rillo.git "$RUNNER_TEMP/previous"
+          git clone --no-checkout --depth 1 --branch "v$RILLO_BASE_VERSION" https://github.com/mkuziuk/rillo.git "$RUNNER_TEMP/previous"
           cd "$RUNNER_TEMP/previous"
           test "$(git rev-parse HEAD)" = "$BASE_COMMIT"
           git checkout --detach "$BASE_COMMIT"
@@ -206,7 +210,52 @@ jobs:
       - name: Install a disposable baseline with the new updater
         if: inputs.baseline == 'candidate'
         run: |
-          npm pkg set version=${{ env.FOLIO_BASE_VERSION }}
+          npm pkg set version=${{ env.RILLO_BASE_VERSION }}
           npm run install:mac
       - name: Update the installed Mac reader and verify the restored library
         run: node tests/fixtures/updates/public-mac.mjs
+
+  linux-restart:
+    if: github.event_name == 'workflow_dispatch' && inputs.updates && inputs.baseline == 'linux-restart'
+    name: Install and restart local Linux packages on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x64 }
+          - { os: ubuntu-24.04-arm, arch: arm64 }
+          - { os: ubuntu-22.04, arch: x64 }
+          - { os: ubuntu-22.04-arm, arch: arm64 }
+    env:
+      RILLO_TEST_REHEARSE_LINUX: 'true'
+      RILLO_TEST_LOCAL_UPGRADE: 'true'
+      RILLO_BASE_VERSION: '0.0.1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          architecture: ${{ matrix.arch }}
+          cache: npm
+      - run: npm ci
+      - name: Build this checkout and a disposable earlier installation
+        run: |
+          npm run dist
+          mv release/files release/next
+          cp release/Rillo/resources/app.asar release/next/
+          npm pkg set version="$RILLO_BASE_VERSION"
+          npm run dist
+          git restore package.json
+      - name: Exercise the installed helpers and reopen the same library
+        run: bash tests/fixtures/updates/linux.sh ${{ matrix.arch }}
+      - name: Check the updated desktop identity on X11 and Wayland
+        if: ${{ !cancelled() && hashFiles('release/next/*.deb') != '' }}
+        run: |
+          sudo apt-get install -y --no-install-recommends weston x11-utils ./release/next/*.deb
+          RILLO_TEST_X11_ICON=1 RILLO_TEST_APP=/opt/rillo xvfb-run -a -s '-noreset -screen 0 1600x1200x24' \
+            npx playwright test tests/e2e/distribution.spec.ts --grep X11
+          bash tests/fixtures/wayland.sh

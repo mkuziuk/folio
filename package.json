@@ -1,7 +1,7 @@
 {
-  "name": "folio-reader",
+  "name": "rillo-reader",
   "productName": "Rillo",
-  "version": "1.11.2",
+  "version": "1.11.3",
   "description": "A personal library, book reader and Codex companion for macOS, Windows and Linux.",
   "private": true,
   "homepage": "https://github.com/mkuziuk/rillo",
@@ -82,6 +82,7 @@
     "micromark-util-types": "2.0.3",
     "pdf-lib": "1.17.1",
     "prettier": "3.10.3",
+    "resedit": "2.0.3",
     "typescript": "7.0.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"

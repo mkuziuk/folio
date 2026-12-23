@@ -10,7 +10,7 @@ describe('temporary reference folder', () => {
   let scratch: string
   let root: string
   beforeEach(async () => {
-    scratch = await mkdtemp(join(tmpdir(), 'folio-references-'))
+    scratch = await mkdtemp(join(tmpdir(), 'rillo-references-'))
     root = join(scratch, 'CU')
     await mkdir(root)
   })

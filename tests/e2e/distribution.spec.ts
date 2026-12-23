@@ -1,5 +1,36 @@
+import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './app'
+
+if (process.platform === 'linux' && process.env.RILLO_TEST_X11_ICON === '1') {
+  test('matches the X11 window to the launcher and exports an icon for portable use', async ({
+    reader: r,
+  }) => {
+    // Check the window the shell sees, including the fallback icon when
+    // the portable build runs without a desktop entry installed.
+    const xid = await r.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].getNativeWindowHandle().readUInt32LE(),
+    )
+    const props = execFileSync(
+      'xprop',
+      [
+        '-id',
+        '0x' + xid.toString(16),
+        '-notype',
+        '-len',
+        '128',
+        '-f',
+        '_NET_WM_ICON',
+        '32c',
+        'WM_CLASS',
+        '_NET_WM_ICON',
+      ],
+      { encoding: 'utf8' },
+    )
+    expect(props).toContain('WM_CLASS = "app.rillo.reader", "app.rillo.reader"')
+    expect(props).toMatch(/_NET_WM_ICON = [1-9]\d*, [1-9]\d*,/)
+  })
+}
 
 test('keeps library views, folders and the search field available at every window size', async ({
   reader: r,
@@ -125,7 +156,7 @@ test('opens files forwarded to an existing desktop instance', async ({ reader: r
   test.skip(process.platform === 'darwin', 'Finder sends open-file instead of command line paths')
   const file = await r.newDocument('A new desktop request.', 'A book with spaces.txt')
   await r.app.evaluate(({ app }, filename) => {
-    const argv = app.isPackaged ? ['Folio'] : ['electron', '.']
+    const argv = app.isPackaged ? ['Rillo'] : ['electron', '.']
     app.emit('second-instance', {}, [...argv, '--log-file=a.log', filename], process.cwd(), {})
   }, file)
   await expect(r.page.locator('.flow-host')).toContainText('A new desktop request.')

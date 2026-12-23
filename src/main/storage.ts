@@ -127,7 +127,7 @@ export class Storage {
     rmSync(this.staging, { recursive: true, force: true })
     mkdirSync(this.staging, { recursive: true, mode: 0o700 })
     this.samples = JSON.parse(readFileSync(join(shelf, 'catalog.json'), 'utf8'))
-    this.db = new DatabaseSync(join(userData, 'Folio.sqlite3'))
+    this.db = new DatabaseSync(join(userData, 'Rillo.sqlite3'))
     this.db.exec(`
       PRAGMA journal_mode=WAL;
       PRAGMA foreign_keys=ON;
@@ -737,7 +737,7 @@ export class Storage {
     this.sync.invalidateRecords()
     this.book(mark.bookId)
     // A saved note must survive deletion of the chat its image came from.
-    if (mark.image?.startsWith('folio:'))
+    if (mark.image?.startsWith('rillo:'))
       mark = { ...mark, image: this.readImage(mark.image, mark.bookId) }
     // Keep original images and vectors out of the reader's initial marks query.
     // A book or note deletion cascades to its artwork. Recoloring a highlight
@@ -897,7 +897,22 @@ export class Storage {
     return this.db
       .prepare('SELECT data FROM messages WHERE chat=? ORDER BY time,rowid')
       .all(id)
-      .map(rowValue<Message>)
+      .map((row) => {
+        const message = rowValue<Message>(row)
+        // Synced or imported messages can have a previous app origin. Only
+        // rebase a media reference owned by this exact book and conversation.
+        for (const clip of message.clips ?? []) {
+          const image = clip.image
+          if (!image || image.startsWith('rillo:')) continue
+          const path = image.slice(image.indexOf(':'))
+          if (
+            path.startsWith('://app/media/' + message.bookId + '/' + id + '/') &&
+            /^:\/\/app\/media\/[a-f0-9]{64}\/[A-Za-z0-9_-]{1,120}\/[a-f0-9]{64}$/.test(path)
+          )
+            clip.image = 'rillo' + path
+        }
+        return message
+      })
   }
   // Keep image bytes out of ordinary chat history reads. A reference can be
   // pinned over many questions, but is stored only once per conversation.
@@ -915,7 +930,7 @@ export class Storage {
   }
   private readImage(url: string, book: string) {
     const match = url.match(
-      /^folio:\/\/app\/media\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,120})\/([a-f0-9]{64})$/,
+      /^rillo:\/\/app\/media\/([a-f0-9]{64})\/([A-Za-z0-9_-]{1,120})\/([a-f0-9]{64})$/,
     )
     if (!match || match[1] !== book) throw new Error('This reference belongs to a different book.')
     const { mime, data } = this.chatImage(book, match[2], match[3])
@@ -923,14 +938,14 @@ export class Storage {
   }
   resolveClips(book: string, clips: Clip[]) {
     return clips.map((clip) =>
-      clip.image?.startsWith('folio:')
+      clip.image?.startsWith('rillo:')
         ? { ...clip, image: this.readImage(clip.image, book) }
         : clip,
     )
   }
   inlineChatMedia(book: string, markdown: string) {
     return markdown.replace(
-      /!\[Attached image\]\((folio:\/\/app\/media\/[a-f0-9]{64}\/[A-Za-z0-9_-]{1,120}\/[a-f0-9]{64})\)/g,
+      /!\[Attached image\]\((rillo:\/\/app\/media\/[a-f0-9]{64}\/[A-Za-z0-9_-]{1,120}\/[a-f0-9]{64})\)/g,
       (_, url) => '![Attached image](' + this.readImage(url, book) + ')',
     )
   }
@@ -975,7 +990,7 @@ export class Storage {
   }
   private storeImage(m: Message, clip: Clip) {
     if (!clip.image) return clip
-    const uri = clip.image.startsWith('folio:') ? this.readImage(clip.image, m.bookId) : clip.image
+    const uri = clip.image.startsWith('rillo:') ? this.readImage(clip.image, m.bookId) : clip.image
     const match =
       uri.length <= 13_000_000 &&
       uri.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/)
@@ -985,7 +1000,7 @@ export class Storage {
     this.db
       .prepare('INSERT OR IGNORE INTO chat_media (chat,hash,mime,data) VALUES (?,?,?,?)')
       .run(m.chatId, hash, match[1], data)
-    return { ...clip, image: 'folio://app/media/' + m.bookId + '/' + m.chatId + '/' + hash }
+    return { ...clip, image: 'rillo://app/media/' + m.bookId + '/' + m.chatId + '/' + hash }
   }
   saveMessage(m: Message, conversation?: Chat) {
     this.sync.invalidateRecords()

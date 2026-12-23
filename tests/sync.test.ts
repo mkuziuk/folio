@@ -61,7 +61,7 @@ afterEach(async () => {
 })
 
 describe('encrypted library handoff', () => {
-  it('keeps book access and drawing preferences on their own computer during sync', async () => {
+  it('keeps app scale, book access and drawing preferences on their own computer during sync', async () => {
     const a = device('A'),
       b = device('B')
     const { id } = await add(a.db)
@@ -76,16 +76,18 @@ describe('encrypted library handoff', () => {
       },
     }
     a.db.update({ type: 'edit', ids: [id], changes: local })
-    a.db.update({ type: 'settings', settings: { tabletWriting: true } })
+    a.db.update({ type: 'settings', settings: { tabletWriting: true, appScale: 140 } })
     await a.sync()
     await b.sync()
     for (const key of Object.keys(local)) expect(b.db.book(id)).not.toHaveProperty(key)
     expect(b.db.library.settings.tabletWriting).toBe(false)
+    expect(b.db.library.settings.appScale).toBe(100)
     b.db.update({ type: 'edit', ids: [id], changes: { favorite: true } })
     await b.sync()
     await a.sync()
     expect(a.db.book(id)).toMatchObject({ ...local, favorite: true })
     expect(a.db.library.settings.tabletWriting).toBe(true)
+    expect(a.db.library.settings.appScale).toBe(140)
     expect(await remote.list('changes')).toHaveLength(2)
   })
 
@@ -669,7 +671,7 @@ describe('encrypted library handoff', () => {
       if (phase !== 'before swap') await rename(target, old)
       if (phase === 'after swap' || phase === 'after commit') await rename(next, target)
       if (phase === 'after commit') {
-        const db = new DatabaseSync(join(profile, 'Folio.sqlite3'))
+        const db = new DatabaseSync(join(profile, 'Rillo.sqlite3'))
         db.exec("INSERT INTO sync_install VALUES(1,'restoring')")
         db.close()
       }

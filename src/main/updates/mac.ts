@@ -25,14 +25,8 @@ const cleanEnvironment = () => ({
 
 export function installedMac(execPath: string, home = homedir()) {
   const bundle = resolve(dirname(execPath), '..', '..')
-  // The helper swaps bundles in place, including copies installed before the rename.
   for (const dir of [join(home, 'Applications'), '/Applications']) {
-    const legacy = bundle === join(dir, 'Folio.app')
-    if (!legacy && bundle !== join(dir, 'Rillo.app')) continue
-    if (
-      execPath === join(bundle, 'Contents/MacOS/Rillo') ||
-      (legacy && execPath === join(bundle, 'Contents/MacOS/Folio'))
-    )
+    if (bundle === join(dir, 'Rillo.app') && execPath === join(bundle, 'Contents/MacOS/Rillo'))
       return bundle
   }
   return undefined
@@ -96,7 +90,7 @@ async function run(
 }
 
 export async function buildMac(release: Release, signal: AbortSignal, report: Report) {
-  const dir = await mkdtemp(join(tmpdir(), 'Folio-update-'))
+  const dir = await mkdtemp(join(tmpdir(), 'Rillo-update-'))
   const source = join(dir, 'source')
   try {
     try {
@@ -135,12 +129,12 @@ export async function buildMac(release: Release, signal: AbortSignal, report: Re
     await run('/bin/bash', ['scripts/install-mac.sh', '--stage', dir], source, signal, report)
     const version = await run(
       '/usr/bin/plutil',
-      ['-extract', 'CFBundleShortVersionString', 'raw', 'Folio.app/Contents/Info.plist'],
+      ['-extract', 'CFBundleShortVersionString', 'raw', 'Rillo.app/Contents/Info.plist'],
       dir,
       signal,
     )
     if (version !== release.version) throw new UpdateError('The built app has the wrong version.')
-    await access(join(dir, 'install-folio'), fs.constants.X_OK)
+    await access(join(dir, 'install-rillo'), fs.constants.X_OK)
     await discardMacStage(source)
     signal.throwIfAborted()
     return dir
@@ -154,7 +148,7 @@ export async function buildMac(release: Release, signal: AbortSignal, report: Re
 // checked permissions and staged the new bundle on the destination volume.
 export async function handoffMac(dir: string, target: string, version: string) {
   const child = spawn(
-    join(dir, 'install-folio'),
+    join(dir, 'install-rillo'),
     ['--handoff', String(process.pid), target, version],
     {
       cwd: dir,
@@ -180,7 +174,7 @@ export async function handoffMac(dir: string, target: string, version: string) {
       let text = ''
       child.stdout.on('data', (data: Buffer) => {
         text += data.toString()
-        if (text.includes('FOLIO_READY\n')) {
+        if (text.includes('RILLO_READY\n')) {
           clearTimeout(timeout)
           ready()
         }

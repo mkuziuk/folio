@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: macOS, os: macos-26, arch: arm64 }
+          - { name: macOS, os: macos-15, arch: arm64 }
           - { name: Windows, os: windows-2025, arch: x64 }
           - { name: Windows, os: windows-11-arm, arch: arm64 }
           - { name: Linux, os: ubuntu-24.04, arch: x64 }
@@ -52,10 +52,10 @@ jobs:
       - name: Validate Microsoft Store packaging with a test identity
         if: runner.os == 'Windows' && github.event_name == 'workflow_dispatch'
         env:
-          FOLIO_STORE_IDENTITY: Folio.PackageTest
-          FOLIO_STORE_PUBLISHER: CN=FolioTest
-          FOLIO_STORE_PUBLISHER_NAME: Folio Test
-          FOLIO_STORE_DISPLAY_NAME: Rillo Test
+          RILLO_STORE_IDENTITY: Rillo.PackageTest
+          RILLO_STORE_PUBLISHER: CN=RilloTest
+          RILLO_STORE_PUBLISHER_NAME: Rillo Test
+          RILLO_STORE_DISPLAY_NAME: Rillo Test
         run: node scripts/windows-store.mjs
       - name: Test Linux DEB and tar.gz with Chromium sandboxing
         if: runner.os == 'Linux'
@@ -70,8 +70,8 @@ jobs:
           retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Folio-${{ matrix.name }}-${{ matrix.arch }}
-          path: release/files/Folio-*
+          name: Rillo-${{ matrix.name }}-${{ matrix.arch }}
+          path: release/files/Rillo-*
           if-no-files-found: error
           compression-level: 0
           retention-days: 2
@@ -91,21 +91,21 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: Folio-*
+          pattern: Rillo-*
           path: release/files
           merge-multiple: true
       - name: Require all nine downloads
         working-directory: release/files
         run: |
           test "$(find . -type f | wc -l)" = 9
-          test -s Folio-macOS-arm64.dmg
+          test -s Rillo-macOS-arm64.dmg
           for arch in x64 arm64; do
-            test -s "Folio-Windows-$arch-Setup.exe"
-            test -s "Folio-Windows-$arch.zip"
-            test -s "Folio-Linux-$arch.deb"
-            test -s "Folio-Linux-$arch.tar.gz"
+            test -s "Rillo-Windows-$arch-Setup.exe"
+            test -s "Rillo-Windows-$arch.zip"
+            test -s "Rillo-Linux-$arch.deb"
+            test -s "Rillo-Linux-$arch.tar.gz"
           done
-          sha256sum Folio-* > SHA256SUMS
+          sha256sum Rillo-* > SHA256SUMS
           sha256sum --check SHA256SUMS
       - name: Attest the packages and their checksum file
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

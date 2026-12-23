@@ -653,11 +653,12 @@ export function Shelf({
             <ViewControls filter={filter} onFilter={chooseFilter} />
             <button
               className="btn primary add-books"
+              aria-label="Add books"
               onClick={() => addBooks(destination)}
               disabled={importing}
             >
               <Plus size={18} />
-              Add books
+              <span>Add books</span>
             </button>
           </div>
         </div>

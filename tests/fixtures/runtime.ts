@@ -9,13 +9,13 @@ import { resolve, join } from 'node:path'
 export function testExecutable(packaged?: string) {
   if (process.platform !== 'darwin')
     return packaged
-      ? resolve(packaged, process.platform === 'win32' ? 'Folio.exe' : 'Folio')
+      ? resolve(packaged, process.platform === 'win32' ? 'Rillo.exe' : 'Rillo')
       : undefined
   const source = resolve(packaged || 'node_modules/electron/dist/Electron.app')
   const payload = packaged
     ? join(source, 'Contents/Resources/app.asar')
     : resolve('dist/main/index.cjs')
-  if (!readFileSync(payload).includes('FOLIO_TEST_HIDDEN'))
+  if (!readFileSync(payload).includes('RILLO_TEST_HIDDEN'))
     throw new Error(
       'Rebuild Rillo before testing. This version does not support offscreen windows.',
     )
@@ -29,7 +29,7 @@ export function testExecutable(packaged?: string) {
     return join(source, 'Contents/MacOS/Rillo')
   const base = resolve('dist', '.test-hosts.noindex')
   const id = createHash('sha256')
-    .update('folio-hidden-v1')
+    .update('rillo-hidden-v1')
     .update(source)
     .update(readFileSync(join(source, 'Contents/Info.plist')))
     .update(
@@ -57,7 +57,7 @@ export function testExecutable(packaged?: string) {
         '-replace',
         'CFBundleIdentifier',
         '-string',
-        'app.folio.hidden-tests',
+        'app.rillo.hidden-tests',
         plist,
       )
       run('/usr/bin/plutil', '-replace', 'CFBundleDisplayName', '-string', 'Rillo Tests', plist)

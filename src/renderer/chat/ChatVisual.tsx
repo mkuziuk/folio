@@ -60,7 +60,7 @@ export const ChatVisual = memo(function ChatVisual({ visual }: { visual: Visual 
       return
     }
     let live = true
-    void window.folio.visualURL(visual.html, visualLayout()).then(
+    void window.rillo.visualURL(visual.html, visualLayout()).then(
       (src) => {
         if (live) setURL(src)
       },

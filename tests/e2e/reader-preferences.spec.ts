@@ -271,3 +271,214 @@ test('keeps page numbers on one line beside long, nested chapter titles', async 
     expect(entry.startsTogether).toBe(true)
   }
 })
+
+test('scales the whole app with Settings and shortcuts without changing book or chat sizes', async ({
+  reader: r,
+}) => {
+  const scale = () =>
+    r.app.evaluate(({ BrowserWindow }) =>
+      Math.round(BrowserWindow.getAllWindows()[0].webContents.getZoomFactor() * 100),
+    )
+  const original = (await r.shelf()).settings
+  await r.page.keyboard.press('Control+=')
+  await expect.poll(scale).toBe(110)
+  await r.button('Settings').click()
+  await expect(r.label('App scale')).toHaveText('110%')
+  await r.page.keyboard.press('Control+Shift+=')
+  await expect(r.label('App scale')).toHaveText('120%')
+  await r.page.keyboard.press('Control+-')
+  await expect(r.label('App scale')).toHaveText('110%')
+  await r.button('Increase app scale').click()
+  await expect.poll(scale).toBe(120)
+  await r.restart()
+  await expect.poll(scale).toBe(120)
+  await r.pdf()
+  await r.button('Zoom in').click()
+  await r.button('Ask Codex').click()
+  await r.label('Question for Codex').fill('Keep this draft')
+  await r.page.keyboard.press('Control+0')
+  await expect.poll(scale).toBe(100)
+  await expect(r.button('Page zoom')).toHaveText('125%')
+  await expect(r.label('Question for Codex')).toHaveValue('Keep this draft')
+  const { bookSize, reader, chatFontSize } = original
+  expect((await r.shelf()).settings).toMatchObject({ bookSize, reader, chatFontSize })
+  await r.size(760, 540)
+  await r.button('Settings').click()
+  for (let i = 0; i < 5; i++) await r.page.keyboard.press('Control+=')
+  await expect(r.button('Increase app scale')).toBeDisabled()
+  await expect(r.button('Reset app scale')).toBeInViewport()
+  await r.button('Reset app scale').click()
+  await expect.poll(scale).toBe(100)
+})
+
+test('expands chat past 700 pixels to the whole window and restores the page from a citation', async ({
+  reader: r,
+}) => {
+  await r.pdf()
+  await r.button('Ask Codex').click()
+  await r.allowSpoilers()
+  await r.ask('Refine the partitions')
+  const divider = r.page.getByRole('separator', { name: 'Resize chat' })
+  const box = (await divider.boundingBox())!
+  await r.page.mouse.move(box.x + box.width / 2, 200)
+  await r.page.mouse.down()
+  await r.page.mouse.move(box.x + box.width / 2 - 460, 200, { steps: 4 })
+  await r.page.mouse.up()
+  await expect(divider).toHaveAttribute('aria-valuenow', '830')
+  await expect(r.button('Go to page')).toBeInViewport()
+  await divider.press('End')
+  await expect(divider).toHaveAttribute('aria-valuenow', '1280')
+  await expect(r.button('Close chat')).toBeInViewport()
+  await r.size(900, 600)
+  await expect(divider).toHaveAttribute('aria-valuenow', '900')
+  await r.button('Go to cited page 2').click()
+  await expect(r.page.locator('.chat-pane')).toBeHidden()
+  await expect(r.sheet(2)).toBeVisible()
+  await r.button('Ask Codex').click()
+  await expect(divider).toHaveAttribute('aria-valuenow', '900')
+  await divider.press('ArrowRight')
+  await expect(divider).toHaveAttribute('aria-valuenow', '880')
+  await divider.dblclick()
+  await expect(divider).toHaveAttribute('aria-valuenow', '370')
+  await expect(r.sheet(2)).toBeVisible()
+})
+
+test('pans an enlarged PDF first and turns once on the next swipe at the edge', async ({
+  reader: r,
+}) => {
+  await r.size(920, 660)
+  await r.pdf()
+  await expect(r.button('Lock horizontal position')).toHaveCount(0)
+  // Force permanent scrollbars even on Macs that hide them by default.
+  await r.page.addStyleTag({
+    content: `
+      .fixed-host { scrollbar-width: auto; scrollbar-color: auto }
+      .fixed-host::-webkit-scrollbar { width: 10px; height: 10px }
+    `,
+  })
+  await r.button('Page zoom').click()
+  await r.menu('300%').click()
+  const host = r.page.locator('.fixed-host')
+  const x = () => host.evaluate((el) => el.scrollLeft)
+  await expect.poll(x).toBeGreaterThan(40)
+  // The new horizontal bar reduces the height available for page fit.
+  // Let the reader finish its resize pass before starting the pan.
+  await host.evaluate(
+    () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+  )
+  const center = await x()
+  await r.page.mouse.move(400, 300)
+  await r.page.mouse.wheel(80, 0)
+  await expect.poll(x).toBeGreaterThan(center)
+  await r.page.mouse.wheel(1200, 0)
+  await expect
+    .poll(() => host.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft))
+    .toBeLessThan(2)
+  await expect(r.sheet(1)).toBeVisible()
+  // The next input starts a new trackpad gesture, beyond the momentum tail.
+  await r.page.waitForTimeout(200)
+  await r.page.mouse.wheel(130, 4)
+  await expect(r.sheet(2)).toBeVisible()
+  await expect
+    .poll(() =>
+      host.evaluate((el) => Math.round((el.scrollWidth - el.clientWidth) / 2) - el.scrollLeft),
+    )
+    .toBe(0)
+  await host.evaluate((el) => (el.scrollLeft = 0))
+  await r.page.mouse.wheel(-120, 0)
+  await expect(r.sheet(1)).toBeVisible()
+})
+
+test('locks the horizontal position across PDF swipes, scrolling, resize and restart', async ({
+  reader: r,
+}) => {
+  await r.size(920, 660)
+  await r.pdf()
+  await r.button('Page zoom').click()
+  await r.menu('300%').click()
+  const host = () => r.page.locator('.fixed-host')
+  const offset = () =>
+    host().evaluate((el) => Math.round((el.scrollLeft * 100) / (el.scrollWidth - el.clientWidth)))
+  await expect.poll(offset).toBe(50)
+  await host().evaluate((el) => (el.scrollLeft = (el.scrollWidth - el.clientWidth) / 4))
+  await r.button('Lock horizontal position').click()
+  await expect(r.button('Unlock horizontal position')).toHaveAttribute('aria-pressed', 'true')
+  await r.page.mouse.move(440, 300)
+  await r.page.mouse.wheel(0, 100)
+  await expect.poll(() => host().evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  await r.page.mouse.wheel(120, 10)
+  await expect(r.sheet(2)).toBeVisible()
+  await expect.poll(offset).toBe(25)
+  await r.page.mouse.wheel(-120, 0)
+  await expect(r.sheet(1)).toBeVisible()
+  await expect.poll(offset).toBe(25)
+  await r.restart()
+  await r.open('Harbor Almanac')
+  await expect(r.button('Unlock horizontal position')).toBeVisible()
+  await expect.poll(offset).toBe(25)
+  await r.size(850, 710)
+  await expect.poll(offset).toBe(25)
+  await r.button('Reading settings').click()
+  await r.button('Scroll').click()
+  await r.page.keyboard.press('Escape')
+  await expect.poll(offset).toBe(25)
+  await r.page.mouse.move(370, 300)
+  await r.page.keyboard.down('Shift')
+  await r.page.mouse.wheel(0, 100)
+  await r.page.keyboard.up('Shift')
+  await expect(r.button('Go to page')).toHaveText(/^2 of /)
+  await expect.poll(offset).toBe(25)
+  await r.button('Unlock horizontal position').click()
+  await expect.poll(offset).toBe(25)
+  await r.page.mouse.move(370, 300)
+  await r.page.mouse.wheel(-100, 0)
+  await expect.poll(offset).toBeLessThan(25)
+})
+
+test('accepts a single sideways touch on a locked page and ignores vertical or multi-touch gestures', async ({
+  reader: r,
+}) => {
+  await r.size(920, 660)
+  await r.pdf()
+  await r.button('Page zoom').click()
+  await r.menu('300%').click()
+  const host = r.page.locator('.fixed-host')
+  await expect
+    .poll(() => host.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeGreaterThan(50)
+  await host.evaluate((el) => (el.scrollLeft = 0))
+  await r.button('Lock horizontal position').click()
+  const swipe = (dx: number, dy: number, pinch = false) =>
+    host.evaluate(
+      (el, { dx, dy, pinch }) => {
+        const touch = (x: number, y: number, identifier = 1) =>
+          new Touch({ target: el, identifier, clientX: x, clientY: y })
+        const start = touch(400, 200)
+        el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [start] }))
+        if (pinch)
+          el.dispatchEvent(
+            new TouchEvent('touchstart', { bubbles: true, touches: [start, touch(370, 230, 2)] }),
+          )
+        el.dispatchEvent(
+          new TouchEvent('touchend', {
+            bubbles: true,
+            touches: [],
+            changedTouches: [touch(400 + dx, 200 + dy)],
+          }),
+        )
+      },
+      { dx, dy, pinch },
+    )
+  await swipe(-120, 10, true)
+  await swipe(-61, 120)
+  await expect(r.sheet(1)).toBeVisible()
+  await swipe(-120, 4)
+  await expect(r.sheet(2)).toBeVisible()
+  expect(await host.evaluate((el) => el.scrollLeft)).toBe(0)
+  await swipe(120, 4)
+  await expect(r.sheet(1)).toBeVisible()
+  await r.button('Unlock horizontal position').click()
+  await swipe(-120, 4)
+  await expect(r.sheet(1)).toBeVisible()
+})

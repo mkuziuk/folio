@@ -31,7 +31,12 @@ import {
 import { paragraphRange } from './paragraph'
 import './fixed.css'
 
-type Props = ViewProps & { source: FixedSource; zoom: FixedZoom; rotations: Record<number, number> }
+type Props = ViewProps & {
+  source: FixedSource
+  zoom: FixedZoom
+  rotations: Record<number, number>
+  horizontalLock?: number
+}
 type Geometry = PageSize & { page: number; left: number; top: number; rotation: number }
 type Sheet = {
   el: HTMLElement
@@ -117,6 +122,7 @@ class FixedLayout implements ViewPort {
   private find?: Citation
   private initialSize?: PageSize
   private previousKey = ''
+  private previousLock?: number
   private anchor = 0
   private lastReported = ''
 
@@ -138,11 +144,11 @@ class FixedLayout implements ViewPort {
     this.observer = new ResizeObserver(() => this.schedule())
     this.observer.observe(host)
     const id = props().book.id
-    const off = window.folio.onRecognitionPreview((event) => {
+    const off = window.rillo.onRecognitionPreview((event) => {
       if (event.id === id) this.applyOCR(event.page, event.lines)
     })
     this.listeners.signal.addEventListener('abort', off, { once: true })
-    void window.folio
+    void window.rillo
       .recognized(id)
       .then((pages) => {
         if (this.listeners.signal.aborted) return
@@ -199,10 +205,14 @@ class FixedLayout implements ViewPort {
   }
   layout(force = false) {
     if (!this.initialSize || !this.host.clientWidth || !this.host.clientHeight) return
-    const { settings, zoom, rotations } = this.props()
+    const { settings, zoom, rotations, horizontalLock } = this.props()
     const cw = this.host.clientWidth,
       ch = this.host.clientHeight
     const key = [cw, ch, settings.mode, zoom, JSON.stringify(rotations)].join('-')
+    // On systems with permanent scrollbars, unlocking can reduce the page
+    // height. Keep the old alignment through that one layout change.
+    const alignment = horizontalLock ?? this.previousLock ?? 0.5
+    this.previousLock = horizontalLock
     if (!force && key === this.previousKey) return
     this.previousKey = key
     // Loading a landscape page can introduce a horizontal scrollbar after a
@@ -262,7 +272,7 @@ class FixedLayout implements ViewPort {
         ? active.top + this.anchor * active.height - 12
         : this.anchor * active.height
       : 0
-    this.host.scrollLeft = Math.round((trackWidth - cw) / 2)
+    this.host.scrollLeft = Math.round((trackWidth - cw) * alignment)
     this.renderVisible()
     if (atEnd && active) {
       this.host.scrollTop = this.host.scrollHeight
@@ -367,7 +377,7 @@ class FixedLayout implements ViewPort {
           if (link.url) anchor.title = link.url
           anchor.onclick = (e) => {
             e.stopPropagation()
-            if (link.url) void window.folio.openLink(link.url).catch(this.props().error)
+            if (link.url) void window.rillo.openLink(link.url).catch(this.props().error)
             else if (link.page) this.props().follow({ page: link.page })
           }
           surface.append(anchor)
@@ -416,6 +426,12 @@ class FixedLayout implements ViewPort {
     })
   }
   private onScroll = () => {
+    // Hidden overflow still allows focus, selection or a script to pan a page.
+    const { horizontalLock } = this.props()
+    if (horizontalLock !== undefined) {
+      const target = Math.round((this.host.scrollWidth - this.host.clientWidth) * horizontalLock)
+      if (Math.abs(this.host.scrollLeft - target) > 1) this.host.scrollLeft = target
+    }
     cancelAnimationFrame(this.scrollFrame)
     this.scrollFrame = requestAnimationFrame(() => {
       if (!this.scroll) {
@@ -465,8 +481,8 @@ class FixedLayout implements ViewPort {
     const sheet = this.sheets.get(this.page)
     if (sheet?.loaded) this.drawFind(sheet)
   }
-  turn(direction: number) {
-    if (this.scroll) {
+  turn(direction: number, byPage = false) {
+    if (this.scroll && !byPage) {
       this.host.scrollBy({
         top: direction * Math.round(this.host.clientHeight * 0.9),
         behavior: scrollMotion(this.props().settings),
@@ -549,7 +565,7 @@ class FixedLayout implements ViewPort {
       const rotation = this.pageRotation(page)
       const data = await fixedImage(this.source, page, 2250, rotation)
       this.listeners.signal.throwIfAborted()
-      const lines = await window.folio.recognize(this.props().book.id, page, data, rotation)
+      const lines = await window.rillo.recognize(this.props().book.id, page, data, rotation)
       this.processed.add(page)
       this.applyOCR(page, lines)
       return lines.length
@@ -684,7 +700,11 @@ class FixedLayout implements ViewPort {
       this.drawMarks(sheet)
       const stored = this.find.boxes.find((b) => (b.page ?? this.page) === sheet.geometry.page)
       const box = stored && rotateBox(stored, sheet.geometry.rotation)
-      if (box && this.host.scrollWidth > this.host.clientWidth) {
+      if (
+        box &&
+        this.props().horizontalLock === undefined &&
+        this.host.scrollWidth > this.host.clientWidth
+      ) {
         this.host.scrollLeft =
           sheet.geometry.left +
           (box.x + box.w / 2) * sheet.geometry.width -
@@ -710,7 +730,7 @@ class FixedLayout implements ViewPort {
     }
     if (!target || target.end > index.text.length) return
     const range = index.range(target)
-    addHighlight('folio-find', [range])
+    addHighlight('rillo-find', [range])
     if (
       this.scroll ||
       this.host.scrollHeight > this.host.clientHeight ||
@@ -720,7 +740,7 @@ class FixedLayout implements ViewPort {
         h = this.host.getBoundingClientRect()
       if (r.top < h.top || r.bottom > h.bottom)
         this.host.scrollTop += r.top - h.top - h.height * 0.25
-      if (r.left < h.left || r.right > h.right)
+      if (this.props().horizontalLock === undefined && (r.left < h.left || r.right > h.right))
         this.host.scrollLeft += r.left - h.left - h.width * 0.25
     }
   }
@@ -728,7 +748,7 @@ class FixedLayout implements ViewPort {
     const boxes = this.find?.boxes
     this.find = undefined
     if (boxes) for (const sheet of this.sheets.values()) this.drawMarks(sheet)
-    CSS.highlights.delete('folio-find')
+    CSS.highlights.delete('rillo-find')
   }
   setMarks(marks: Mark[]) {
     this.marks = marks.filter((m) => m.type !== 'clip' && m.boxes?.length)
@@ -847,12 +867,13 @@ export function FixedView(props: Props) {
       port.current = layout.current = null
     }
   }, [source, port, current])
-  useLayoutEffect(() => layout.current?.layout(), [settings, zoom, rotations])
+  useLayoutEffect(() => layout.current?.layout(), [settings, zoom, rotations, props.horizontalLock])
   useLayoutEffect(() => layout.current?.setMarks(marks), [marks])
   return (
     <div
       ref={host}
       className="fixed-host"
+      data-horizontal-lock={props.horizontalLock !== undefined}
       data-book-content=""
       data-tint={settings.pdfTint}
       aria-label="Document pages"

@@ -419,7 +419,7 @@ export async function flowSource(
       }
       const destination = await resolve(href, section)
       if (destination) {
-        if (!destination.id) destination.id = 'folio-section-' + ++anchorId
+        if (!destination.id) destination.id = 'rillo-section-' + ++anchorId
         element.setAttribute('href', '#' + destination.id)
       }
     }

@@ -1,4 +1,4 @@
-export const isMac = typeof window !== 'undefined' && window.folio.platform() === 'darwin'
+export const isMac = typeof window !== 'undefined' && window.rillo.platform() === 'darwin'
 
 export function shortcutLabel(key: string) {
   if (isMac) return key

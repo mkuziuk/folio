@@ -2,7 +2,7 @@
 // Eviction, clearing site data and storage failures simply cost a fresh layout.
 type Measurements = { spans: number[]; chapters: number[] }
 type Record = Measurements & { key: string }
-const name = 'folio.pagination.v1'
+const name = 'rillo.pagination.v1'
 const capacity = 8
 
 function records(): Record[] {

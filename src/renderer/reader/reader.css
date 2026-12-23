@@ -359,6 +359,18 @@
   display: grid;
   place-items: center;
 }
+.chat-backdrop {
+  position: absolute;
+  inset: 0;
+  background: #17140b33;
+  z-index: 20;
+}
+.chat-overlay > :is(.chat-pane, .chat-loading) {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 21;
+  background: var(--surface);
+}
 @container (max-width:700px) {
   .reader-history button span {
     display: none;
@@ -374,8 +386,13 @@
   .ask-toggle span {
     display: none;
   }
-  .reader-bottom .finish-book {
+  .reader-bottom .finish-book,
+  .fixed-reader .book-page-label {
     display: none;
+  }
+  /* Leave room for the zoom group, even beside a four-digit page count. */
+  .fixed-reader .reader-bottom {
+    padding-right: 60px;
   }
 }
 @container (max-width:455px) {

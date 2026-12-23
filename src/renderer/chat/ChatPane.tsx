@@ -19,6 +19,7 @@ import {
   RefreshCcw,
   Search,
   ScanSearch,
+  Settings,
   Sparkles,
   TextQuote,
   Trash2,
@@ -26,7 +27,7 @@ import {
 } from 'lucide-react'
 import type { Book, Chat, Clip, Location, Mark, Message } from '../../shared/model'
 import type { ReadingState, ViewPort } from '../reader/viewer'
-import { chatPanelWidth } from '../reader/viewer'
+import { chatPanelWidth, minimumChatWidth } from '../reader/viewer'
 import { Busy, Confirm, IconButton, Logo, Modal, Pop, cx, useCurrent } from '../components/UI'
 import { useApp } from '../state'
 import { conversationMarkdown } from '../notes'
@@ -40,6 +41,9 @@ import './chat.css'
 
 export interface ChatProps {
   open: boolean
+  width: number
+  viewport: number
+  overlay: boolean
   close: () => void
   book: Book
   reading: ReadingState
@@ -122,7 +126,7 @@ function HistoryButton({
     setOpen(false)
     try {
       if (
-        await window.folio.exportNotes(
+        await window.rillo.exportNotes(
           book.id,
           conversationMarkdown(book, session.chat, session.messages),
           'chat',
@@ -332,7 +336,7 @@ function Changes({
   const undo = async () => {
     if (!current || !message.bookEditId) return
     try {
-      replace(await window.folio.undoBookEdit(message.bookId, message.bookEditId))
+      replace(await window.rillo.undoBookEdit(message.bookId, message.bookEditId))
       alert('Previous version restored')
     } catch (e) {
       error(e)
@@ -367,52 +371,64 @@ function Changes({
   )
 }
 
-function ResizeHandle({ width, save }: { width: number; save: (n: number) => void }) {
+function ResizeHandle({ width, viewport }: { width: number; viewport: number }) {
+  const { configure } = useApp()
   const [drag, setDrag] = useState<number>()
+  const start = useRef(0)
+  const save = (next: number) =>
+    configure({ chatWidth: next >= viewport ? 'full' : chatPanelWidth(next, viewport) })
+  const resize = (x: number) => {
+    const next = width + start.current - x
+    return x <= 8 || next >= viewport - 8 ? viewport : chatPanelWidth(next, viewport)
+  }
   return (
     <div
-      className={cx('chat-handle', drag !== undefined && 'resizing')}
+      className={cx('chat-handle', width === viewport && 'full', drag !== undefined && 'resizing')}
       role="separator"
       aria-label="Resize chat"
       tabIndex={0}
       aria-orientation="vertical"
-      aria-valuenow={width}
-      aria-valuemin={318}
-      aria-valuemax={chatPanelWidth()}
+      aria-valuenow={drag ?? width}
+      aria-valuemin={minimumChatWidth}
+      aria-valuemax={viewport}
       style={{ transform: drag === undefined ? undefined : 'translateX(' + (width - drag) + 'px)' }}
       onPointerDown={(e) => {
         if (e.button === 0) {
+          start.current = e.clientX
           e.currentTarget.setPointerCapture(e.pointerId)
           setDrag(width)
         }
       }}
       onPointerMove={(e) => {
-        if (drag !== undefined) setDrag(chatPanelWidth(window.innerWidth - e.clientX))
+        if (drag !== undefined) setDrag(resize(e.clientX))
       }}
       onPointerCancel={() => setDrag(undefined)}
       onPointerUp={(e) => {
         if (drag !== undefined) {
           setDrag(undefined)
-          save(chatPanelWidth(window.innerWidth - e.clientX))
+          if (e.clientX !== start.current) save(resize(e.clientX))
         }
       }}
       onDoubleClick={() => save(370)}
       onKeyDown={(e) => {
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-          e.preventDefault()
-          e.stopPropagation()
-          save(chatPanelWidth(width + (e.key === 'ArrowLeft' ? 20 : -20)))
-        }
+        if (e.key === 'Home') save(minimumChatWidth)
+        else if (e.key === 'End') save(viewport)
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+          save(width + (e.key === 'ArrowLeft' ? 20 : -20))
+        else return
+        e.preventDefault()
+        e.stopPropagation()
       }}
     />
   )
 }
 
 export default function ChatPane(props: ChatProps) {
-  const { book, open, close, reading, port, go, zoom, clips, setClips } = props
+  const { book, open, close, reading, port, go, zoom, clips, setClips, width, viewport, overlay } =
+    props
   const {
     library: { settings },
-    configure,
+    showSettings,
     alert,
   } = useApp()
   const [pendingReference, setPendingReference] = useState<AbortController>()
@@ -426,7 +442,6 @@ export default function ChatPane(props: ChatProps) {
   const { chat, messages, working, switching, connected, problem, ask } = session
   const { value, setValue, sharePage, setSharePage } = session.draft
   const [unpinned, setUnpinned] = useState(false)
-  const [windowWidth, setWindowWidth] = useState(innerWidth)
   const input = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const fileTask = useRef<AbortController | undefined>(undefined)
@@ -535,17 +550,11 @@ export default function ChatPane(props: ChatProps) {
     }
   }, [messages, deferred, streaming, session.liveReply, open])
   const lastQuestion = messages.findLast((m) => m.role === 'user')
-  const width = chatPanelWidth(settings.chatWidth, windowWidth)
   const bottom = () => {
     pin.current = true
     setUnpinned(false)
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }
-  useEffect(() => {
-    const resize = () => setWindowWidth(innerWidth)
-    window.addEventListener('resize', resize)
-    return () => window.removeEventListener('resize', resize)
-  }, [])
   useLayoutEffect(bottom, [chat?.id])
   useLayoutEffect(() => {
     if (open && pin.current) bottom()
@@ -635,8 +644,11 @@ export default function ChatPane(props: ChatProps) {
           <span>Images, PDFs, Word documents and text</span>
         </div>
       )}
-      <ResizeHandle width={width} save={(chatWidth) => configure({ chatWidth })} />
-      <div className="chat-top drag-region">
+      <ResizeHandle width={width} viewport={viewport} />
+      <div
+        className="chat-top drag-region"
+        style={{ '--chat-left': viewport - width + 'px' } as CSSProperties}
+      >
         <Sparkles className="accent" size={17} />
         <h2>Codex</h2>
         <span className="grow" />
@@ -649,6 +661,11 @@ export default function ChatPane(props: ChatProps) {
           <MessageSquarePlus size={17} />
         </IconButton>
         <HistoryButton session={session} choose={choose} book={book} />
+        {overlay && (
+          <IconButton label="Settings" side="bottom" shortcut="⌘," onClick={showSettings}>
+            <Settings size={17} />
+          </IconButton>
+        )}
         <IconButton label="Close chat" side="bottom" shortcut="⌘J" onClick={close}>
           <X size={18} />
         </IconButton>

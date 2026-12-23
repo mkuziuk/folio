@@ -657,7 +657,7 @@ export class Codex {
     await this.rpc(
       'initialize',
       {
-        clientInfo: { name: 'folio_reader', title: 'Rillo', version },
+        clientInfo: { name: 'rillo_reader', title: 'Rillo', version },
         capabilities: { experimentalApi: true, requestAttestation: false },
       },
       15000,

@@ -17,7 +17,7 @@ async function releases(r: ReaderApp, offlineFirst = false) {
 
 async function due(r: ReaderApp) {
   await r.page.evaluate(() => {
-    localStorage.setItem('folio.last-update-check', String(Date.now() - 86400000))
+    localStorage.setItem('rillo.last-update-check', String(Date.now() - 86400000))
     window.dispatchEvent(new Event('online'))
   })
 }
@@ -45,7 +45,7 @@ test('defaults to daily checks, keeps an opt-out across launches and can still c
   await releases(r)
   await due(r)
   await expect(r.page.locator('.shelf-update')).toBeVisible()
-  expect(await r.page.evaluate(() => window.folio.updateStatus())).toMatchObject({
+  expect(await r.page.evaluate(() => window.rillo.updateStatus())).toMatchObject({
     phase: 'idle',
     codex: { phase: 'idle' },
   })
@@ -80,7 +80,7 @@ test('cancels a stalled update check and ignores its late result', async ({ read
   await expect(r.page.locator('.software-update h3').first()).toHaveText('Checking for updates…')
   await r.button('Cancel').click()
   await expect(r.button('Check Again')).toBeVisible()
-  expect(await r.page.evaluate(() => window.folio.updateStatus())).toMatchObject({
+  expect(await r.page.evaluate(() => window.rillo.updateStatus())).toMatchObject({
     phase: 'idle',
     codex: { phase: 'idle' },
   })
@@ -96,9 +96,9 @@ test('announces a daily CLI update once, preserves the reminder and installs onl
   await expect(button).toHaveAccessibleName('Update · Codex CLI 0.179.0')
   await expect(r.page.getByRole('dialog')).toHaveCount(0)
   expect(await r.audit()).toEqual([])
-  const first = await r.page.evaluate(() => localStorage.getItem('folio.last-update-check'))
+  const first = await r.page.evaluate(() => localStorage.getItem('rillo.last-update-check'))
   await r.page.evaluate(() => window.dispatchEvent(new Event('online')))
-  expect(await r.page.evaluate(() => localStorage.getItem('folio.last-update-check'))).toEqual(
+  expect(await r.page.evaluate(() => localStorage.getItem('rillo.last-update-check'))).toEqual(
     first,
   )
   await r.restart()
@@ -160,7 +160,7 @@ test('combines app and CLI updates without covering the controls on a small scre
   // Exercise the same notification event for both products. Real signed
   // releases are covered separately by the native upgrade tests.
   await r.app.evaluate(({ BrowserWindow, app }) => {
-    BrowserWindow.getAllWindows()[0].webContents.send('folio:update-status', {
+    BrowserWindow.getAllWindows()[0].webContents.send('rillo:update-status', {
       current: app.getVersion(),
       kind: 'mac',
       phase: 'available',
@@ -185,11 +185,51 @@ test('combines app and CLI updates without covering the controls on a small scre
   await expect(r.page.locator('.toast')).toHaveCount(0)
 })
 
+test('keeps Linux installation and authorization retries inside Software Update', async ({
+  reader: r,
+}) => {
+  await r.size(760, 540)
+  const publish = (phase: string, detail?: string) =>
+    r.app.evaluate(
+      ({ BrowserWindow, app }, { phase, detail }) => {
+        BrowserWindow.getAllWindows()[0].webContents.send('rillo:update-status', {
+          current: app.getVersion(),
+          kind: 'deb',
+          phase,
+          detail,
+          latest: '2.0.0',
+          size: 125 * 1048576,
+          codex: { phase: 'available', current: '0.178.0', latest: '0.179.0' },
+        })
+      },
+      { phase, detail },
+    )
+  await publish('available')
+  await r.page.locator('.shelf-update').click()
+  await expect(r.button('Prepare Update')).toBeInViewport()
+  await publish('preparing')
+  await expect(r.button('Cancel')).toBeInViewport()
+  await publish('ready')
+  await expect(r.button('Install and Restart')).toBeInViewport({ ratio: 1 })
+  await expect(r.button('Show in Folder')).toHaveCount(0)
+  await publish('installing')
+  const modal = r.page.locator('.software-update')
+  await expect(modal).toContainText('Approve the system prompt')
+  await expect(r.button('Update Codex CLI')).toBeDisabled()
+  await r.page.keyboard.press('Escape')
+  await expect(modal).toBeVisible()
+  await publish('ready', 'Installation canceled.')
+  await expect(modal).toContainText('Installation canceled.')
+  await expect(r.button('Install and Restart')).toBeEnabled()
+  await r.button('Done').click()
+  await expect(modal).toHaveCount(0)
+})
+
 test('starts a background check on a new profile and skips the registry without Codex', async ({
   reader: r,
 }) => {
   await r.app.evaluate(({ app }) => {
-    process.env.FOLIO_CODEX = 'missing'
+    process.env.RILLO_CODEX = 'missing'
     const current = app.getVersion()
     globalThis.fetch = async (url) => {
       if (String(url) !== 'https://api.github.com/repos/mkuziuk/rillo/releases/latest')
@@ -197,11 +237,11 @@ test('starts a background check on a new profile and skips the registry without 
       return Response.json({ tag_name: 'v' + current, draft: false, prerelease: false })
     }
   })
-  await r.page.evaluate(() => localStorage.removeItem('folio.last-update-check'))
+  await r.page.evaluate(() => localStorage.removeItem('rillo.last-update-check'))
   await r.page.reload()
   await r.page.waitForSelector('.shelf-inner')
   await expect
-    .poll(() => r.page.evaluate(() => window.folio.updateStatus()), { timeout: 15000 })
+    .poll(() => r.page.evaluate(() => window.rillo.updateStatus()), { timeout: 15000 })
     .toMatchObject({
       phase: 'current',
       codex: { phase: 'missing' },

@@ -53,7 +53,7 @@ export async function packMarkdown(
   signal?: AbortSignal,
 ) {
   if ('archive' in scope) {
-    // Illustrated Markdown is already a private, uncompressed Folio
+    // Illustrated Markdown is already a private, uncompressed Rillo
     // package. Replace the text and retain the original image locations.
     // No archive paths are extracted to disk or resolved on the host.
     const reader = new ZipReader(new BlobReader(await openAsBlob(scope.archive)), {

@@ -310,7 +310,7 @@ test('links an ebook quote to its passage after narrowing the pane and changing 
   await r.go(1)
   await p.locator('.chat-answer .page-link').last().click()
   await expect(sentence).toBeInViewport()
-  await expect.poll(() => p.evaluate(() => CSS.highlights.has('folio-find'))).toBe(true)
+  await expect.poll(() => p.evaluate(() => CSS.highlights.has('rillo-find'))).toBe(true)
 })
 
 test('keeps book lookups bounded to the page as it was when the question was sent', async ({
@@ -539,7 +539,7 @@ test('reloads a saved picture on demand, reuses it and embeds the actual image i
   await r.open('Harbor Almanac')
   await expect(r.button('Close chat')).toBeVisible()
   const ref = r.page.locator('.chat-question .ref-button')
-  await expect(ref.locator('img')).toHaveAttribute('src', /^folio:\/\/app\/media\//)
+  await expect(ref.locator('img')).toHaveAttribute('src', /^rillo:\/\/app\/media\//)
   await ref.click()
   await expect
     .poll(() =>
@@ -562,7 +562,7 @@ test('reloads a saved picture on demand, reuses it and embeds the actual image i
         .catch(() => 0),
     )
     .toBe(2)
-  expect(await readFile(exportPath, 'utf8')).not.toContain('folio://')
+  expect(await readFile(exportPath, 'utf8')).not.toContain('rillo://')
 })
 
 test('keeps an interrupted reply with its book, restores the citation, and retries the same question once', async ({
@@ -714,7 +714,7 @@ test('attaches a search result without leaving the current page and highlights i
   await r.button('Go to cited page 2').click()
   await expect(r.sheet(2)).toBeVisible()
   await expect
-    .poll(() => p.evaluate(() => [...(CSS.highlights.get('folio-find') ?? [])][0]?.toString()))
+    .poll(() => p.evaluate(() => [...(CSS.highlights.get('rillo-find') ?? [])][0]?.toString()))
     .toBe('turquoise')
 })
 
@@ -794,5 +794,5 @@ test('streams only complete reply blocks, renders math and keeps final citations
   await r.button('Preview Codex quote').click()
   await expect(r.page.locator('.quoted-reply')).toHaveText('First paragraph. [p. 1]')
   await r.button('Show reply').click()
-  await expect.poll(() => r.page.evaluate(() => CSS.highlights.has('folio-reply'))).toBe(true)
+  await expect.poll(() => r.page.evaluate(() => CSS.highlights.has('rillo-reply'))).toBe(true)
 })

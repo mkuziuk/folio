@@ -126,7 +126,7 @@ function EditBook({ book, close }: { book: Book; close: () => void }) {
     if (!clean(title) || saving) return
     setSaving(true)
     try {
-      replace(await window.folio.editDetails(book.id, { title, author, cover: preview }))
+      replace(await window.rillo.editDetails(book.id, { title, author, cover: preview }))
       close()
     } catch (e) {
       setSaving(false)
@@ -148,7 +148,7 @@ function EditBook({ book, close }: { book: Book; close: () => void }) {
               type="button"
               className="text-btn"
               onClick={() =>
-                window.folio
+                window.rillo
                   .chooseCover()
                   .then((data) => {
                     if (data) setPreview(data)

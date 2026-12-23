@@ -53,6 +53,9 @@ export type MenuCommand =
   | 'notes'
   | 'newNote'
   | 'capture'
+  | 'increaseScale'
+  | 'decreaseScale'
+  | 'resetScale'
   | 'bigger'
   | 'smaller'
   | 'resetZoom'
@@ -63,7 +66,7 @@ type Watch<T> = (listener: (value: T) => void) => () => void
 export type ImportMetadata = { id: string; metadata: Meta }
 export type ImportOutcome = { book: Book } | { error: string }
 
-export interface Folio {
+export interface Rillo {
   platform(): string
   syncStatus(setup?: boolean): Promise<SyncStatus>
   syncAction(action: SyncAction): Promise<SyncStatus>
@@ -144,6 +147,6 @@ export interface Folio {
 }
 declare global {
   interface Window {
-    folio: Folio
+    rillo: Rillo
   }
 }

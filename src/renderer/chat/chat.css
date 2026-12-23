@@ -47,6 +47,9 @@
   font-size: 15px;
   font-weight: 600;
 }
+html:not(.native-titlebar) .chat-top {
+  padding-left: max(21px, 104px - var(--chat-left));
+}
 .chat-top > .icon-btn {
   width: 31px;
   height: 31px;
@@ -60,6 +63,12 @@
   -webkit-app-region: no-drag;
   touch-action: none;
   outline: none;
+}
+.chat-handle.full {
+  width: 16px;
+}
+.chat-handle.full::after {
+  right: 11px;
 }
 .chat-handle::after {
   content: '';
@@ -112,7 +121,7 @@
 .quote-reply:hover {
   background: color-mix(in srgb, var(--accent) 10%, var(--surface));
 }
-.chat-markdown ::highlight(folio-reply) {
+.chat-markdown ::highlight(rillo-reply) {
   background: color-mix(in srgb, var(--accent) 26%, transparent);
 }
 .chat-spinner,

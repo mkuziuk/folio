@@ -1,8 +1,8 @@
 import { isMac, shortcutLabel } from '../platform'
 import { BookOpen, ChevronRight, Monitor, Moon, Sun } from 'lucide-react'
-import { chatFontRange, defaultSettings, type Appearance } from '../../shared/model'
+import { appScaleRange, chatFontRange, defaultSettings, type Appearance } from '../../shared/model'
 import { useApp } from '../state'
-import { FontSizeControl, Modal, Row, Segment, Toggle } from './UI'
+import { SizeControl, Modal, Row, Segment, Toggle } from './UI'
 import { useState } from 'react'
 import { UpdateRow } from './Updates'
 import { SyncRow } from './LibrarySync'
@@ -34,6 +34,17 @@ export function Preferences({
             { value: 'system', label: 'System', icon: <Monitor size={15} /> },
           ]}
           onChange={(appearance) => configure({ appearance })}
+        />
+      </Row>
+      <Row label="App scale" description="Resize the whole app on this computer.">
+        <SizeControl
+          label="App scale"
+          value={settings.appScale}
+          {...appScaleRange}
+          unit="%"
+          shortcuts
+          reset={defaultSettings.appScale}
+          onChange={(appScale) => configure({ appScale })}
         />
       </Row>
       <Row
@@ -71,7 +82,7 @@ export function Preferences({
         >
           Aa
         </span>
-        <FontSizeControl
+        <SizeControl
           label="Chat font size"
           value={settings.chatFontSize}
           {...chatFontRange}
@@ -112,7 +123,8 @@ const shortcuts = [
   ['Go to page', '⌘ G'],
   ['App settings', '⌘ ,'],
   ['Reading settings', '⇧ ⌘ A'],
-  ['Increase or decrease size', '⌘ +   ⌘ −'],
+  ['Increase or decrease app scale', '⌘ +   ⌘ −'],
+  ['Reset app scale', '⌘ 0'],
   ['Table of contents', '⇧ ⌘ T'],
   ['Bookmark a page', '⌘ D'],
   ['Add note', '⌘ N'],
@@ -140,8 +152,17 @@ export function Guide({ onClose }: { onClose: () => void }) {
         in to ask about a detail.
       </p>
       <p>
-        Use Aa to adjust the page. Turn on Customize for this book to keep changes just for this
-        title. Open Settings beside Aa to change the chat font size in every book.
+        Use App scale in Settings to resize the whole window’s contents. Click the percentage to
+        return to 100%. Use Aa to adjust the page and turn on Customize for this book to keep
+        changes just for this title.
+      </p>
+      <p>
+        On a zoomed PDF, pan to an edge and swipe again to turn the page. Click the lock beside zoom
+        to keep your horizontal position while swiping between pages.
+      </p>
+      <p>
+        Drag the chat divider left to fill the window. Double-click it to restore the usual width.
+        Chat font size in Settings applies to every book.
       </p>
       <p>
         Notes use Markdown. Type $x^2$ for inline math or $$x^2$$ for a display equation. The
@@ -170,8 +191,9 @@ export function Guide({ onClose }: { onClose: () => void }) {
         and ask Codex to move an existing note to it.
       </p>
       <p>
-        Rillo remembers your shelf, each book’s chat, and whether you left Contents, Bookmarks or
-        Notes open.
+        Drag the left edge of chat to make room for a long equation or fill the window. Double-click
+        the divider to reset its width. Rillo remembers your shelf, each book’s chat, and whether
+        you left Contents, Bookmarks or Notes open.
       </p>
       <p>
         Choose Settings → Library Sync to keep a complete offline copy on another computer. Connect
@@ -203,7 +225,7 @@ function SampleAction({ onClose }: { onClose: () => void }) {
   const [confirm, setConfirm] = useState(false)
   const reset = async (show: boolean) => {
     try {
-      replace(await window.folio.resetSamples(show))
+      replace(await window.rillo.resetSamples(show))
       alert(show ? 'Starter books added' : 'Starter books removed')
       onClose()
     } catch (e) {

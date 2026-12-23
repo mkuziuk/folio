@@ -28,6 +28,9 @@
     color: var(--foreground);
     accent-color: var(--accent);
     scrollbar-width: thin;
+    /* A responsive SVG must measure at the same width before and after the
+       parent resizes the frame, even on desktops with classic scrollbars. */
+    scrollbar-gutter: stable;
     overflow-wrap: anywhere;
   }
   :where(*) {
@@ -79,7 +82,7 @@
   // Only signal size, first interaction and Escape. Never send input values.
   ;(() => {
     const root = document.documentElement
-    const send = (data) => parent.postMessage(data, 'folio://app')
+    const send = (data) => parent.postMessage(data, 'rillo://app')
     if (parent === window) return
     const keep = () => send({ type: 'interaction' })
     addEventListener('pointerdown', keep, { capture: true, once: true })
@@ -95,7 +98,7 @@
       true,
     )
     addEventListener('message', (event) => {
-      if (event.source !== parent || event.origin !== 'folio://app') return
+      if (event.source !== parent || event.origin !== 'rillo://app') return
       const { fontSize, dark } = event.data
       root.style.fontSize = fontSize + 'px'
       root.style.colorScheme = dark ? 'dark' : 'light'

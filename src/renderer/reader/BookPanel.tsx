@@ -370,7 +370,7 @@ function Notes({
       (m) => port.pageFor(m),
     )
     try {
-      if (await window.folio.exportNotes(book.id, body)) alert('Notes exported')
+      if (await window.rillo.exportNotes(book.id, body)) alert('Notes exported')
     } catch (e) {
       error(e)
     }

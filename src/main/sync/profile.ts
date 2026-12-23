@@ -1,5 +1,5 @@
 import type { SafeStorage } from 'electron'
-import { existsSync } from 'node:fs'
+import { lstatSync } from 'node:fs'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import type { SyncInterval } from '../../shared/sync'
 import type { Destination } from './remote'
@@ -29,35 +29,44 @@ export interface Profiles {
 export class ProtectedProfile implements Profiles {
   constructor(
     private file: string,
-    private storage?: SafeStorage,
+    private getStorage?: () => SafeStorage,
   ) {}
 
-  private async available() {
-    if (!this.storage || !(await this.storage.isAsyncEncryptionAvailable())) return false
-    return (
-      process.platform !== 'linux' ||
-      !['basic_text', 'unknown'].includes(this.storage.getSelectedStorageBackend())
+  private async secureStorage() {
+    const storage = this.getStorage?.()
+    if (!storage || !(await storage.isAsyncEncryptionAvailable())) return
+    if (
+      process.platform === 'linux' &&
+      ['basic_text', 'unknown'].includes(storage.getSelectedStorageBackend())
     )
+      return
+    return storage
   }
 
   async load() {
-    if (!existsSync(this.file)) return
-    if (!(await this.available())) throw new Error('Unlock your system keychain to resume sync.')
-    const { result, shouldReEncrypt } = await this.storage!.decryptStringAsync(
-      await readFile(this.file),
-    )
+    // Nothing in an ordinary reading session needs to initialize the OS
+    // credential store. Inspect the local profile before resolving Electron's
+    // native module, including when a failed copy left a directory or link.
+    const info = lstatSync(this.file, { throwIfNoEntry: false })
+    if (!info) return
+    if (!info.isFile() || !info.size) throw new Error('Invalid sync settings.')
+    const bytes = await readFile(this.file)
+    const storage = await this.secureStorage()
+    if (!storage) throw new Error('Unlock your system keychain to resume sync.')
+    const { result, shouldReEncrypt } = await storage.decryptStringAsync(bytes)
     const profile: Profile = JSON.parse(result)
     if (shouldReEncrypt) await this.save(profile)
     return profile
   }
 
   async save(profile: Profile) {
-    if (!(await this.available())) {
-      if (existsSync(this.file))
+    const storage = await this.secureStorage()
+    if (!storage) {
+      if (lstatSync(this.file, { throwIfNoEntry: false }))
         throw new Error('Unlock your system keychain to save sync settings.')
       return false
     }
-    const bytes = await this.storage!.encryptStringAsync(JSON.stringify(profile))
+    const bytes = await storage.encryptStringAsync(JSON.stringify(profile))
     const scratch = this.file + '.tmp'
     await writeFile(scratch, bytes, { mode: 0o600, flush: true })
     await rename(scratch, this.file)

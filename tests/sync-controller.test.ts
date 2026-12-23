@@ -318,6 +318,31 @@ describe('device setup', () => {
     expect(db.library.books).toHaveLength(1)
   })
 
+  it('avoids the credential store on ordinary launches, including after an update', async () => {
+    const file = join(root, 'Library Sync')
+    const resolve = vi.fn((): SafeStorage => {
+      throw Error('Unexpected credential request')
+    })
+    for (const name of ['fresh', 'reopened', 'updated']) {
+      const { controller } = start(database(name), new ProtectedProfile(file, resolve))
+      await controller.start()
+      controller.wake()
+      expect(controller.status().phase).toBe('off')
+      expect(controller.setup().phase).toBe('off')
+      controller.close()
+    }
+    await writeFile(file, '')
+    await expect(new ProtectedProfile(file, resolve).load()).rejects.toThrow(
+      'Invalid sync settings',
+    )
+    await rm(file)
+    await mkdir(file)
+    await expect(new ProtectedProfile(file, resolve).load()).rejects.toThrow(
+      'Invalid sync settings',
+    )
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
   it('keeps secrets out of unprotected files and handles a locked keyring without overwriting it', async () => {
     const path = join(root, 'config')
     const keys = new Keyring()
@@ -336,7 +361,9 @@ describe('device setup', () => {
         shouldReEncrypt: true,
       }),
     } as unknown as SafeStorage
-    const saved = new ProtectedProfile(path, storage)
+    const resolve = vi.fn(() => storage)
+    const saved = new ProtectedProfile(path, resolve)
+    expect(resolve).not.toHaveBeenCalled()
     expect(await saved.save(profile)).toBe(true)
     expect(await saved.load()).toEqual(profile)
     expect(storage.encryptStringAsync).toHaveBeenCalledTimes(2)

@@ -10,7 +10,6 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  renameSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -25,17 +24,17 @@ import { launch, seed, verify } from './updates/reader.mjs'
 assert.equal(process.platform, 'darwin')
 const input = resolve('release/.mac.noindex/Rillo.app')
 // Foundation normalizes /private/var to /var when resolving a test home.
-const work = mkdtempSync(join(tmpdir(), 'folio-handoff-')).replace(/^\/private\/var\//, '/var/')
+const work = mkdtempSync(join(tmpdir(), 'rillo-handoff-')).replace(/^\/private\/var\//, '/var/')
 const home = join(work, 'Test Home')
 const temp = join(home, 'tmp')
 const apps = join(home, 'Applications')
-const installed = join(apps, 'Folio.app')
-const binary = join(installed, 'Contents/MacOS/Folio')
+const installed = join(apps, 'Rillo.app')
+const binary = join(installed, 'Contents/MacOS/Rillo')
 const info = join(installed, 'Contents/Info.plist')
 const version = JSON.parse(readFileSync('package.json', 'utf8')).version
 const previous = '0.0.1'
 const asar = 'Contents/Resources/app.asar'
-const library = join(home, 'data/Folio.sqlite3')
+const library = join(home, 'data/Rillo.sqlite3')
 const observer = join(work, 'observe')
 const helper = join(work, 'helper')
 const lib = join(work, 'handoff.cjs')
@@ -48,27 +47,6 @@ const installedVersion = () =>
 async function installPrevious() {
   // Both Launch Services and Electron must actually report the older version.
   run('/usr/bin/ditto', input, installed)
-  // Simulate the original bundle path and executable as well as an older version.
-  renameSync(join(installed, 'Contents/MacOS/Rillo'), binary)
-  for (const key of ['CFBundleExecutable', 'CFBundleName', 'CFBundleDisplayName'])
-    run('/usr/bin/plutil', '-replace', key, '-string', 'Folio', info)
-  // Electron locates each helper using the product name. Recreate Folio's
-  // bundle layout so the old process can launch and be restored on failure.
-  const frameworks = join(installed, 'Contents/Frameworks')
-  for (const file of readdirSync(frameworks)) {
-    if (!file.startsWith('Rillo Helper') || !file.endsWith('.app')) continue
-    const name = file.slice(0, -4)
-    const old = name.replace('Rillo', 'Folio')
-    const app = join(frameworks, old + '.app')
-    renameSync(join(frameworks, file), app)
-    const macOS = join(app, 'Contents/MacOS')
-    renameSync(join(macOS, name), join(macOS, old))
-    const plist = join(app, 'Contents/Info.plist')
-    for (const key of ['CFBundleExecutable', 'CFBundleDisplayName'])
-      run('/usr/bin/plutil', '-replace', key, '-string', old, plist)
-    run('/usr/bin/plutil', '-replace', 'CFBundleName', '-string', 'Folio', plist)
-    run('/usr/bin/codesign', '--force', '--sign', '-', app)
-  }
   const contents = join(work, 'contents')
   extractAll(join(input, asar), contents)
   const pkg = join(contents, 'package.json')
@@ -94,8 +72,8 @@ async function installPrevious() {
 }
 
 async function roundtrip(failStartup) {
-  const stage = mkdtempSync(join(temp, 'Folio-update-'))
-  const replacement = join(stage, 'Folio.app')
+  const stage = mkdtempSync(join(temp, 'Rillo-update-'))
+  const replacement = join(stage, 'Rillo.app')
   run('/usr/bin/ditto', input, replacement)
   if (failStartup) {
     // A valid signed process can exit after Launch Services accepts it.
@@ -106,7 +84,7 @@ async function roundtrip(failStartup) {
       [
         'import Foundation',
         'let env = ProcessInfo.processInfo.environment',
-        'guard env["FOLIO_TEST_HIDDEN"] == "1", let home = env["HOME"] else { exit(9) }',
+        'guard env["RILLO_TEST_HIDDEN"] == "1", let home = env["HOME"] else { exit(9) }',
         'FileManager.default.createFile(atPath: home + "/failed-start", contents: nil)',
         'exit(42)',
       ].join('\n'),
@@ -124,13 +102,13 @@ async function roundtrip(failStartup) {
   }
   signing(replacement)
   writeFileSync(
-    join(stage, 'install-folio'),
+    join(stage, 'install-rillo'),
     [
       '#!/bin/bash',
       'exec 2>> "$HOME/helper.log"',
       'set -eu',
-      'export FOLIO_INSTALL_USER_ONLY=1 FOLIO_TEST_HIDDEN=1 CFFIXED_USER_HOME="$HOME"',
-      '[[ "$3" = "$HOME/Applications/Folio.app" && "$(dirname "$PWD")" = "$(cd "$HOME/tmp" && pwd -P)" ]]',
+      'export RILLO_INSTALL_USER_ONLY=1 RILLO_TEST_HIDDEN=1 CFFIXED_USER_HOME="$HOME"',
+      '[[ "$3" = "$HOME/Applications/Rillo.app" && "$(dirname "$PWD")" = "$(cd "$HOME/tmp" && pwd -P)" ]]',
       'exec "$HOME/../helper" "$@"',
     ].join('\n') + '\n',
     { mode: 0o700 },
@@ -142,7 +120,7 @@ async function roundtrip(failStartup) {
   try {
     assert.equal(state.current, previous)
     before = await seed(page)
-    const abandoned = mkdtempSync(join(temp, 'Folio-update-'))
+    const abandoned = mkdtempSync(join(temp, 'Rillo-update-'))
     copyFileSync(join(input, asar), join(abandoned, 'app.asar'))
     await app.evaluate(
       async (_, { lib, stage, installed, version, abandoned }) => {
@@ -159,9 +137,9 @@ async function roundtrip(failStartup) {
     await app.close()
   }
 
-  for (let i = 0; i < 700 && readdirSync(apps).some((n) => n.startsWith('.folio-install-')); i++)
+  for (let i = 0; i < 700 && readdirSync(apps).some((n) => n.startsWith('.rillo-install-')); i++)
     await pause(100)
-  assert.deepEqual(readdirSync(apps), ['Folio.app'])
+  assert.deepEqual(readdirSync(apps), ['Rillo.app'])
   const expected = failStartup ? previous : version
   assert.equal(installedVersion(), expected)
   if (failStartup) assert(existsSync(join(home, 'failed-start')))
@@ -198,7 +176,7 @@ async function roundtrip(failStartup) {
     run('/usr/bin/plutil', '-insert', 'LSUIElement', '-bool', 'true', info)
     run('/usr/bin/codesign', '--force', '--sign', '-', installed)
   }
-  const next = await launch(failStartup ? binary : join(installed, 'Contents/MacOS/Rillo'), home)
+  const next = await launch(binary, home)
   try {
     await verify(next.page, before, expected, 'mac')
   } finally {
@@ -207,12 +185,11 @@ async function roundtrip(failStartup) {
 }
 
 try {
-  for (const name of ['Folio', 'Rillo'])
-    assert.equal(
-      spawnSync('/usr/bin/pgrep', ['-x', name]).status,
-      1,
-      'Expected ' + name + ' to be closed',
-    )
+  assert.equal(
+    spawnSync('/usr/bin/pgrep', ['-x', 'Rillo']).status,
+    1,
+    'Expected Rillo to be closed',
+  )
   mkdirSync(temp, { recursive: true })
   mkdirSync(apps)
   await installPrevious()

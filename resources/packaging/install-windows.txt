@@ -1,6 +1,6 @@
 Rillo for Windows
 
-Extract the entire ZIP into a folder you own. Open Folio.exe from that
+Extract the entire ZIP into a folder you own. Open Rillo.exe from that
 folder. Keep the other files alongside it. For a Start menu shortcut and
 an uninstaller, use the matching Setup download instead.
 

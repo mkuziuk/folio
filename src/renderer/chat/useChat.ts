@@ -65,8 +65,8 @@ type Working = { status: string; answer: string; visuals?: ChatVisual[] }
 type Access = ReferenceFolder | FullAccess
 const revokeAccess = (grant: Access) =>
   'full' in grant
-    ? window.folio.disableFullAccess(grant.id)
-    : window.folio.disconnectReferenceFolder(grant.id)
+    ? window.rillo.disableFullAccess(grant.id)
+    : window.rillo.disconnectReferenceFolder(grant.id)
 
 function replyMessage(
   turn: ActiveTurn,
@@ -149,8 +149,8 @@ export function useChat(
     const version = openVersion.current
     try {
       const chosen = full
-        ? await window.folio.enableFullAccess(bookId, id)
-        : await window.folio.chooseReferenceFolder(bookId, id, remember)
+        ? await window.rillo.enableFullAccess(bookId, id)
+        : await window.rillo.chooseReferenceFolder(bookId, id, remember)
       if (!chosen) return
       if (version !== openVersion.current || active.current) {
         await revokeAccess(chosen)
@@ -163,7 +163,7 @@ export function useChat(
   }
   function disconnectAccess() {
     if (active.current) stop()
-    if (grant) void window.folio.forgetChatAccess(bookId, grant.chatId).catch(error)
+    if (grant) void window.rillo.forgetChatAccess(bookId, grant.chatId).catch(error)
     setGrant(undefined)
   }
   useEffect(() => {
@@ -188,7 +188,7 @@ export function useChat(
     setService(undefined)
     if (updating) return
     let live = true
-    window.folio
+    window.rillo
       .models()
       .then((status) => {
         if (live) setService(status)
@@ -220,7 +220,7 @@ export function useChat(
               title: clean(pending.current.value).slice(0, 100),
               updated: Date.now(),
             }
-            await window.folio.saveChat(unsent)
+            await window.rillo.saveChat(unsent)
             if (version !== openVersion.current) return
             setChats((old) => [unsent, ...old.filter((c) => c.id !== unsent.id)])
           }
@@ -228,9 +228,9 @@ export function useChat(
           if (version !== openVersion.current) return
         }
         selected.current = id
-        const history = next ? await window.folio.history(next.id) : []
+        const history = next ? await window.rillo.history(next.id) : []
         if (version !== openVersion.current) return
-        const state = await window.folio.openChatState(bookId, id)
+        const state = await window.rillo.openChatState(bookId, id)
         if (version !== openVersion.current) {
           if (state.grant) void revokeAccess(state.grant).catch(error)
           return
@@ -253,7 +253,7 @@ export function useChat(
 
   useEffect(() => {
     let live = true
-    window.folio
+    window.rillo
       .chats(bookId)
       .then((list) => {
         if (!live) return
@@ -279,7 +279,7 @@ export function useChat(
     if (!value || active.current) return
     const next = { ...target, title: value }
     try {
-      await window.folio.saveChat(next)
+      await window.rillo.saveChat(next)
       setChats((list) => list.map((c) => (c.id === next.id ? next : c)))
       if (chat?.id === next.id) setChat(next)
     } catch (e) {
@@ -291,7 +291,7 @@ export function useChat(
     if (active.current) return
     try {
       if (target.id === chat?.id) flush()
-      await window.folio.deleteChat(target.id)
+      await window.rillo.deleteChat(target.id)
       const list = chats.filter((c) => c.id !== target.id)
       setChats(list)
       if (target.id === chat?.id) {
@@ -330,12 +330,12 @@ export function useChat(
     const result = replyMessage(turn, bookId, text, event.type !== 'result')
     if (!result) return
     setMessages((old) => [...old, result])
-    void window.folio.saveMessage(result).catch(error)
+    void window.rillo.saveMessage(result).catch(error)
   }
   const receive = useCurrent(complete)
   useEffect(() => {
-    const off = window.folio.onChat((event) => receive.current(event))
-    const detach = window.folio.onTool(async (request) => {
+    const off = window.rillo.onChat((event) => receive.current(event))
+    const detach = window.rillo.onTool(async (request) => {
       const turn = active.current
       if (!turn || request.requestId !== turn.id || request.bookId !== bookId) return
       const { port, limit, contents, controller, images, anchors } = turn
@@ -400,7 +400,7 @@ export function useChat(
               onAction: () => app.openBook(revision),
             })
           }
-          if (active.current === turn) window.folio.answerTool(request.callId, { text, image })
+          if (active.current === turn) window.rillo.answerTool(request.callId, { text, image })
           return
         }
         if (tool.name === 'reference' || tool.name === 'attachment') {
@@ -412,7 +412,7 @@ export function useChat(
             if (clip?.kind !== 'file' || !doc) throw new Error('Choose an attached document.')
             const bytes =
               doc.bytes?.slice() ??
-              (await window.folio.chatDocument(bookId, turn.chatId, doc.hash!))
+              (await window.rillo.chatDocument(bookId, turn.chatId, doc.hash!))
             controller.signal.throwIfAborted()
             lookup = {
               name: 'reference' as const,
@@ -432,7 +432,7 @@ export function useChat(
               )
             else turn.referenceSources.push(source)
           })
-          if (active.current === turn) window.folio.answerTool(request.callId, result)
+          if (active.current === turn) window.rillo.answerTool(request.callId, result)
           return
         }
         if (!turn.sharing) return
@@ -445,10 +445,10 @@ export function useChat(
           anchors,
           record: (entry) => turn.lookups.push(entry),
         })
-        if (active.current === turn) window.folio.answerTool(request.callId, result)
+        if (active.current === turn) window.rillo.answerTool(request.callId, result)
       } catch (e) {
         if (active.current === turn)
-          window.folio.answerTool(request.callId, {
+          window.rillo.answerTool(request.callId, {
             text: 'Rillo could not complete this request. ' + errorMessage(e),
             error: true,
           })
@@ -459,9 +459,9 @@ export function useChat(
       if (!turn) return
       active.current = undefined
       turn.controller.abort()
-      if (turn.sent) void window.folio.stop(turn.id).catch(() => {})
+      if (turn.sent) void window.rillo.stop(turn.id).catch(() => {})
       const partial = replyMessage(turn, bookId, turn.answer, true, true)
-      if (partial) void window.folio.saveMessage(partial).catch(error)
+      if (partial) void window.rillo.saveMessage(partial).catch(error)
     }
     window.addEventListener('beforeunload', leave)
     return () => {
@@ -476,7 +476,7 @@ export function useChat(
     const turn = active.current
     if (!turn) return
     if (turn.sent) {
-      void window.folio.stop(turn.id).catch(error)
+      void window.rillo.stop(turn.id).catch(error)
       return
     }
     // During page capture there is no new message to retry. Keep the draft
@@ -634,8 +634,8 @@ export function useChat(
         id: crypto.randomUUID(),
         time: now,
       }
-      if (retry) await window.folio.saveChat(next)
-      const saved = retry ?? (await window.folio.saveMessage(user, next))
+      if (retry) await window.rillo.saveChat(next)
+      const saved = retry ?? (await window.rillo.saveMessage(user, next))
       if (!retry && saved.clips) request.clips = saved.clips
       if (turn !== active.current) return
       if (!draft.options) draft.setOptions(options)
@@ -645,7 +645,7 @@ export function useChat(
       onSent()
       setWorking({ answer: '', status: 'Thinking…' })
       turn.sent = true
-      await window.folio.ask(request)
+      await window.rillo.ask(request)
     } catch (e) {
       if (turn !== active.current) return
       if (turn.sent) complete({ id: turn.id, type: 'error', text: errorMessage(e) })

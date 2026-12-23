@@ -27,8 +27,8 @@ import {
 import { Updates } from './updates/controller'
 import { CodexUpdates } from './updates/codex'
 import { updateKind } from './updates/release'
+import { relaunchLinux } from './updates/linux'
 import { installedMac } from './updates/mac'
-import { hasDebInstaller } from './updates/linux'
 import { launchDocuments } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
@@ -42,23 +42,24 @@ import { randomUUID } from 'node:crypto'
 import { WritingSession } from './writing'
 import { FolderGrant } from './referenceFolder'
 import { clamp, supportedExtensions, type OCRLine } from '../shared/model'
-import type { MenuCommand, Folio } from '../shared/api'
+import type { MenuCommand, Rillo } from '../shared/api'
 
 // The UI test harness supplies a separate profile and an agent app bundle.
 // Keep every launch path, including Finder events, invisible during testing.
-const hiddenTest = process.env.FOLIO_TEST_HIDDEN === '1' && !!process.env.FOLIO_USER_DATA
+const hiddenTest = process.env.RILLO_TEST_HIDDEN === '1' && !!process.env.RILLO_USER_DATA
 if (hiddenTest && process.platform === 'darwin') app.setActivationPolicy('accessory')
 const isMac = process.platform === 'darwin'
 app.setName('Rillo')
-if (process.platform === 'win32') app.setAppUserModelId('app.folio.reader')
-// Keep the original profile, database and renderer origin across the rename.
-const home = process.env.FOLIO_USER_DATA || join(app.getPath('appData'), 'Folio Reader')
+if (process.platform === 'win32') app.setAppUserModelId('app.rillo.reader')
+// Electron uses this desktop file's ID for both Wayland app_id and X11 WM_CLASS.
+if (process.platform === 'linux') app.setDesktopName('app.rillo.reader.desktop')
+const home = process.env.RILLO_USER_DATA || join(app.getPath('appData'), 'Rillo Reader')
 mkdirSync(home, { recursive: true, mode: 0o700 })
 app.setPath('userData', home)
 const assets = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'dist')
 const renderer = join(app.getAppPath(), 'dist', 'renderer')
 const storeBounds = join(home, 'window.json')
-const origin = 'folio://app'
+const origin = 'rillo://app'
 let win: BrowserWindow | null = null
 let iconDark: boolean | undefined
 let storage: Storage
@@ -88,7 +89,7 @@ let importQueue = Promise.resolve()
 protocol.registerSchemesAsPrivileged([
   { scheme: visualScheme, privileges: { standard: true } },
   {
-    scheme: 'folio',
+    scheme: 'rillo',
     privileges: {
       standard: true,
       secure: true,
@@ -179,7 +180,7 @@ async function localResource(request: Request) {
 }
 
 function send(name: string, payload: unknown) {
-  if (win && !win.isDestroyed()) win.webContents.send('folio:' + name, payload)
+  if (win && !win.isDestroyed()) win.webContents.send('rillo:' + name, payload)
 }
 function command(id: MenuCommand) {
   send('menu', id)
@@ -248,9 +249,13 @@ function installMenus() {
           item('Ask Codex', 'chat', 'CommandOrControl+J'),
           item('Reading Settings', 'readerSettings', 'CommandOrControl+Shift+A'),
           line,
-          item('Increase Size', 'bigger', 'CommandOrControl+='),
-          item('Decrease Size', 'smaller', 'CommandOrControl+-'),
-          item('Actual Size', 'resetZoom', 'CommandOrControl+0'),
+          item('Increase App Scale', 'increaseScale', 'CommandOrControl+='),
+          item('Decrease App Scale', 'decreaseScale', 'CommandOrControl+-'),
+          item('Reset App Scale', 'resetScale', 'CommandOrControl+0'),
+          line,
+          item('Increase Content Size', 'bigger'),
+          item('Decrease Content Size', 'smaller'),
+          item('Reset Content Size', 'resetZoom'),
           line,
           { role: 'togglefullscreen' },
           ...(!app.isPackaged
@@ -275,6 +280,15 @@ function installMenus() {
   )
 }
 
+function positionWindowButtons(inReader = !!reading) {
+  if (!isMac || !win) return
+  // The native controls stay 14 points tall as the two header heights scale.
+  const scale = storage.library.settings.appScale / 100
+  win.setWindowButtonPosition({
+    x: Math.min(21, Math.round(56 * scale) - 35),
+    y: Math.round((inReader ? 22 : 28) * scale) - 7,
+  })
+}
 function readBounds() {
   const defaults = { width: 1280, height: 875 }
   try {
@@ -306,9 +320,10 @@ function createWindow() {
     titleBarStyle: isMac ? 'hiddenInset' : 'default',
     trafficLightPosition: isMac ? { x: 21, y: 21 } : undefined,
     autoHideMenuBar: !isMac,
-    icon: process.platform === 'linux' || !app.isPackaged ? join(assets, 'Rillo.png') : undefined,
+    icon: !isMac || !app.isPackaged ? join(assets, 'Rillo.png') : undefined,
     fullscreenable: true,
     webPreferences: {
+      zoomFactor: storage.library.settings.appScale / 100,
       preload: join(__dirname, '../preload/index.cjs'),
       sandbox: true,
       contextIsolation: true,
@@ -348,7 +363,12 @@ function createWindow() {
     w.once('ready-to-show', () => {
       if (!w.isDestroyed()) w.show()
     })
-  w.on('close', () => {
+  w.on('close', (event) => {
+    // Let the authorized installer finish before retiring its staged file.
+    if (updates?.installingLinux) {
+      event.preventDefault()
+      return
+    }
     try {
       const { width, height } = w.getNormalBounds()
       writeFileSync(storeBounds, JSON.stringify({ width, height }))
@@ -385,7 +405,7 @@ function checkSource(e: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) {
 // Retain paths here until that queue is ready, so stopping one job never
 // discards files from the next one.
 function ingest() {
-  if (!ready || !pending.length || incomingSent) return
+  if (!ready || !pending.length || incomingSent || updates?.installingLinux) return
   incomingSent = true
   send('incoming', undefined)
 }
@@ -398,6 +418,7 @@ function serializeImport<T>(task: () => Promise<T>) {
   return result
 }
 function importPaths(paths: string[]) {
+  if (updates?.installingLinux) throw new Error('Wait for Rillo to restart before adding books.')
   const controller = new AbortController()
   importController = controller
   let last = 0
@@ -426,8 +447,8 @@ function detachImports() {
 }
 type AsyncApi = {
   [
-    K in keyof Folio as Folio[K] extends (...args: never[]) => Promise<unknown> ? K : never
-  ]: Folio[K]
+    K in keyof Rillo as Rillo[K] extends (...args: never[]) => Promise<unknown> ? K : never
+  ]: Rillo[K]
 }
 function writingGrant(bookId: string, chatId: string) {
   return codex.enableWriting(
@@ -447,7 +468,7 @@ function librarySync() {
     store: storage.sync,
     profiles: new ProtectedProfile(
       join(home, 'Library Sync'),
-      hiddenTest ? undefined : safeStorage,
+      hiddenTest ? undefined : () => safeStorage,
     ),
     suggested,
     choose: async (useKoofr) => {
@@ -494,7 +515,7 @@ const syncWrites = new Set([
 ])
 
 function installHandlers() {
-  const actions: Omit<AsyncApi, 'drop'> & { drop: (paths: string[]) => ReturnType<Folio['drop']> } =
+  const actions: Omit<AsyncApi, 'drop'> & { drop: (paths: string[]) => ReturnType<Rillo['drop']> } =
     {
       updateStatus: async () => updateSnapshot(),
       syncStatus: async (setup) => {
@@ -518,7 +539,12 @@ function installHandlers() {
       updateApp: (action) => updates.run(action),
       library: async () => storage.library,
       update: async (a) => {
+        const scale = storage.library.settings.appScale
         storage.update(a)
+        if (win && storage.library.settings.appScale !== scale) {
+          win.webContents.setZoomFactor(storage.library.settings.appScale / 100)
+          positionWindowButtons()
+        }
         if (a.type === 'settings' || a.type === 'remove') tablet.libraryChanged()
       },
       choose: async (directory = false) => {
@@ -543,6 +569,7 @@ function installHandlers() {
       drop: importPaths,
       takeIncoming: () => {
         incomingSent = false
+        if (updates.installingLinux) return Promise.resolve([])
         return importPaths(pending.splice(0))
       },
       cancelImport,
@@ -693,13 +720,15 @@ function installHandlers() {
       stop: async (id) => codex.stop(id),
       capture: async (rect) => {
         const [width, height] = focused().getContentSize()
-        const x = clamp(Math.round(rect.x), 0, width - 1),
-          y = clamp(Math.round(rect.y), 0, height - 1)
+        // The selection uses CSS pixels. Electron captures window coordinates.
+        const factor = focused().webContents.getZoomFactor()
+        const x = clamp(Math.round(rect.x * factor), 0, width - 1),
+          y = clamp(Math.round(rect.y * factor), 0, height - 1)
         const image = await focused().webContents.capturePage({
           x,
           y,
-          width: clamp(Math.round(rect.width), 1, width - x),
-          height: clamp(Math.round(rect.height), 1, height - y),
+          width: clamp(Math.round(rect.width * factor), 1, width - x),
+          height: clamp(Math.round(rect.height * factor), 1, height - y),
         })
         const jpeg = image.getSize().width > 1800 ? image.resize({ width: 1800 }) : image
         return 'data:image/jpeg;base64,' + jpeg.toJPEG(92).toString('base64')
@@ -738,7 +767,7 @@ function installHandlers() {
     }
   for (const [name, fn] of Object.entries(actions)) {
     const method = fn as (...args: unknown[]) => Promise<unknown>
-    ipcMain.handle('folio:' + name, (e, ...args) => {
+    ipcMain.handle('rillo:' + name, (e, ...args) => {
       checkSource(e)
       const result = method(...args)
       if (!syncWrites.has(name)) return result
@@ -748,18 +777,18 @@ function installHandlers() {
       })
     })
   }
-  ipcMain.on('folio:sync-reading', (e, book) => {
+  ipcMain.on('rillo:sync-reading', (e, book) => {
     checkSource(e)
     if (typeof book !== 'string') return
     const previous = reading
     reading = book
     if (previous && previous !== book) sync.changed(true)
   })
-  ipcMain.on('folio:tool-result', (e, id, result) => {
+  ipcMain.on('rillo:tool-result', (e, id, result) => {
     checkSource(e)
     codex.answer(id, result)
   })
-  ipcMain.on('folio:appearance', (e, dark, reading) => {
+  ipcMain.on('rillo:appearance', (e, dark, reading) => {
     checkSource(e)
     if (win && typeof dark === 'boolean' && iconDark !== dark) {
       const icon = join(assets, dark ? 'Rillo-dark.png' : 'Rillo.png')
@@ -768,19 +797,18 @@ function installHandlers() {
       iconDark = dark
     }
     win?.setBackgroundColor(dark ? '#1e1e1c' : '#faf9f7')
-    // Center the native buttons in the 44 px reader and 56 px shelf headers.
-    if (isMac) win?.setWindowButtonPosition({ x: 21, y: reading ? 15 : 21 })
+    positionWindowButtons(reading)
   })
-  ipcMain.on('folio:ready', (e) => {
+  ipcMain.on('rillo:ready', (e) => {
     checkSource(e)
     ready = true
     // The new renderer has opened the library. Only now can the native
     // updater retire the previous bundle, even if Launch Services returned early.
-    const launch = process.env.FOLIO_UPDATE_ID
+    const launch = process.env.RILLO_UPDATE_ID
     if (isMac && launch && /^[0-9A-F-]{36}$/.test(launch)) {
-      delete process.env.FOLIO_UPDATE_ID
+      delete process.env.RILLO_UPDATE_ID
       systemPreferences.postNotification(
-        'app.folio.reader.ready.' + launch,
+        'app.rillo.reader.ready.' + launch,
         { pid: process.pid, version: app.getVersion() },
         true,
       )
@@ -816,21 +844,21 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     storage = new Storage(home, join(assets, 'shelf'))
     // Tests stay on loopback unless one specific LAN device is selected.
-    const peer = hiddenTest ? process.env.FOLIO_TEST_TABLET_PEER || '127.0.0.1' : undefined
+    const peer = hiddenTest ? process.env.RILLO_TEST_TABLET_PEER || '127.0.0.1' : undefined
     tablet = new TabletNotes(
       storage,
       join(__dirname, 'tablet'),
       (event) => send('tablet', event),
       peer,
     )
-    if (hiddenTest && process.env.FOLIO_TEST_STARTERS === '1') storage.samplesVisible(true)
+    if (hiddenTest && process.env.RILLO_TEST_STARTERS === '1') storage.samplesVisible(true)
     codex = new Codex(
       join(home, 'Reading Room'),
       (event) => send('chat', event),
       (request) => send('tool', request),
       previewVisual,
     )
-    protocol.handle('folio', localResource)
+    protocol.handle('rillo', localResource)
     protocol.handle(visualScheme, visualResource)
     session.defaultSession.setPermissionRequestHandler((_, permission, cb, details) =>
       cb(details.isMainFrame && permission === 'clipboard-sanitized-write'),
@@ -844,31 +872,40 @@ if (!app.requestSingleInstanceLock()) {
         cb({ cancel: !isVisualURL(details.url) })
         return
       }
-      cb({ cancel: !/^(folio:|data:|blob:|devtools:|chrome-extension:)/.test(details.url) })
+      cb({ cancel: !/^(rillo:|data:|blob:|devtools:|chrome-extension:)/.test(details.url) })
     })
     const portable =
       process.platform === 'win32'
         ? existsSync(join(dirname(process.execPath), 'INSTALL.txt'))
-        : process.execPath !== '/opt/folio/Folio'
+        : process.execPath !== '/opt/rillo/Rillo'
     updates = new Updates({
       kind: updateKind(process.platform, portable),
       current: app.getVersion(),
       arch: process.arch,
       macTarget: app.isPackaged && !hiddenTest ? installedMac(process.execPath) : undefined,
-      downloads: () => app.getPath('downloads'),
-      status: publishUpdates,
+      linuxTarget:
+        process.platform === 'linux' && app.isPackaged && !hiddenTest
+          ? process.execPath
+          : undefined,
+      downloads: () =>
+        process.platform === 'linux' ? join(home, 'Updates') : app.getPath('downloads'),
+      status: (state) => {
+        publishUpdates()
+        // Resume opening documents if authorization was canceled or failed.
+        if (state.phase === 'ready' || state.phase === 'error') ingest()
+      },
       busy: () => !!importController || codex.busy || codexUpdates.installing,
       open: async (file) => {
         if (hiddenTest) return 'Blocked in tests'
-        if (process.platform === 'linux' && !(await hasDebInstaller(file)))
-          return 'No DEB installer'
         return shell.openPath(file)
       },
       reveal: (file) => {
         if (!hiddenTest) shell.showItemInFolder(file)
       },
-      quit: () => {
-        if (!hiddenTest) app.quit()
+      quit: async () => {
+        if (hiddenTest) return
+        if (process.platform === 'linux') await relaunchLinux(process.execPath, pending)
+        app.quit()
       },
     })
     codexUpdates = new CodexUpdates({

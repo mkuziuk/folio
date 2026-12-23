@@ -85,7 +85,7 @@ function CodexSummary({ state, disabled }: { state: CodexUpdateState; disabled: 
           <button
             className="btn toned"
             disabled={disabled}
-            onClick={() => void window.folio.updateCodex('install').catch(error)}
+            onClick={() => void window.rillo.updateCodex('install').catch(error)}
           >
             Update Codex CLI
           </button>
@@ -94,7 +94,7 @@ function CodexSummary({ state, disabled }: { state: CodexUpdateState; disabled: 
           <button
             className="text-btn update-guide"
             onClick={() =>
-              void window.folio.openLink('https://developers.openai.com/codex/cli/').catch(error)
+              void window.rillo.openLink('https://developers.openai.com/codex/cli/').catch(error)
             }
           >
             Installation guide <ArrowUpRight size={14} />
@@ -114,7 +114,7 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
   } = useApp()
   const { state } = useUpdates()
   const checked = useRef(false)
-  const run = (action: UpdateAction) => void window.folio.updateApp(action).catch(error)
+  const run = (action: UpdateAction) => void window.rillo.updateApp(action).catch(error)
   useEffect(() => {
     if (!state || checked.current) return
     checked.current = true
@@ -125,15 +125,17 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
   const kind = state?.kind ?? 'mac'
   const version = 'Rillo ' + (state?.latest ?? state?.current ?? '')
   const size = state?.size ? Math.ceil(state.size / 1048576) + ' MB' : ''
-  const archive = kind === 'zip' || kind === 'tar'
+  const linux = kind === 'tar' || kind === 'deb'
+  const restart = kind === 'mac' || linux
+  const applying = linux && phase === 'installing'
   const title = {
     idle: 'Rillo',
     checking: 'Checking for updates…',
     current: 'Rillo is up to date',
     available: version + ' is available',
-    preparing: kind === 'mac' ? 'Preparing ' + version : 'Downloading ' + version,
+    preparing: restart ? 'Preparing ' + version : 'Downloading ' + version,
     ready: version + ' is ready',
-    installing: kind === 'mac' ? 'Preparing to restart…' : 'Opening the update…',
+    installing: restart ? 'Installing ' + version + '…' : 'Opening the update…',
     error: 'Rillo update unavailable',
   }[phase]
   const detail =
@@ -145,27 +147,22 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
       available:
         kind === 'mac'
           ? 'Build on this Mac with Apple’s Command Line Tools. You can keep reading.'
-          : 'Download the ' +
-            {
-              setup: 'Windows installer',
-              zip: 'portable ZIP',
-              deb: 'Debian package',
-              tar: 'Linux archive',
-            }[kind] +
-            ' (' +
-            size +
-            ') to Downloads.',
+          : linux
+            ? 'Prepare the update (' + size + ') while you keep reading.'
+            : 'Download the ' +
+              (kind === 'setup' ? 'Windows installer' : 'portable ZIP') +
+              ' (' +
+              size +
+              ') to Downloads.',
       preparing: 'Preparing the update…',
-      ready:
-        kind === 'mac'
-          ? 'Restart to install the update. Your books and notes will stay in place.'
-          : kind === 'setup'
-            ? 'Rillo will quit when Windows opens Setup. Follow the installer to finish.'
-            : kind === 'deb'
-              ? 'Install with your package manager, then reopen Rillo.'
-              : 'Quit Rillo and extract the archive into a new folder. Your library stays on this device.',
-      installing:
-        kind === 'setup'
+      ready: restart
+        ? 'Install and restart Rillo. Your books and notes will stay in place.'
+        : kind === 'setup'
+          ? 'Rillo will quit when Windows opens Setup. Follow the installer to finish.'
+          : 'Quit Rillo and extract the archive into a new folder. Your library stays on this device.',
+      installing: linux
+        ? 'Approve the system prompt if it appears. Rillo will reopen automatically.'
+        : kind === 'setup'
           ? 'Check for a Windows security prompt. Rillo stays open if you cancel.'
           : 'Please wait a moment.',
       error: 'Please try again.',
@@ -175,16 +172,20 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
   const installing = phase === 'installing' || cli.phase === 'installing'
   const retry = phase === 'error' || cli.phase === 'error'
   const progress = state?.progress
-  const install =
-    kind === 'mac'
-      ? 'Install and Restart'
-      : kind === 'setup'
-        ? 'Open Setup and Quit'
-        : kind === 'deb'
-          ? 'Open Installer'
-          : 'Show in Folder'
+  const install = restart
+    ? 'Install and Restart'
+    : kind === 'setup'
+      ? 'Open Setup and Quit'
+      : 'Show in Folder'
   return (
-    <Modal title="Software Update" className="software-update" onClose={onClose}>
+    <Modal
+      title="Software Update"
+      className="software-update"
+      hideClose={applying}
+      onClose={() => {
+        if (!applying) onClose()
+      }}
+    >
       <section className="update-summary" aria-label="Rillo">
         <div className="update-symbol">
           {phase === 'checking' || preparing || phase === 'installing' ? (
@@ -211,7 +212,7 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
           )}
           {phase === 'available' && (
             <button className="btn primary" onClick={() => run('prepare')}>
-              {kind === 'mac' ? 'Prepare Update' : 'Download Update'}
+              {restart ? 'Prepare Update' : 'Download Update'}
             </button>
           )}
           {phase === 'ready' && (
@@ -223,7 +224,7 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
               >
                 {install}
               </button>
-              {!archive && kind !== 'mac' && (
+              {kind === 'setup' && (
                 <button className="btn toned" onClick={() => run('reveal')}>
                   <FolderOpen size={15} /> Show in Folder
                 </button>
@@ -250,7 +251,7 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
             onClick={() => {
               if (phase === 'checking' || preparing) run('cancel')
               // The two "checking" notifications arrive separately.
-              if (checking) void window.folio.updateCodex('cancel').catch(error)
+              if (checking) void window.rillo.updateCodex('cancel').catch(error)
             }}
           >
             Cancel
@@ -265,9 +266,11 @@ export function SoftwareUpdate({ onClose }: { onClose: () => void }) {
             </button>
           )
         )}
-        <button className="btn toned" onClick={onClose}>
-          {preparing || installing ? 'Keep Reading' : 'Done'}
-        </button>
+        {!applying && (
+          <button className="btn toned" onClick={onClose}>
+            {preparing || installing ? 'Keep Reading' : 'Done'}
+          </button>
+        )}
       </div>
     </Modal>
   )

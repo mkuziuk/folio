@@ -3,11 +3,11 @@ import AppKit
 import Foundation
 
 let target = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
-let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "app.folio.reader")
+let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "app.rillo.reader")
 let matches = apps.filter { $0.bundleURL?.resolvingSymlinksInPath().path == target.path }
 guard matches.count == 1, let app = matches.first, !app.isTerminated,
       let executable = Bundle(url: target)?.executableURL?.resolvingSymlinksInPath(),
-      ["Rillo", "Folio"].contains(executable.lastPathComponent),
+      executable.lastPathComponent == "Rillo",
       executable == target.appendingPathComponent("Contents/MacOS/" + executable.lastPathComponent),
       app.executableURL?.resolvingSymlinksInPath() == executable
 else { exit(2) }

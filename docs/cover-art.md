@@ -1,12 +1,14 @@
 # Starter cover artwork
 
-Nine illustrations were made for the Rillo starter shelf with the built-in image generation tool. The tenth is the original edition cover for _Pride and Prejudice_. Each request combined the shared direction below with the corresponding cover brief. The app uses locally packaged copies and preserves the original e-books.
+Nine Rillo jackets were created with the built-in image generator. These shortened briefs describe the shelf images. The original EPUBs keep their own covers.
 
-Create original flat front-cover artwork for a personal e-book library. A single portrait 2:3 print design, exactly edge to edge, viewed square on. The design is the entire image. No photograph of a book, no spine, no visible book object, no border outside the artwork, no drop shadow, no 3D mockup, no publisher logo, no other writing. Spell the title and author exactly. Strong typographic hierarchy, legible at thumbnail size, generous safe edges and tactile print texture.
+## Shared direction
+
+Design a flat, edge-to-edge 2:3 portrait cover with tactile print texture. Use only the exact title and author. Leave generous margins and make the lettering legible at thumbnail size. Omit logos, book spines and shadows.
 
 ## [Moby Dick](../resources/shelf/moby-dick.jpg)
 
-Title “MOBY DICK” and author “HERMAN MELVILLE”. Make an exceptional graphic literature cover. A monumental ivory sperm whale emerges diagonally from intricate blue breaking waves, with a tiny 19th-century sailing ship in the distance dwarfed by its sweeping form. A Japanese woodblock print meets a midcentury linocut, intricate hatching, chalky cream highlights, rich deep ink navy against dazzling cobalt and cerulean waves. Large, handsome condensed Roman serif title spanning the upper part of the clear cream sky, author smaller in navy above it. Landscape print composition that feels impossibly large, alive and windswept.
+Set Herman Melville’s name above a condensed Roman title in a cream sky. An ivory sperm whale rises diagonally through cobalt waves. A distant sailing ship gives the whale its scale. Use tight woodblock hatching and chalky highlights.
 
 ## [Pride and Prejudice](../resources/shelf/pride-and-prejudice.jpg)
 
@@ -14,32 +16,32 @@ The original [Standard Ebooks jacket](https://github.com/standardebooks/jane-aus
 
 ## [The Great Gatsby](../resources/shelf/the-great-gatsby.jpg)
 
-Text “THE GREAT GATSBY” and “F. SCOTT FITZGERALD”. 1920s Art Deco, a dazzling and cool illustrated literary jacket of the highest craft. Midnight indigo black and deep peacock teal, warm fine champagne-gold metallic linework. Enormous sharply lettered geometric art deco gold title in the upper half with dramatic A’s and small “THE”. In the lower half, a lone tuxedoed man seen from behind on a terrace looking out toward a moonlit Long Island bay. A tiny green light on a distant pier, glittering buildings, tiny gold stars and a sweeping architectural deco frame of precise, delicate lines. The author in crisply spaced small capitals at the bottom. Quiet, cinematic, sophisticated.
+Set F. Scott Fitzgerald’s title in geometric Art Deco gold against indigo and peacock teal. Frame a man in a tuxedo looking across a moonlit bay. Give the distant pier a single green light. Place the author below in small capitals.
 
 ## [Meditations](../resources/shelf/meditations.jpg)
 
-Text “MEDITATIONS” and “MARCUS AURELIUS”. A striking modernist, very graphic red-orange vermilion philosophy book jacket. Large well-spaced black classical Roman serif title across the top on one line, author above in smaller tracked black caps. An oversized black and cream halftone engraving of the antique Roman marble bust of the philosopher Marcus Aurelius facing right, cropped by the lower edge, with a single warm pale golden disk of sun behind his profile on a strong plain persimmon orange ground. Monumental silhouette, very fine bookplate etching detail, slightly rough print, art directed in the style of an independent 1960s European publisher. No decorative frame.
+Etch a black and cream bust of Marcus Aurelius facing right. Crop it at the foot of a vermilion field. A pale gold sun sits behind his profile. Use a single line of Roman serif type under the author’s spaced capitals.
 
 ## [Alice’s Adventures in Wonderland](../resources/shelf/alices-adventures-in-wonderland.jpg)
 
-Text “Alice’s Adventures in Wonderland” and “Lewis Carroll”. Delightful and finely illustrated deluxe British fairy tale book cover on a soft butter-yellow ground. Beautiful large decorative black storybook title lettering in the upper half, “Alice’s” and “Wonderland” most prominent, with small red accents. In the lower half, an exquisitely inked energetic white rabbit in a scarlet cutaway jacket running to the right with a golden pocket watch in hand, sparse green stems and red toadstools around his feet. A few gracefully falling playing cards. Charming Victorian engraved pen and ink with muted gouache colours, like a rare illustrated library find. Author set neatly near the bottom.
+On butter yellow, emphasize “Alice’s” and “Wonderland” in black storybook lettering. The White Rabbit runs past red toadstools in a scarlet coat with a gold watch. Scatter playing cards above the grass. Set Lewis Carroll’s name beneath the engraving.
 
 ## [Walden](../resources/shelf/walden.jpg)
 
-Only text “Walden” and “Henry David Thoreau”. A stunning illustrated American nature-writing paperback cover. Large quiet beautifully lettered deep forest green serif title in a misty pale mint sky in the upper quarter, with author smaller beneath. A tranquil pond with a tiny warmly lit cabin and a canoe by its still water, tall dark pine trees on the left framing receding layered blue-green forest and softly layered hills in mist, reflections, a peach sun, a few distant birds. Evoke early 20th century American national parks screenprints, rich dark evergreen, sage and jade ink on a fibrous warm ground. Exquisite calm, matt gouache details.
+Frame a still pond, canoe and warmly lit cabin with dark pines. Layer misty jade hills behind a peach sun. Use a park poster’s screen-printed texture, with a forest-green serif title and Henry David Thoreau’s name in a mint sky.
 
 ## [The Time Machine](../resources/shelf/the-time-machine.jpg)
 
-Text “THE TIME MACHINE” and “H. G. WELLS”. A brilliant, audacious kinetic midcentury science fiction paperback, full bleed pale warm ivory ground. Very bold condensed, slightly angled giant black sans-serif title stacked at top left, with compact uppercase author at bottom. An op-art, spiralling tunnel of concentric warped red-orange, bright tangerine and ink-black ellipses sweeping diagonally over the lower two thirds, with a tiny silhouetted Victorian gentleman with top hat suspended falling into the tunnel. Dynamic perspective and finely printed halftone texture. Designed like a treasured 1960s experimental Swiss poster, intentionally graphic and minimal. Absolutely no extra lettering.
+Stack a bold, angled black title at upper left. Warp tangerine, scarlet and black ellipses into a diagonal tunnel against ivory. A tiny Victorian figure in a top hat falls through the center. Set H. G. Wells in compact capitals below.
 
 ## [Frankenstein](../resources/shelf/frankenstein.jpg)
 
-Text “FRANKENSTEIN” and “MARY SHELLEY”. Unsettling beautiful Gothic literature illustrated cover. Rich moody Prussian blue, cool misty pewter, charcoal and touches of icy cream. High jagged alpine icy peaks and a tiny solitary human figure crossing a rocky ridge beneath a dramatic storm-lit cloud and branching white lightning. Etched lines combined with atmospheric romantic landscape oil painting, very dark lower foreground, haunting bright air. Powerful crisp elegant slightly elongated serif capital title across full width in white at top in the dark sky. White author centered below. No subtitle, no logo. Looks like a real collectible classic.
+Place a lone walker on an alpine ridge under branching lightning. Use etched peaks in Prussian blue, charcoal and icy cream under a stormy sky. Across the dark upper edge, set a tall white serif title with Mary Shelley’s name below.
 
 ## [The Adventures of Sherlock Holmes](../resources/shelf/the-adventures-of-sherlock-holmes.jpg)
 
-Text “The Adventures of Sherlock Holmes” and “Arthur Conan Doyle”. Masterfully designed British mystery classic, restrained vintage ink drawing with screen-print texture in rich oxblood burgundy, near-black, and warm ivory. A monumental silhouetted side profile of a detective wearing a deerstalker smoking a curved pipe, with gaslit foggy Victorian London street and street lamps revealed inside the silhouette as a dramatic double exposure. Bold expertly typeset cream vintage slab serif lettering, “SHERLOCK HOLMES” large, “The Adventures of” small italic above it. Author’s name small cream capitals at the foot. A handsome piece of real book design.
+Reveal gaslit Victorian London inside the silhouette of a detective with a curved pipe and deerstalker. Use burgundy, black and ivory. Set “Sherlock Holmes” in large slab serifs, with a small italic lead-in and Arthur Conan Doyle’s name at the foot.
 
 ## [The Picture of Dorian Gray](../resources/shelf/the-picture-of-dorian-gray.jpg)
 
-Text “The Picture of Dorian Gray” and “Oscar Wilde”. A gorgeously strange elegant fin de siècle cover. Dark green-black ground with lavish burnished antique gold line illustration of a peacock feather fanning upward and slender flowering vines winding around a central oval old mirror showing the profile of a beautiful young Victorian man with wavy hair, a dark high collar and a cream shirt, in a delicately painted portrait. Large elegant golden Art Nouveau serif title at the top, intertwined with fine botanical ornament. Author’s name in pale gold at bottom. Luxurious subtle metallic stamping on old dark forest book cloth. No extra words.
+Wind gold vines and a peacock feather around an oval mirror on dark green cloth. In the glass, paint a young Victorian man in profile with a high dark collar. Weave the Art Nouveau title into the vines. Add Oscar Wilde below.
