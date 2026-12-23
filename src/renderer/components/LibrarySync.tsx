@@ -354,7 +354,11 @@ function Unlock({ state, run }: { state: SyncStatus; run: Run }) {
           {state.code && (
             <>
               <CopyValue value={state.code.match(/.{4}/g)!.join(' ')} label="approval code" />
-              <p className="sync-sub">Valid for 24 hours. Rillo checks automatically.</p>
+              <p className="sync-sub">
+                {state.sessionOnly
+                  ? 'Keep Rillo open until this computer is approved.'
+                  : 'Valid for 24 hours. Rillo checks automatically.'}
+              </p>
             </>
           )}
           <div className="actions">

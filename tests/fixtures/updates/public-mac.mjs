@@ -122,6 +122,10 @@ async function automaticUpgrade() {
       .split('\n')
       .includes('n' + realpathSync(join(profile, 'Rillo.sqlite3'))),
   )
+  // Inspect the actual first launch as well as the later Playwright run.
+  // The library window can be ready before a native password dialog appears.
+  await pause(2500)
+  run(observer, '--quiet')
   console.log(
     'Confirmed automatic restart of',
     installed,

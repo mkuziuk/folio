@@ -86,7 +86,15 @@ test('sets up a detected folder and restores an offline library on a second comp
   await r.button('Settings').click()
   await r.button('Set Up Sync').click()
   await r.button('Use Koofr Folder').click()
-  await expect(r.button('Request Approval')).toBeVisible()
+  await r.button('Request Approval').click()
+  await expect(r.button('Check Approval')).toBeEnabled({ timeout: 30000 })
+  await expect(
+    r.page.getByText(
+      setup.sessionOnly
+        ? 'Keep Rillo open until this computer is approved.'
+        : 'Valid for 24 hours. Rillo checks automatically.',
+    ),
+  ).toBeVisible()
   await r.button('Use recovery key').click()
   await r.label('Recovery key').fill('incorrect')
   await r.button('Unlock Library').click()
