@@ -1,4 +1,8 @@
-**Rillo 1.11.5** syncs your library on Mac without asking for Keychain access. Sync runs only while a Rillo window is open.
+**Rillo 1.11.4** opens quietly on Mac. If macOS needs permission after an update, choose **Sync paused → Unlock Sync** when you’re ready.
+
+Automatic sync pauses when you close the last Rillo window and resumes when you open one again.
+
+Zoomed PDFs keep your reading position if you start panning while the scrollbar appears.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#what-gets-shared)
 

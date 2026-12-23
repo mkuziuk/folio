@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { mkdir, rm, cp, writeFile, readFile } from 'node:fs/promises'
+import { mkdir, cp, writeFile, readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
 if (process.platform === 'darwin' && process.arch !== 'arm64')
@@ -77,9 +77,33 @@ if (process.platform === 'darwin') {
   await mkdir('dist/native', { recursive: true })
   // Match Electron's deployment target, even on a newer GitHub runner.
   const target = 'arm64-apple-macosx13.0'
-  // Remove obsolete native modules from incremental builds, too.
-  await rm('dist/native/keychain.node', { force: true })
-  for (const name of ['recognize', 'scans', 'sync-profile']) {
+  // Node-API keeps this small in-process check compatible with Electron's
+  // runtime. Use the headers shipped with the build's pinned Node archive.
+  execFileSync(
+    'clang',
+    [
+      '-target',
+      target,
+      '-O2',
+      '-fobjc-arc',
+      '-bundle',
+      '-undefined',
+      'dynamic_lookup',
+      '-framework',
+      'Foundation',
+      '-framework',
+      'Security',
+      '-framework',
+      'LocalAuthentication',
+      '-I',
+      resolve(process.execPath, '../../include/node'),
+      'src/native/keychain.m',
+      '-o',
+      'dist/native/keychain.node',
+    ],
+    { stdio: 'inherit' },
+  )
+  for (const name of ['recognize', 'scans']) {
     const src = 'src/native/' + name + '.swift',
       out = 'dist/native/' + name
     if (
