@@ -1,10 +1,41 @@
 // One-time source-install bridge. Keep predecessor paths out of the shipped
 // reader. Never modify the source or merge two existing libraries.
-import { constants, cpSync, lstatSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import {
+  constants,
+  cpSync,
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { backup, DatabaseSync } from 'node:sqlite'
 
 const stat = (path) => lstatSync(path, { throwIfNoEntry: false })
+
+// On Windows, Electron also needs the DPAPI-protected profile key. Keep it
+// encrypted and leave unrelated Chromium state behind.
+function copySyncState(from, temp) {
+  if (process.platform !== 'win32') return
+  const profile = stat(join(temp, 'Library Sync'))
+  if (!profile?.isFile() || !profile.size) return
+  const file = join(from, 'Local State')
+  if (!stat(file)?.isFile()) return
+  let key
+  try {
+    key = JSON.parse(readFileSync(file, 'utf8'))?.os_crypt?.encrypted_key
+  } catch {
+    throw Error('Could not read the Windows settings for Library Sync.')
+  }
+  if (typeof key === 'string' && key) {
+    writeFileSync(join(temp, 'Local State'), JSON.stringify({ os_crypt: { encrypted_key: key } }), {
+      flag: 'wx',
+      mode: 0o600,
+    })
+  }
+}
 
 export async function importProfile(root) {
   const from = join(root, 'Folio Reader')
@@ -35,6 +66,7 @@ export async function importProfile(root) {
         },
       })
     }
+    copySyncState(from, temp)
     if (stat(to) || stat(join(from, 'SingletonLock'))) throw Error('The library is in use.')
     renameSync(temp, to)
     return true
