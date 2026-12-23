@@ -6,6 +6,8 @@ Books and notes work offline. To use chat, install [Codex CLI](https://developer
 
 ## Update Rillo
 
+**Upgrading from 1.11.4 or earlier on Mac with Library Sync?** Save your recovery key in **Settings → Manage Sync → Show Recovery Key** before updating. Then [reconnect to the same folder or account](guide.md#add-another-computer) and check your sync schedule.
+
 Open **Settings → Software Update** or click the arrow beside Settings. Rillo checks GitHub and the public npm registry daily while open. You can turn off **Check automatically**. Books, notes, chats and credentials stay out of these requests.
 
 - **Mac and Linux** — Choose **Prepare Update** while you read. Save your work, then choose **Install and Restart**. Approve the Linux system prompt if it appears. Rillo reopens with your library.
@@ -18,8 +20,8 @@ Open **Settings → Software Update** or click the arrow beside Settings. Rillo 
 Use an Apple silicon Mac with macOS 13.5 or later. If needed, run `xcode-select --install` in Terminal and finish installing Apple’s Command Line Tools.
 
 ```sh
-git clone --depth 1 --branch v1.11.4 https://github.com/mkuziuk/rillo.git Rillo-1.11.4
-./Rillo-1.11.4/scripts/install-mac.sh
+git clone --depth 1 --branch v1.12.0 https://github.com/mkuziuk/rillo.git Rillo-1.12.0
+./Rillo-1.12.0/scripts/install-mac.sh
 ```
 
 Open Rillo in **Applications** or `~/Applications`. The [installer](../scripts/install-mac.sh) verifies a temporary Node.js download and removes its build files. You can delete the clone. Developers can also [build from source](distribution.md#build-from-source).
@@ -80,7 +82,7 @@ In your download folder, substitute the filename and compare the result with [SH
 [GitHub CLI](https://cli.github.com/) can verify the build’s origin too.
 
 ```sh
-gh attestation verify Rillo-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.11.4
+gh attestation verify Rillo-macOS-arm64.dmg --repo mkuziuk/rillo --signer-workflow mkuziuk/rillo/.github/workflows/release.yml --source-ref refs/tags/v1.12.0
 ```
 
 ## Keep your books and notes

@@ -198,11 +198,15 @@ export async function rehearse({
     )
     return state
   }
-  // GitHub can return a run ID before its dynamic title and trigger metadata
-  // have been populated. Never act on that incomplete record.
+  // A fresh run may return 404 before its title and trigger metadata appear.
+  // Retry only this initial lookup. Never dispatch again or act on a partial record.
   const waitForRecord = async (id, title) => {
     for (let i = 0; i < 6; i++) {
-      if (matchesRun(run(id), id, branch, sha, title, workflow)) return
+      try {
+        if (matchesRun(run(id), id, branch, sha, title, workflow)) return
+      } catch (error) {
+        if (!/HTTP 404\b/.test(error?.message)) throw error
+      }
       await delay(2000)
     }
     checkedRun(id, title)

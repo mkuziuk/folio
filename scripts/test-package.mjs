@@ -4,8 +4,10 @@ import { resolve } from 'node:path'
 const packaged =
   process.env.RILLO_TEST_APP ||
   resolve('release', process.platform === 'darwin' ? '.mac.noindex/Rillo.app' : 'Rillo')
-// In the release rehearsal, a third Electron process helped only on Linux Arm.
-const workers = process.platform === 'linux' && process.arch === 'arm64' ? 3 : 2
+// Concurrent hidden readers can lose canvas contents on the disposable Mac's
+// virtual GPU. Keep normal rendering and run one reader at a time there.
+const localMac = process.platform === 'darwin' && process.env.RILLO_RELEASE_VM
+const workers = localMac ? 1 : process.platform === 'linux' && process.arch === 'arm64' ? 3 : 2
 execFileSync(
   process.execPath,
   [
