@@ -18,7 +18,6 @@ export interface AppState {
   addBooks: (folder?: string | null) => void
   importing: boolean
   showSettings: () => void
-  showSync: () => void
   showHelp: () => void
   alert: (notice: string | AlertInfo) => void
   error: (error: unknown) => void

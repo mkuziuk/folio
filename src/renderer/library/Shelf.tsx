@@ -1,4 +1,4 @@
-import { isMac, shortcutLabel } from '../platform'
+import { shortcutLabel } from '../platform'
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, Ref } from 'react'
 import {
@@ -23,7 +23,6 @@ import { clean } from '../../shared/model'
 import { reorderInScope, sortBooks } from '../../shared/library'
 import { useApp } from '../state'
 import { UpdateButton } from '../components/UpdateCenter'
-import { SyncNotice } from '../components/LibrarySync'
 import {
   cx,
   Divider,
@@ -597,7 +596,6 @@ export function Shelf({
             <span>New folder</span>
           </button>
         </Tip>
-        {isMac && <SyncNotice />}
         <div className="shelf-footer">
           <Tip label="Settings" shortcut="⌘," side="top">
             <button className="tab app-settings" onClick={showSettings}>
