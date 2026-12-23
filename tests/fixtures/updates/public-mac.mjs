@@ -2,7 +2,7 @@
 // a personal desktop. The separate hidden update-mac.mjs covers rollback.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
@@ -15,9 +15,10 @@ assert.equal(process.platform, 'darwin')
 assert.equal(process.arch, 'arm64')
 const home = homedir()
 const profile = join(home, 'Library/Application Support/Rillo Reader')
-const previous = env.RILLO_BASE_VERSION === '1.11.2'
-const baseline = previous ? join(home, 'Library/Application Support/Folio Reader') : profile
-assert(!existsSync(profile) && !existsSync(baseline))
+const connection = join(profile, 'Library Sync')
+assert(!existsSync(profile))
+assert(['published', 'candidate', 'previous-to-checkout'].includes(env.RILLO_TEST_UPGRADE))
+const checkout = env.RILLO_TEST_UPGRADE === 'previous-to-checkout'
 const run = (binary, ...args) =>
   execFileSync(binary, args, { encoding: 'utf8', timeout: 90000 }).trim()
 const candidates = ['/Applications', join(home, 'Applications')]
@@ -59,11 +60,26 @@ app.once('close', () => {
 try {
   assert.equal(state.current, env.RILLO_BASE_VERSION)
   assert.equal(state.kind, 'mac')
-  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), baseline)
+  assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile)
   const before = await seed(page)
-  const localUpgrade = env.RILLO_TEST_LOCAL_UPGRADE === 'true'
+  // Use only the disposable runner's Keychain and a local test folder.
+  // A manual schedule keeps the saved connection stable across the upgrade.
+  assert.equal((await page.evaluate(() => window.rillo.syncStatus())).phase, 'off')
+  const folder = mkdtempSync(join(env.RUNNER_TEMP, 'Library sync '))
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+  }, folder)
+  const saved = await page.evaluate(async () => {
+    await window.rillo.syncAction({ type: 'folder' })
+    await window.rillo.syncAction({ type: 'backedUp' })
+    return window.rillo.syncAction({ type: 'interval', value: 'manual' })
+  })
+  assert.equal(saved.phase, 'ready')
+  assert(!saved.sessionOnly && !saved.problem && saved.lastSync)
+  const encrypted = readFileSync(connection)
+  assert(encrypted.length && !encrypted.includes(folder))
   let target
-  if (localUpgrade || previous) {
+  if (checkout) {
     target = JSON.parse(readFileSync('package.json', 'utf8')).version
     assert.notEqual(target, state.current)
     await app.close()
@@ -81,8 +97,27 @@ try {
   const next = await launch(executable(), home, true)
   try {
     assert.equal(await next.app.evaluate(({ app }) => app.getPath('userData')), profile)
+    const restored = await Promise.race([
+      next.page.evaluate(() => window.rillo.syncStatus()),
+      pause(8000, null, { ref: false }),
+    ])
+    assert(restored, 'Sync startup blocked on system authorization')
+    assert(readFileSync(connection).equals(encrypted), 'Saved connection changed on startup')
+    if (restored.needsKeychain) {
+      assert.equal(restored.phase, 'paused')
+      await button(next.page, 'Sync paused. Open Library Sync').click()
+      await button(next.page, 'Unlock Sync').waitFor()
+      await next.page.keyboard.press('Escape')
+    } else {
+      assert.equal(restored.phase, 'ready')
+      assert.equal(restored.interval, 'manual')
+      assert.equal(restored.destination, saved.destination)
+    }
+    console.log('Protected sync reopened without prompting, state', restored.phase)
+    await next.page.evaluate(() => window.rillo.syncAction({ type: 'disconnect' }))
+    assert(!existsSync(connection))
     await verify(next.page, before, target, 'mac')
-    if (!localUpgrade) {
+    if (!checkout) {
       const again = await next.page.evaluate(() => window.rillo.updateApp('check'))
       assert.equal(again.phase, 'current', again.detail)
     }

@@ -14,7 +14,6 @@ import { createHash } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { button, launch, prepare, seed, status, verify } from './reader.mjs'
-import { importProfile } from '../../../scripts/import-profile.mjs'
 
 const { arch, platform, env } = process
 assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted')
@@ -29,14 +28,8 @@ const work = win
   : mkdtempSync(join(env.RUNNER_TEMP, 'Rillo upgrades '))
 const receipt = join(work, 'download.json')
 const hash = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
-const previous = env.RILLO_BASE_VERSION === '1.11.2'
-const priorName = previous ? 'Folio' : 'Rillo'
-const executable = (name) => (win ? name + '.exe' : name)
-const installation = (name) =>
-  win ? join(env.LOCALAPPDATA, 'Programs', name) : '/opt/' + name.toLowerCase()
-const program = executable('Rillo')
-const installed = installation('Rillo')
-const baseline = installation(priorName)
+const program = win ? 'Rillo.exe' : 'Rillo'
+const installed = win ? join(env.LOCALAPPDATA, 'Programs', 'Rillo') : '/opt/rillo'
 const base = win ? 'Rillo-Windows-' + arch : 'Rillo-Linux-' + arch
 const setup = base + (win ? '-Setup.exe' : '.deb')
 const archive = base + (win ? '.zip' : '.tar.gz')
@@ -63,18 +56,17 @@ const silent = (file, ...extra) =>
   run(file, '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ...extra)
 const apt = (file) => run('sudo', 'apt-get', 'install', '-y', '--no-install-recommends', file)
 const files = resolve('release/files')
-const localUpgrade = env.RILLO_TEST_LOCAL_UPGRADE === 'true'
-const rehearse = !win && env.RILLO_TEST_REHEARSE_LINUX === 'true'
-if (rehearse) assert(localUpgrade && env.RILLO_BASE_VERSION === '0.0.1')
-const usePackages = (localUpgrade && !rehearse) || previous
-const priorFile = (name) => join(files, name.replace(/^Rillo-/, priorName + '-'))
+const mode = env.RILLO_TEST_UPGRADE
+const checkout = mode === 'previous-to-checkout'
+const rehearse = mode === 'linux-restart'
+assert(checkout || mode === 'published' || mode === 'candidate' || (!win && rehearse))
+if (rehearse) assert.equal(env.RILLO_BASE_VERSION, '0.0.1')
 const nextPackages = resolve('release/next')
 
-function checkInstall(version, name = 'Rillo') {
-  const folder = installation(name)
+function checkInstall(version) {
   if (win) {
-    const exe = join(folder, executable(name))
-    assert(existsSync(join(folder, 'unins000.exe')))
+    const exe = join(installed, program)
+    assert(existsSync(join(installed, 'unins000.exe')))
     const result = execFileSync(
       'pwsh',
       [
@@ -87,12 +79,12 @@ function checkInstall(version, name = 'Rillo') {
     assert.equal(result.trim(), version)
   } else {
     assert.equal(
-      execFileSync('dpkg-query', ['-W', '-f=${Version}', name.toLowerCase() + '-reader'], {
+      execFileSync('dpkg-query', ['-W', '-f=${Version}', 'rillo-reader'], {
         encoding: 'utf8',
       }),
       version,
     )
-    checkSandbox(folder)
+    checkSandbox(installed)
   }
 }
 
@@ -106,15 +98,15 @@ function checkSandbox(folder) {
 const needsInstall =
   !win &&
   spawnSync('unshare', ['--user', '--map-root-user', '--pid', '--fork', 'true']).status !== 0
-function unpack(file, label, name, system) {
+function unpack(file, label, system) {
   const destination = join(work, label)
   mkdirSync(destination)
   run(win ? 'tar.exe' : 'tar', '-xf', file, '-C', destination)
-  const folder = join(destination, name)
+  const folder = join(destination, 'Rillo')
   assert(existsSync(join(folder, 'INSTALL.txt')))
   if (!system) return folder
   run('sudo', join(folder, 'install.sh'))
-  const path = '/opt/' + name.toLowerCase() + '-reader'
+  const path = '/opt/rillo-reader'
   checkSandbox(path)
   return path
 }
@@ -122,7 +114,7 @@ function unpack(file, label, name, system) {
 async function update(folder, kind, key = kind) {
   const portable = kind === 'zip' || kind === 'tar'
   const home = join(work, key)
-  const { app, page, state } = await launch(join(folder, executable(priorName)), home, true)
+  const { app, page, state } = await launch(join(folder, program), home, true)
   // Playwright releases its process dispatcher as soon as the reader quits.
   const child = app.process()
   let closed = false
@@ -133,15 +125,17 @@ async function update(folder, kind, key = kind) {
     assert.equal(state.current, env.RILLO_BASE_VERSION)
     assert.equal(state.kind, kind)
     const before = await seed(page)
-    if (usePackages) {
-      // Use this job's build or the independently verified release packages.
+    const name = portable ? archive : setup
+    if (checkout) {
       const version = JSON.parse(read('package.json')).version
       assert.notEqual(version, state.current)
-      const file = join(nextPackages, portable ? archive : setup)
+      const file = join(nextPackages, name)
       assert(statSync(file).isFile())
-      console.log('Package migration', kind, state.current, '->', version)
+      console.log('Offline package upgrade', kind, state.current, '->', version)
       return { before, version, file }
     }
+    // Compare the in-app download to the independently attested release asset.
+    const reference = mode === 'published' ? join(nextPackages, name) : undefined
     if (!win) {
       const { updateLinux } = await import('./linux.mjs')
       const version = await updateLinux({
@@ -150,7 +144,8 @@ async function update(folder, kind, key = kind) {
         kind,
         folder,
         home,
-        name: portable ? archive : setup,
+        name,
+        reference,
         local: rehearse ? nextPackages : undefined,
       })
       return { before, version }
@@ -159,7 +154,8 @@ async function update(folder, kind, key = kind) {
     const downloads = join(home, 'Downloads')
     const dirs = readdirSync(downloads)
     assert.equal(dirs.length, 1)
-    const file = join(downloads, dirs[0], portable ? archive : setup)
+    const file = join(downloads, dirs[0], name)
+    if (reference) assert.equal(hash(file), hash(reference))
     assert.deepEqual(readdirSync(join(downloads, dirs[0])), [basename(file)])
     assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
     // Windows normally shows an interactive prompt. On an unattended runner,
@@ -220,11 +216,10 @@ async function update(folder, kind, key = kind) {
 }
 
 async function confirm(folder, kind, { before, version }, key = kind) {
-  if (previous) assert(await importProfile(join(work, key)))
   const { app, page } = await launch(join(folder, program), join(work, key))
   try {
     await verify(page, before, version, kind)
-    if (localUpgrade) {
+    if (checkout || rehearse) {
       const digest = hash(join(folder, 'resources', 'app.asar'))
       const expected = rehearse
         ? join(nextPackages, 'app.asar')
@@ -243,30 +238,26 @@ async function confirm(folder, kind, { before, version }, key = kind) {
 
 const kind = win ? 'setup' : 'deb'
 if (!win || step === 'baseline') {
-  assert(!existsSync(installed) && !existsSync(baseline))
+  assert(!existsSync(installed))
   if (win) {
     mkdirSync(work)
-    silent(priorFile(setup))
-  } else apt(priorFile(setup))
-  checkInstall(env.RILLO_BASE_VERSION, priorName)
+    silent(join(files, setup))
+  } else apt(join(files, setup))
+  checkInstall(env.RILLO_BASE_VERSION)
 }
 
 let result
 if (!win || step === 'handoff') {
-  result = await update(baseline, kind)
+  result = await update(installed, kind)
   if (win)
     writeFileSync(receipt, JSON.stringify({ ...result, sha256: hash(result.file) }), { flag: 'wx' })
 }
 if (win && (step === 'install' || step === 'verify')) result = JSON.parse(read(receipt))
-if (previous && (!win || step === 'install')) {
-  if (win) silent(join(baseline, 'unins000.exe'))
-  else run('sudo', 'apt-get', 'remove', '-y', priorName.toLowerCase() + '-reader')
-}
-if (!win && usePackages) apt(result.file)
+if (!win && checkout) apt(result.file)
 if (win && step === 'install') {
   const { file, sha256 } = result
   assert.equal(hash(file), sha256)
-  if (usePackages) assert.equal(file, join(nextPackages, setup))
+  if (checkout) assert.equal(file, join(nextPackages, setup))
   else {
     const folder = join(work, 'setup', 'Downloads')
     const entries = readdirSync(folder)
@@ -283,7 +274,7 @@ if (win && step === 'install') {
     if (existsSync(log)) console.error(read(log).slice(-2000))
     throw error
   }
-  if (!usePackages) {
+  if (!checkout) {
     assert.match(read(file + ':Zone.Identifier'), /ZoneId=3/)
     console.log('Setup exited normally with the Internet zone marker intact')
   }
@@ -301,16 +292,16 @@ if (!win || step === 'archive') {
   const format = win ? 'zip' : 'tar'
   // Always cover system archive replacement. Also exercise the unprivileged
   // portable layout on runners that allow Chromium's user namespaces.
-  const layouts = !win && !usePackages && !needsInstall ? [false, true] : [needsInstall]
+  const layouts = !win && !checkout && !needsInstall ? [false, true] : [needsInstall]
   for (const system of layouts) {
     const key = system ? 'system' : format
     console.log('Testing archive', archive, key)
-    const old = unpack(priorFile(archive), 'Previous-' + key, priorName, system)
+    const old = unpack(join(files, archive), 'Previous-' + key, system)
     const portable = await update(old, format, key)
     let next = old
-    if (win || usePackages) {
+    if (win || checkout) {
       if (system) run('sudo', join(old, 'uninstall.sh'))
-      next = unpack(portable.file, 'New-' + key, 'Rillo', system)
+      next = unpack(portable.file, 'New-' + key, system)
     }
     if (system) checkSandbox(next)
     await confirm(next, format, portable, key)

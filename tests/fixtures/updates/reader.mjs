@@ -9,7 +9,7 @@ import { _electron as electron } from '@playwright/test'
 const pdf = resolve('output/pdf/Harbor-Almanac.pdf')
 const digest = createHash('sha256').update(readFileSync(pdf)).digest('hex')
 export const button = (page, name) => page.getByRole('button', { name, exact: true })
-export const status = (page) => page.evaluate(() => (window.rillo ?? window.folio).updateStatus())
+export const status = (page) => page.evaluate(() => window.rillo.updateStatus())
 
 export async function launch(executablePath, home, native = false) {
   // Native installer dialogs may only run on disposable CI desktops.
@@ -43,12 +43,6 @@ export async function launch(executablePath, home, native = false) {
       RILLO_USER_DATA: productionMac
         ? ''
         : join(home, process.platform === 'darwin' ? 'data' : 'Rillo Reader'),
-      ...(native && process.env.RILLO_BASE_VERSION === '1.11.2'
-        ? {
-            FOLIO_USER_DATA: productionMac ? '' : join(home, 'Folio Reader'),
-            FOLIO_CODEX: join(home, 'offline'),
-          }
-        : {}),
       RILLO_CODEX: join(home, 'offline'),
     },
   })
@@ -105,7 +99,7 @@ export async function seed(page) {
   const image = readFileSync('docs/select-area.png')
   await page.evaluate(
     async (image) => {
-      const f = window.rillo ?? window.folio
+      const f = window.rillo
       const [file] = await f.choose()
       const [{ book, error }] = await f.finishImports(
         [{ id: file.info.id, metadata: { title: 'Update log', author: 'Test' } }],
@@ -196,7 +190,7 @@ export async function seed(page) {
 
 async function snapshot(page) {
   return page.evaluate(async () => {
-    const f = window.rillo ?? window.folio
+    const f = window.rillo
     const { books } = await f.library()
     const book = books.find((b) => b.title === 'Update log')
     const marks = await f.getMarks(book.id)
@@ -284,8 +278,10 @@ export async function prepare(page, kind) {
   await button(page, 'Settings').click()
   await button(page, 'Check for Updates').click()
   const { latest } = await stage('available')
+  if (process.env.RILLO_TEST_UPGRADE === 'published')
+    assert.equal(latest, JSON.parse(readFileSync('package.json', 'utf8')).version)
   const restart = kind === 'mac' || kind === 'deb' || kind === 'tar'
   await button(page, restart ? 'Prepare Update' : 'Download Update').click()
-  await stage('ready')
+  assert.equal((await stage('ready')).latest, latest)
   return latest
 }

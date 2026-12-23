@@ -1,10 +1,6 @@
-**Rillo 1.11.3** adds app-wide scaling, full-window Codex chat and a horizontal lock for zoomed PDFs.
+**Rillo 1.11.4** opens quietly on Mac. If macOS needs permission after an update, choose **Sync paused → Unlock Sync** when you’re ready.
 
-- Adjust **Settings → App scale** from 80% to 150%. Use **Ctrl +**, **Ctrl −** and **Ctrl 0** to enlarge, reduce or reset the interface. On Mac, Command works too.
-- Drag the Codex divider all the way left to fill the window. Double-click it to restore the usual width.
-- Pan across a zoomed PDF, then swipe again at the edge to turn the page. To keep the same column in view, click the lock beside the zoom controls. Sideways swipes turn pages, and vertical scrolling stays available. Rillo remembers the lock per book.
-- Downloads and installed applications use the Rillo name. Linux desktops can match the open window to its launcher icon, and Windows shows the app icon from startup.
-- On Linux, choose **Prepare Update** and then **Install and Restart**, just like on Mac. Rillo reopens with your library.
+Automatic sync pauses when you close the last Rillo window and resumes when you open one again.
 
 **Full access starts off for each book.** Enabling it lets Codex run commands, use the network and read, change or delete files. Only use it with material you trust. [How access works](https://github.com/mkuziuk/rillo/blob/main/docs/guide.md#what-gets-shared)
 
