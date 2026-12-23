@@ -541,7 +541,7 @@ function Manage({ state, run }: { state: SyncStatus; run: Run }) {
                 {syncIntervals.map((value) => (
                   <option key={value} value={value}>
                     {value === 'auto'
-                      ? 'Automatic'
+                      ? 'Adaptive'
                       : value === 'manual'
                         ? 'Manual'
                         : value === 60
