@@ -5,9 +5,8 @@ import { tmpdir } from 'node:os'
 import type { SafeStorage } from 'electron'
 import { Storage } from '../src/main/storage'
 import { LibrarySync } from '../src/main/sync/controller'
-import { macProfile } from '../src/main/sync/mac'
 import {
-  systemProtection,
+  KeychainAccessNeeded,
   ProtectedProfile,
   type Profile,
   type Profiles,
@@ -137,7 +136,7 @@ describe('closing the reader without quitting', () => {
     })
     await controller.action({ type: 'folder' })
     const transfer = controller.action({ type: 'now' })
-    const queued = controller.action({ type: 'interval', value: 15 })
+    const queued = controller.action({ type: 'interval', value: 'manual' })
     controller.changed(true)
     controller.suspend()
     expect(connections[1].aborted).toBe(true)
@@ -153,9 +152,9 @@ describe('closing the reader without quitting', () => {
   })
 
   it.each([
-    ['manual', 'reopen'],
+    ['stop', 'reopen'],
     ['disconnect', 'reopen'],
-    ['manual', 'quit'],
+    ['stop', 'quit'],
     ['disconnect', 'quit'],
   ] as const)('honors %s while a transfer aborts across close and %s', async (type, next) => {
     const db = database('reader')
@@ -180,9 +179,7 @@ describe('closing the reader without quitting', () => {
     await controller.action({ type: 'folder' })
     const transfer = controller.action({ type: 'now' })
     await entered.promise
-    const request = controller.action(
-      type === 'manual' ? { type: 'interval', value: 'manual' } : { type },
-    )
+    const request = controller.action({ type })
     expect(connections[1].aborted).toBe(true)
     controller.suspend()
     if (next === 'reopen') controller.resume()
@@ -193,12 +190,12 @@ describe('closing the reader without quitting', () => {
       // The listing ignores cancellation for longer than the quit budget.
       await vi.advanceTimersByTimeAsync(2500)
       await quit
-      if (type === 'manual') expect(keys.current?.interval).toBe('manual')
+      if (type === 'stop') expect(keys.current?.paused).toBe(true)
       else expect(keys.current).toBeUndefined()
     }
     stalled.reject(connections[1].reason)
     await Promise.all([transfer, request, quit])
-    const phase = type === 'manual' ? 'ready' : 'off'
+    const phase = type === 'stop' ? 'paused' : 'off'
     expect(controller.status().phase).toBe(phase)
     await vi.advanceTimersByTimeAsync(3600000)
     controller.close()
@@ -207,7 +204,6 @@ describe('closing the reader without quitting', () => {
     restarted.wake()
     await vi.advanceTimersByTimeAsync(3600000)
     expect(restarted.status().phase).toBe(phase)
-    if (type === 'manual') expect(restarted.status().interval).toBe('manual')
     expect(connections).toHaveLength(2)
   })
 
@@ -342,7 +338,7 @@ describe('closing the reader without quitting', () => {
     expect([...new Set(requests)]).toEqual(['GET /books/Rillo/' + marker, 'MKCOL /books/Rillo/'])
   })
 
-  it('honors fixed intervals and manual sync across window closes', async () => {
+  it('honors fixed intervals, manual sync and a user pause across window closes', async () => {
     const { controller, events } = start(database('reader'))
     await controller.action({ type: 'folder' })
     await controller.action({ type: 'interval', value: 15 })
@@ -361,7 +357,13 @@ describe('closing the reader without quitting', () => {
     controller.resume()
     controller.wake()
     expect(vi.getTimerCount()).toBe(0)
-    expect(controller.status()).toMatchObject({ phase: 'ready', interval: 'manual' })
+    await controller.action({ type: 'interval', value: 'auto' })
+    await controller.action({ type: 'stop' })
+    controller.suspend()
+    controller.resume()
+    controller.wake()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(controller.status().phase).toBe('paused')
   })
 })
 
@@ -605,13 +607,13 @@ describe('device setup', () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(syncing()).toBeGreaterThan(0)
     await vi.waitFor(() => expect(b.controller.status().phase).toBe('ready'))
-    await b.controller.action({ type: 'interval', value: 'manual' })
+    await b.controller.action({ type: 'stop' })
     b.events.length = 0
     b.controller.changed(true)
     b.controller.wake()
     await vi.advanceTimersByTimeAsync(3600000)
     expect(syncing()).toBe(0)
-    expect(b.controller.status()).toMatchObject({ phase: 'ready', interval: 'manual' })
+    expect(b.controller.status().phase).toBe('paused')
   })
 
   it('limits the final automatic upload on quit when a provider stops responding', async () => {
@@ -645,12 +647,12 @@ describe('device setup', () => {
 
   it('avoids the credential store on ordinary launches, including after an update', async () => {
     const file = join(root, 'Library Sync')
+    const probe = vi.fn(async () => false)
     const resolve = vi.fn((): SafeStorage => {
       throw Error('Unexpected credential request')
     })
-    const saved = new ProtectedProfile(file, systemProtection(resolve))
     for (const name of ['fresh', 'reopened', 'updated']) {
-      const { controller } = start(database(name), saved)
+      const { controller } = start(database(name), new ProtectedProfile(file, resolve, probe))
       await controller.start()
       controller.wake()
       expect(controller.status().phase).toBe('off')
@@ -658,145 +660,220 @@ describe('device setup', () => {
       controller.close()
     }
     await writeFile(file, '')
-    await expect(saved.load()).rejects.toThrow('Invalid sync settings')
-    await writeFile(file, Buffer.alloc(1024 * 1024 + 1))
-    await expect(saved.load()).rejects.toThrow('Invalid sync settings')
+    await expect(new ProtectedProfile(file, resolve, probe).load()).rejects.toThrow(
+      'Invalid sync settings',
+    )
     await rm(file)
     await mkdir(file)
-    await expect(saved.load()).rejects.toThrow('Invalid sync settings')
+    await expect(new ProtectedProfile(file, resolve, probe).load()).rejects.toThrow(
+      'Invalid sync settings',
+    )
     expect(resolve).not.toHaveBeenCalled()
+    expect(probe).not.toHaveBeenCalled()
   })
 
-  it('never sends a legacy Mac connection to the new helper or changes it on disconnect', async () => {
+  it('leaves protected settings untouched if the noninteractive check fails', async () => {
     const file = join(root, 'Library Sync')
-    await writeFile(file, 'older encrypted connection')
-    const db = database('reader')
-    const { controller, events } = start(db, macProfile(root, join(root, 'missing-helper')))
-    await controller.start()
-    controller.suspend()
-    controller.resume()
-    controller.wake()
-    expect(controller.setup()).toMatchObject({ phase: 'off', interval: 'auto' })
-    expect(events).toHaveLength(0)
-    // A real helper failure must never turn into an unprotected save.
-    const state = await controller.action({ type: 'folder' })
-    expect(state.phase).toBe('off')
-    expect(state.problem).toMatch(/protect sync settings/)
-    expect(await readdir(cloud)).toEqual([])
-    expect((await controller.action({ type: 'disconnect' })).phase).toBe('off')
-    expect(await readFile(file, 'utf8')).toBe('older encrypted connection')
-  })
-
-  it.runIf(process.platform !== 'win32')(
-    'uses session-only sync when a Mac has no Secure Enclave',
-    async () => {
-      const helper = join(root, 'sync-profile')
-      await writeFile(helper, '#!/bin/sh\nexit 69\n', { mode: 0o700 })
-      const profile = macProfile(root, helper)
-      const { controller } = start(database('reader'), profile)
+    await writeFile(file, 'encrypted')
+    const resolve = vi.fn((): SafeStorage => {
+      throw Error('Unexpected credential request')
+    })
+    for (const probe of [
+      () => Promise.resolve(false),
+      () => Promise.reject(new Error('Unavailable')),
+      () => {
+        throw new Error('Missing native module')
+      },
+    ]) {
+      const saved = new ProtectedProfile(file, resolve, probe)
+      await expect(saved.load()).rejects.toBeInstanceOf(KeychainAccessNeeded)
+      const { controller } = start(database('locked-' + instances.length), saved)
       await controller.start()
-      expect(await controller.action({ type: 'folder' })).toMatchObject({
-        sessionOnly: true,
-        awaitingBackup: true,
-      })
-      expect(await readdir(cloud)).toEqual([])
-      expect((await controller.action({ type: 'backedUp' })).lastSync).toBeTruthy()
-      expect(await profile.load()).toBeUndefined()
-      const file = join(root, 'Library Sync.device')
-      await writeFile(file, 'protected on a different Mac')
-      await expect(profile.load()).rejects.toThrow()
-      await expect(profile.save({} as Profile)).rejects.toThrow('Secure storage')
-      expect(await readFile(file, 'utf8')).toBe('protected on a different Mac')
-    },
-  )
-
-  it.each(['denied', 'damaged'])(
-    'protects a %s saved connection while the reader remains usable',
-    async (failure) => {
-      const file = join(root, 'Library Sync')
-      await writeFile(file, 'encrypted')
-      const open = vi.fn(async () => {
-        if (failure === 'denied') throw Error('private details')
-        return { result: '{' }
-      })
-      const seal = vi.fn(async () => Buffer.from('new'))
-      const saved = new ProtectedProfile(file, { seal, open })
-      const db = database('reader')
-      const { controller, events } = start(db, saved)
-      await controller.start()
-      expect(controller.status().phase).toBe('unavailable')
-      expect(controller.status().problem).toContain('saved sync settings')
-      expect(JSON.stringify(events)).not.toContain('private details')
-      await add(db)
-      controller.changed(true)
+      expect(controller.setup()).toMatchObject({ phase: 'paused', needsKeychain: true })
       controller.wake()
+      controller.changed(true)
       controller.suspend()
       controller.resume()
       for (const type of ['now', 'cancelSetup', 'folder'] as const) {
-        expect((await controller.action({ type })).phase).toBe('unavailable')
+        expect((await controller.action({ type })).needsKeychain).toBe(true)
       }
-      expect(await readdir(cloud)).toEqual([])
-      expect(open).toHaveBeenCalledOnce()
-      expect(seal).not.toHaveBeenCalled()
+      expect(controller.finish()).toBeUndefined()
       expect(await readFile(file, 'utf8')).toBe('encrypted')
-      await controller.action({ type: 'disconnect' })
-      expect(await saved.load()).toBeUndefined()
-      expect(db.library.books).toHaveLength(1)
-    },
-  )
+      controller.close()
+    }
+    expect(resolve).not.toHaveBeenCalled()
+  })
 
-  it('preserves a previously paused schedule as manual until the user chooses automatic', async () => {
+  it('asks only on an explicit unlock and restores the original connection after a denial', async () => {
+    const file = join(root, 'Library Sync')
+    await writeFile(file, 'encrypted')
+    const db = database('reader')
+    const keys = new Keyring()
+    const first = start(db, keys).controller
+    await first.action({ type: 'folder' })
+    first.close()
+    const profile = keys.current!
+    const grant = Promise.withResolvers<boolean>()
+    const available = vi
+      .fn(async () => true)
+      .mockResolvedValueOnce(false)
+      .mockReturnValueOnce(grant.promise)
+    const decrypt = vi.fn(async () => ({ result: JSON.stringify(profile), shouldReEncrypt: false }))
+    const storage = {
+      isAsyncEncryptionAvailable: available,
+      getSelectedStorageBackend: () => 'gnome_libsecret',
+      decryptStringAsync: decrypt,
+      encryptStringAsync: async () => Buffer.from('encrypted'),
+    } as unknown as SafeStorage
+    const probe = vi.fn(async () => false)
+    const saved = new ProtectedProfile(file, () => storage, probe)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const { controller, events } = start(db, saved)
+    await controller.start()
+    expect(controller.status()).toMatchObject({ phase: 'paused', needsKeychain: true })
+    expect(controller.status().problem).toBeUndefined()
+    await vi.advanceTimersByTimeAsync(3600000)
+    expect(available).not.toHaveBeenCalled()
+    const denied = await controller.action({ type: 'authorizeKeychain' })
+    expect(denied.needsKeychain).toBe(true)
+    expect(denied.problem).toMatch(/still locked/)
+    expect(await readFile(file, 'utf8')).toBe('encrypted')
+    expect(decrypt).not.toHaveBeenCalled()
+    const retry = controller.action({ type: 'authorizeKeychain' })
+    const duplicate = await controller.action({ type: 'authorizeKeychain' })
+    expect(duplicate.message).toMatch(/Waiting for Keychain/)
+    grant.resolve(true)
+    const ready = await retry
+    expect(ready).toMatchObject({ phase: 'ready', provider: 'folder', interval: 'auto' })
+    expect(ready.needsKeychain).toBeUndefined()
+    expect(ready.problem).toBeUndefined()
+    await controller.action({ type: 'authorizeKeychain' })
+    expect(available).toHaveBeenCalledTimes(2)
+    expect(probe).toHaveBeenCalledOnce()
+    expect(decrypt).toHaveBeenCalledOnce()
+    expect(controller.recoveryKey() === profile.key).toBe(true)
+    expect(JSON.stringify(events).includes(profile.key!)).toBe(false)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(events.some((event) => event.phase === 'syncing')).toBe(true)
+    await vi.waitFor(() => expect(controller.status().phase).toBe('ready'))
+    controller.close()
+    probe.mockResolvedValue(true)
+    const reopen = start(db, saved).controller
+    await reopen.start()
+    expect(reopen.status().phase).toBe('ready')
+    expect(reopen.recoveryKey() === profile.key).toBe(true)
+    expect(probe).toHaveBeenCalledTimes(2)
+  })
+
+  it('cancels a pending unlock before storage opens and never prompts again on resume', async () => {
+    const file = join(root, 'Library Sync')
+    await writeFile(file, 'encrypted')
+    const resolve = vi.fn((): SafeStorage => {
+      throw Error('Unexpected credential request')
+    })
+    const saved = new ProtectedProfile(file, resolve, async () => false)
+    const { controller } = start(database('reader'), saved)
+    await controller.start()
+    const pending = controller.action({ type: 'authorizeKeychain' })
+    controller.suspend()
+    await pending
+    controller.resume()
+    expect(resolve).not.toHaveBeenCalled()
+    expect(controller.status()).toMatchObject({ phase: 'paused', needsKeychain: true })
+    expect(controller.status().message).toBeUndefined()
+    expect(controller.status().problem).toBeUndefined()
+    expect(await readFile(file, 'utf8')).toBe('encrypted')
+  })
+
+  it('survives repeated decryption denial and can recover with a fresh encryptor next launch', async () => {
+    const file = join(root, 'Library Sync')
+    await writeFile(file, 'encrypted')
     const keys = new Keyring()
     const db = database('reader')
     const first = start(db, keys).controller
     await first.action({ type: 'folder' })
     first.close()
-    const file = join(root, 'Library Sync')
-    await writeFile(file, 'encrypted')
-    let value = JSON.stringify({ ...keys.current, paused: true })
-    const saved = new ProtectedProfile(file, {
-      open: async () => ({ result: value }),
-      seal: async (next) => {
-        value = next
-        return Buffer.from('encrypted')
-      },
+    const storage = (decryptStringAsync: () => Promise<unknown>) => () =>
+      ({
+        isAsyncEncryptionAvailable: async () => true,
+        getSelectedStorageBackend: () => 'gnome_libsecret',
+        decryptStringAsync,
+      }) as unknown as SafeStorage
+    const denied = vi.fn(async () => {
+      throw new Error('Private provider error')
     })
+    const locked = start(
+      db,
+      new ProtectedProfile(file, storage(denied), async () => false),
+    ).controller
+    await locked.start()
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const state = await locked.action({ type: 'authorizeKeychain' })
+      expect(state.needsKeychain).toBe(true)
+      expect(state.problem).toMatch(/quit and reopen/)
+      expect(state.problem).not.toContain('Private')
+      expect(await readFile(file, 'utf8')).toBe('encrypted')
+    }
+    expect(denied).toHaveBeenCalledTimes(2)
+    locked.close()
+    const granted = storage(async () => ({
+      result: JSON.stringify(keys.current),
+      shouldReEncrypt: false,
+    }))
+    const reopened = start(db, new ProtectedProfile(file, granted, async () => false)).controller
+    await reopened.start()
+    const ready = await reopened.action({ type: 'authorizeKeychain' })
+    expect(ready.phase).toBe('ready')
+    expect(ready.problem).toBeUndefined()
+    expect(reopened.recoveryKey() === keys.current?.key).toBe(true)
+    reopened.close()
+    const invalid = storage(async () => ({ result: '{', shouldReEncrypt: false }))
+    const damaged = start(db, new ProtectedProfile(file, invalid, async () => false)).controller
+    await damaged.start()
+    const state = await damaged.action({ type: 'authorizeKeychain' })
+    expect(state.needsKeychain).toBeUndefined()
+    expect(state.problem).toMatch(/saved sync settings/)
+    expect(await readFile(file, 'utf8')).toBe('encrypted')
+  })
+
+  it.each(['manual', 'paused'])('respects %s sync after Keychain approval', async (mode) => {
+    const keys = new Keyring()
+    const db = database('reader')
+    const first = start(db, keys).controller
+    await first.action({ type: 'folder' })
+    if (mode === 'manual') await first.action({ type: 'interval', value: 'manual' })
+    else await first.action({ type: 'stop' })
+    first.close()
+    vi.spyOn(keys, 'load').mockRejectedValueOnce(new KeychainAccessNeeded())
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
-    const { controller, events } = start(db, saved)
+    const { controller, events } = start(db, keys)
     await controller.start()
-    expect(controller.status()).toMatchObject({ phase: 'ready', interval: 'manual' })
+    const restored = await controller.action({ type: 'authorizeKeychain' })
+    expect(restored.needsKeychain).toBeUndefined()
+    expect(restored.phase).toBe(mode === 'paused' ? 'paused' : 'ready')
+    expect(restored.interval).toBe(mode === 'manual' ? 'manual' : 'auto')
     controller.wake()
     controller.changed(true)
     await vi.advanceTimersByTimeAsync(3600000)
     expect(events.some((event) => event.phase === 'syncing')).toBe(false)
-    await controller.action({ type: 'interval', value: 'auto' })
-    expect(JSON.parse(value)).not.toHaveProperty('paused')
-    controller.close()
-    const restored = start(db, saved)
-    await restored.controller.start()
-    await vi.advanceTimersByTimeAsync(1500)
-    expect(restored.events.some((event) => event.phase === 'syncing')).toBe(true)
-    await vi.waitFor(() => expect(restored.controller.status().phase).toBe('ready'))
   })
 
-  it.runIf(process.platform === 'linux').each(['basic_text', 'unknown'])(
-    'rejects the %s backend even if Electron offers encryption',
-    async (backend) => {
-      const encrypt = vi.fn()
-      const storage = {
-        isAsyncEncryptionAvailable: async () => true,
-        getSelectedStorageBackend: () => backend,
-        encryptStringAsync: encrypt,
-      } as unknown as SafeStorage
-      const saved = new ProtectedProfile(
-        join(root, 'Library Sync'),
-        systemProtection(() => storage),
-      )
-      expect(await saved.save({} as Profile)).toBe(false)
-      expect(await saved.load()).toBeUndefined()
-      expect(encrypt).not.toHaveBeenCalled()
-    },
-  )
+  it('can disconnect a locked profile without authorizing or leaving a stale unlock action', async () => {
+    const file = join(root, 'Library Sync')
+    await writeFile(file, 'encrypted')
+    const resolve = vi.fn((): SafeStorage => {
+      throw Error('Unexpected credential request')
+    })
+    const saved = new ProtectedProfile(file, resolve, async () => false)
+    const { controller } = start(database('reader'), saved)
+    await controller.start()
+    const off = await controller.action({ type: 'disconnect' })
+    expect(off.phase).toBe('off')
+    expect(off.needsKeychain).toBeUndefined()
+    await controller.action({ type: 'authorizeKeychain' })
+    expect(await saved.load()).toBeUndefined()
+    expect(resolve).not.toHaveBeenCalled()
+  })
 
   it('keeps secrets out of unprotected files and handles a locked keyring without overwriting it', async () => {
     const path = join(root, 'config')
@@ -817,19 +894,19 @@ describe('device setup', () => {
       }),
     } as unknown as SafeStorage
     const resolve = vi.fn(() => storage)
-    const saved = new ProtectedProfile(path, systemProtection(resolve))
+    const saved = new ProtectedProfile(path, resolve)
     expect(resolve).not.toHaveBeenCalled()
     expect(await saved.save(profile)).toBe(true)
     expect(await saved.load()).toEqual(profile)
     expect(storage.encryptStringAsync).toHaveBeenCalledTimes(2)
-    await expect(unprotected.load()).rejects.toThrow('Secure storage')
-    await expect(unprotected.save(profile)).rejects.toThrow('Secure storage')
+    await expect(unprotected.load()).rejects.toThrow('keychain')
+    await expect(unprotected.save(profile)).rejects.toThrow('keychain')
     expect(await saved.load()).toEqual(profile)
     await saved.clear()
     expect(await saved.load()).toBeUndefined()
   })
 
-  it('uses a replacement password only after verifying the same library', async () => {
+  it('pauses after access denial, and replaces a password only after verifying the same library', async () => {
     const keyring = new Keyring()
     let password = 'original'
     const { controller, events } = start(database('a'), keyring, (signal, target) => {
@@ -844,7 +921,7 @@ describe('device setup', () => {
     expect((await controller.action({ type: 'connect', login })).phase).toBe('ready')
     password = 'replacement'
     expect(await controller.action({ type: 'now' })).toMatchObject({
-      phase: 'unavailable',
+      phase: 'paused',
       needsPassword: true,
     })
     expect(

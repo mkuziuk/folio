@@ -34,8 +34,7 @@ import { Recognition } from './recognition'
 import { Storage } from './storage'
 import { TabletNotes } from './tabletNotes'
 import { LibrarySync } from './sync/controller'
-import { macProfile } from './sync/mac'
-import { ProtectedProfile, systemProtection } from './sync/profile'
+import { ProtectedProfile } from './sync/profile'
 import { marker } from './sync/remote'
 import { Codex } from './codex'
 import { isVisualURL, previewVisual, visualResource, visualScheme, visualURL } from './visualFrame'
@@ -468,12 +467,18 @@ function librarySync() {
   const suggested = () => !!lstatSync(koofr, { throwIfNoEntry: false })?.isDirectory()
   return new LibrarySync({
     store: storage.sync,
-    profiles: isMac
-      ? macProfile(home, join(assets, 'native/sync-profile'))
-      : new ProtectedProfile(
-          join(home, 'Library Sync'),
-          hiddenTest ? undefined : systemProtection(() => safeStorage),
-        ),
+    profiles: new ProtectedProfile(
+      join(home, 'Library Sync'),
+      hiddenTest ? undefined : () => safeStorage,
+      isMac && !hiddenTest
+        ? () => {
+            const canReadQuietly: () => Promise<boolean> = require(
+              join(assets, 'native/keychain.node'),
+            )
+            return canReadQuietly()
+          }
+        : undefined,
+    ),
     suggested,
     choose: async (useKoofr) => {
       if (useKoofr && !suggested()) throw new Error('Choose your Koofr folder again.')

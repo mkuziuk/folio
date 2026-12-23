@@ -131,7 +131,7 @@ if (mac) {
   }
   // A local ad hoc signature keeps the app runnable on this Mac without
   // a Developer ID or a notarization service.
-  for (const tool of ['recognize', 'scans', 'sync-profile'])
+  for (const tool of ['recognize', 'scans', 'keychain.node'])
     run('/usr/bin/codesign', '--force', '--sign', '-', join(app, 'Contents/Resources/native', tool))
   run('/usr/bin/codesign', '--force', '--deep', '--sign', '-', app)
   run('/usr/bin/codesign', '--verify', '--deep', '--strict', app)
@@ -145,7 +145,7 @@ for (const required of [
   join(resourceDir, 'shelf/catalog.json'),
   join(resourceDir, 'Notices.txt'),
   join(resourceDir, 'native', mac ? 'recognize' : 'recognize.cjs'),
-  ...(mac ? [join(resourceDir, 'native/sync-profile')] : []),
+  ...(mac ? [join(resourceDir, 'native/keychain.node')] : []),
 ]) {
   if (!existsSync(join(app, required))) throw new Error('Missing package file: ' + required)
 }

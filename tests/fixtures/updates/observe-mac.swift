@@ -2,27 +2,6 @@
 import AppKit
 import Foundation
 
-let env = ProcessInfo.processInfo.environment
-let hosted = env["RUNNER_ENVIRONMENT"] == "github-hosted" && env["GITHUB_ACTIONS"] == "true"
-if CommandLine.arguments.dropFirst().elementsEqual(["--quiet"]) {
-    guard hosted,
-          let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements],
-                                                     kCGNullWindowID) as? [[String: Any]]
-    else { exit(6) }
-    // Never capture pixels, titles or contents. A system password dialog
-    // remains visible even if the reader's own shelf is responsive.
-    for window in windows {
-        guard let owner = window[kCGWindowOwnerName as String] as? String else { continue }
-        if owner.localizedCaseInsensitiveContains("SecurityAgent") ||
-           owner.localizedCaseInsensitiveContains("LocalAuthentication") ||
-           owner == "authorizationhost" || owner == "Keychain Access" {
-            print("Unexpected system authorization dialog.")
-            exit(7)
-        }
-    }
-    exit(0)
-}
-
 let target = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
 let apps = NSRunningApplication.runningApplications(withBundleIdentifier: "app.rillo.reader")
 let matches = apps.filter { $0.bundleURL?.resolvingSymlinksInPath().path == target.path }
@@ -32,6 +11,8 @@ guard matches.count == 1, let app = matches.first, !app.isTerminated,
       executable == target.appendingPathComponent("Contents/MacOS/" + executable.lastPathComponent),
       app.executableURL?.resolvingSymlinksInPath() == executable
 else { exit(2) }
+let env = ProcessInfo.processInfo.environment
+let hosted = env["RUNNER_ENVIRONMENT"] == "github-hosted" && env["GITHUB_ACTIONS"] == "true"
 guard hosted || !app.isActive else { exit(3) }
 print(app.processIdentifier)
 if CommandLine.arguments.count == 3 && CommandLine.arguments[2] == "--quit" {

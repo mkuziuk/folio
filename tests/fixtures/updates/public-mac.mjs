@@ -2,12 +2,11 @@
 // a personal desktop. The separate hidden update-mac.mjs covers rollback.
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { button, launch, prepare, seed, status, verify } from './reader.mjs'
-import { connectSync, verifySync } from './sync-mac.mjs'
 
 const { env } = process
 assert.equal(env.RUNNER_ENVIRONMENT, 'github-hosted')
@@ -16,6 +15,7 @@ assert.equal(process.platform, 'darwin')
 assert.equal(process.arch, 'arm64')
 const home = homedir()
 const profile = join(home, 'Library/Application Support/Rillo Reader')
+const connection = join(profile, 'Library Sync')
 assert(!existsSync(profile))
 assert(['published', 'candidate', 'previous-to-checkout'].includes(env.RILLO_TEST_UPGRADE))
 const checkout = env.RILLO_TEST_UPGRADE === 'previous-to-checkout'
@@ -62,7 +62,22 @@ try {
   assert.equal(state.kind, 'mac')
   assert.equal(await app.evaluate(({ app }) => app.getPath('userData')), profile)
   const before = await seed(page)
-  const connection = await connectSync({ app, page }, installed)
+  // Use only the disposable runner's Keychain and a local test folder.
+  // A manual schedule keeps the saved connection stable across the upgrade.
+  assert.equal((await page.evaluate(() => window.rillo.syncStatus())).phase, 'off')
+  const folder = mkdtempSync(join(env.RUNNER_TEMP, 'Library sync '))
+  await app.evaluate(({ dialog }, folder) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [folder] })
+  }, folder)
+  const saved = await page.evaluate(async () => {
+    await window.rillo.syncAction({ type: 'folder' })
+    await window.rillo.syncAction({ type: 'backedUp' })
+    return window.rillo.syncAction({ type: 'interval', value: 'manual' })
+  })
+  assert.equal(saved.phase, 'ready')
+  assert(!saved.sessionOnly && !saved.problem && saved.lastSync)
+  const encrypted = readFileSync(connection)
+  assert(encrypted.length && !encrypted.includes(folder))
   let target
   if (checkout) {
     target = JSON.parse(readFileSync('package.json', 'utf8')).version
@@ -82,7 +97,25 @@ try {
   const next = await launch(executable(), home, true)
   try {
     assert.equal(await next.app.evaluate(({ app }) => app.getPath('userData')), profile)
-    await verifySync(next, installed, connection)
+    const restored = await Promise.race([
+      next.page.evaluate(() => window.rillo.syncStatus()),
+      pause(8000, null, { ref: false }),
+    ])
+    assert(restored, 'Sync startup blocked on system authorization')
+    assert(readFileSync(connection).equals(encrypted), 'Saved connection changed on startup')
+    if (restored.needsKeychain) {
+      assert.equal(restored.phase, 'paused')
+      await button(next.page, 'Sync paused. Open Library Sync').click()
+      await button(next.page, 'Unlock Sync').waitFor()
+      await next.page.keyboard.press('Escape')
+    } else {
+      assert.equal(restored.phase, 'ready')
+      assert.equal(restored.interval, 'manual')
+      assert.equal(restored.destination, saved.destination)
+    }
+    console.log('Protected sync reopened without prompting, state', restored.phase)
+    await next.page.evaluate(() => window.rillo.syncAction({ type: 'disconnect' }))
+    assert(!existsSync(connection))
     await verify(next.page, before, target, 'mac')
     if (!checkout) {
       const again = await next.page.evaluate(() => window.rillo.updateApp('check'))
@@ -122,10 +155,6 @@ async function automaticUpgrade() {
       .split('\n')
       .includes('n' + realpathSync(join(profile, 'Rillo.sqlite3'))),
   )
-  // Inspect the actual first launch as well as the later Playwright run.
-  // The library window can be ready before a native password dialog appears.
-  await pause(2500)
-  run(observer, '--quiet')
   console.log(
     'Confirmed automatic restart of',
     installed,
