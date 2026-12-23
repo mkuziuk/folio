@@ -38,7 +38,9 @@ function fixture() {
     if (path === 'git/ref/heads/t3%2Frelease') return { object: { sha: state.head } }
     if (path === 'actions/workflows/release.yml/dispatches' && method === 'POST') {
       state.dispatches.push(data)
-      return { workflow_run_id: state.dispatches.length + 10 }
+      return {
+        workflow_run_id: { 'windows-linux': 11, mac: 12, 'local-mac': 13 }[data.inputs.targets],
+      }
     }
     if (path === 'actions/runners/downloads')
       return [
@@ -58,18 +60,28 @@ function fixture() {
     if (path === 'actions/runners?name=rillo-mac-13-1')
       return {
         runners: [
-          { id: 77, name: 'rillo-mac-13-1' },
+          ...(state.gone ? [] : [{ id: 77, name: 'rillo-mac-13-1' }]),
           { id: 88, name: 'another' },
         ],
       }
     if (path === 'actions/runners/77' && method === 'DELETE') {
+      if (state.removeRace) {
+        state.gone = true
+        throw Error('HTTP 404')
+      }
       state.removed.push(77)
       return
     }
     const match = /^actions\/runs\/(11|12|13)(.*)$/.exec(path)
     if (!match) throw Error(path)
     const id = Number(match[1])
-    if (match[2] === '/attempts/1/jobs') return { jobs: [id === 12 ? state.job : state.local] }
+    if (match[2] === '/attempts/1/jobs') {
+      if (id === 12 && state.hosted.status === 'completed' && state.delayedCancellation) {
+        state.delayedCancellation = false
+        return { jobs: [queued] }
+      }
+      return { jobs: [id === 12 ? state.job : state.local] }
+    }
     if (match[2] === '/cancel' && method === 'POST') {
       state.cancelled.push(id)
       if (id === 12) {
@@ -95,7 +107,7 @@ function fixture() {
     }
   })
   const delay = vi.fn(async (ms) => vi.advanceTimersByTime(ms))
-  const start = () => rehearse({ sha, branch, request, waitSeconds: 120, vm, delay })
+  const start = (waitSeconds = 120) => rehearse({ sha, branch, request, waitSeconds, vm, delay })
   return { start, state, vm, connect, proceed, delay }
 }
 
@@ -126,6 +138,46 @@ describe('Mac capacity fallback', () => {
     expect(config).toBe('test-configuration')
     expect(proceed).toHaveBeenCalledOnce()
     expect(state.removed).toEqual([77])
+  })
+
+  it('goes directly to the local Mac with a zero wait and keeps the same hosted Windows and Linux builds', async () => {
+    const { state, start, proceed } = fixture()
+    expect(await start(0)).toBe(13)
+    expect(state.dispatches).toEqual([
+      { ref: branch, inputs: { targets: 'windows-linux' } },
+      { ref: branch, inputs: { targets: 'local-mac', windows_linux_run: '11' } },
+    ])
+    expect(proceed).toHaveBeenCalledOnce()
+    expect(state.cancelled).toEqual([])
+    expect(state.removed).toEqual([77])
+  })
+
+  it('waits for the initial GitHub record to populate before deciding whether to switch', async () => {
+    const { state, start, delay } = fixture()
+    state.hosted = { display_title: 'Release' }
+    state.job.runner_id = 16
+    delay.mockImplementationOnce(async () => {
+      state.hosted = {}
+    })
+    expect(await start()).toBe(12)
+    expect(delay).toHaveBeenCalledWith(2000)
+    expect(state.registration).toBe(false)
+    expect(state.cancelled).toEqual([])
+  })
+
+  it('leaves mismatched records alone when they stay inconsistent', async () => {
+    const { state, start, vm } = fixture()
+    state.hosted = { actor: { id: 21 } }
+    await expect(start()).rejects.toThrow('release run changed')
+    expect(vm).not.toHaveBeenCalled()
+    expect(state.cancelled).toEqual([])
+  })
+
+  it('rejects invalid waits before starting a run', async () => {
+    const { state, start } = fixture()
+    for (const n of [-1, 0.1, 841, NaN])
+      await expect(start(n)).rejects.toThrow('RILLO_MAC_WAIT_SECONDS')
+    expect(state.dispatches).toEqual([])
   })
 
   it.each([
@@ -171,6 +223,36 @@ describe('Mac capacity fallback', () => {
     expect(await start()).toBe(12)
     expect(state.dispatches).toHaveLength(2)
     expect(state.cancelled).toEqual([])
+  })
+
+  it('waits for the cancellation to show on both the workflow and the individual Mac job', async () => {
+    const { state, start, delay, proceed } = fixture()
+    state.delayedCancellation = true
+    expect(await start()).toBe(13)
+    expect(delay).toHaveBeenLastCalledWith(2000)
+    expect(state.cancelled).toEqual([12])
+    expect(proceed).toHaveBeenCalledOnce()
+  })
+
+  it('handles the one-job registration disappearing during cleanup', async () => {
+    const { state, start } = fixture()
+    state.removeRace = true
+    expect(await start()).toBe(13)
+    expect(state.gone).toBe(true)
+    expect(state.removed).toEqual([])
+  })
+
+  it('keeps the hosted job when capacity opens just before the handoff', async () => {
+    const { state, start, connect, proceed } = fixture()
+    connect.mockImplementationOnce(async ({ label }) => {
+      Object.assign(state.local, { status: 'in_progress', runner_id: 77, runner_name: label })
+      state.job.status = 'in_progress'
+      return proceed
+    })
+    expect(await start()).toBe(12)
+    expect(proceed).not.toHaveBeenCalled()
+    expect(state.cancelled).toEqual([13])
+    expect(state.removed).toEqual([77])
   })
 
   it('refuses to cover up a real job picked up during cancellation', async () => {

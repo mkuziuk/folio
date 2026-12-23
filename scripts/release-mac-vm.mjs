@@ -100,7 +100,7 @@ export async function withMacVM(work, signal) {
       env,
       stdio: ['pipe', 'ignore', 'inherit'],
       signal,
-      timeout: 36 * 60 * 1000,
+      timeout: 40 * 60 * 1000,
     })
     const exit = once(listener, 'close').catch(() => [null])
     listener.stdin.on('error', () => listener.kill())
@@ -186,7 +186,7 @@ export async function withMacRunner(download, work, signal) {
 set -eu
 ${check}
 touch "$HOME/claimed"
-for i in {1..240}; do
+for i in {1..360}; do
   [[ ! -e "$HOME/proceed" ]] || exit 0
   sleep 1
 done
@@ -201,7 +201,8 @@ HOOK
       `,
         config + '\n',
       )
-      const deadline = Date.now() + 150000
+      // The runner fetches all pinned actions before it invokes the hook.
+      const deadline = Date.now() + 4 * 60 * 1000
       for (;;) {
         assert(
           listener.exitCode === null && !listener.signalCode && Date.now() < deadline,

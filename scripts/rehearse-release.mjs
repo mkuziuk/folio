@@ -58,6 +58,19 @@ function runnerDownload(request) {
   return download
 }
 
+function removeRunner(request, label, id) {
+  // A just-in-time runner normally removes itself. If it disappears between
+  // listing and deleting it, recheck by ID instead of failing a good build.
+  const registered = () =>
+    request('actions/runners?name=' + label).runners.some((r) => r.id === id && r.name === label)
+  if (!registered()) return
+  try {
+    request('actions/runners/' + id, 'DELETE')
+  } catch (error) {
+    if (registered()) throw error
+  }
+}
+
 function unassigned(job, status = 'queued') {
   return (
     job?.name === macName &&
@@ -69,15 +82,14 @@ function unassigned(job, status = 'queued') {
   )
 }
 
-function validateRun(run, id, branch, sha, title) {
-  assert(
+function matchesRun(run, id, branch, sha, title) {
+  return (
     isRehearsal(run, sha, repoId) &&
-      run.id === id &&
-      run.head_branch === branch &&
-      run.display_title === title &&
-      run.actor?.id === ownerId &&
-      run.run_attempt === 1,
-    'The release run changed. Leaving it alone.',
+    run.id === id &&
+    run.head_branch === branch &&
+    run.display_title === title &&
+    run.actor?.id === ownerId &&
+    run.run_attempt === 1
   )
 }
 
@@ -123,6 +135,20 @@ export async function rehearse({
     return id
   }
   const run = (id) => request('actions/runs/' + id)
+  const checkedRun = (id, title) => {
+    const state = run(id)
+    assert(matchesRun(state, id, branch, sha, title), 'The release run changed. Leaving it alone.')
+    return state
+  }
+  // GitHub can return a run ID before its dynamic title and trigger metadata
+  // have been populated. Never act on that incomplete record.
+  const waitForRecord = async (id, title) => {
+    for (let i = 0; i < 6; i++) {
+      if (matchesRun(run(id), id, branch, sha, title)) return
+      await delay(2000)
+    }
+    checkedRun(id, title)
+  }
   const mac = (id) => {
     const { jobs } = request('actions/runs/' + id + '/attempts/1/jobs')
     const builds = jobs.filter((job) => job.name.startsWith('Build and test '))
@@ -133,11 +159,12 @@ export async function rehearse({
 
   checkHead()
   const peer = dispatch('windows-linux')
-  const hosted = dispatch('mac', peer)
+  const hosted = waitSeconds > 0 ? dispatch('mac', peer) : null
+  await waitForRecord(peer, 'Release Windows and Linux')
+  if (hosted) await waitForRecord(hosted, 'Release with hosted Mac')
   const until = Date.now() + 16 * 60 * 1000
-  for (;;) {
-    const state = run(hosted)
-    validateRun(state, hosted, branch, sha, 'Release with hosted Mac')
+  while (hosted) {
+    const state = checkedRun(hosted, 'Release with hosted Mac')
     if (state.status === 'completed') return hosted
     const job = mac(hosted)
     if (job && !unassigned(job)) return hosted
@@ -148,30 +175,36 @@ export async function rehearse({
 
   // VM setup can take time. Recheck the branch, both runs and the actual job
   // immediately before switching. Never cancel a job which has started a step.
-  const queued = () => {
+  const canBuildLocally = () => {
     checkHead()
-    const other = run(peer)
-    validateRun(other, peer, branch, sha, 'Release Windows and Linux')
-    if (other.status === 'completed' && other.conclusion !== 'success') return false
-    const state = run(hosted)
-    validateRun(state, hosted, branch, sha, 'Release with hosted Mac')
+    const other = checkedRun(peer, 'Release Windows and Linux')
+    if (other.status === 'completed' && other.conclusion !== 'success') {
+      assert(hosted, 'The Windows and Linux rehearsal failed.')
+      return false
+    }
+    if (!hosted) return true
+    const state = checkedRun(hosted, 'Release with hosted Mac')
     return state.status !== 'completed' && unassigned(mac(hosted))
   }
-  if (!queued()) return hosted
-  console.log('The hosted Mac is still queued. Preparing the local fallback.')
+  if (!canBuildLocally()) return hosted
+  console.log(
+    hosted
+      ? 'The hosted Mac is still queued. Preparing the local fallback.'
+      : 'Building the Mac package locally.',
+  )
   return vm(
     runnerDownload(request),
     async (connect) => {
-      if (!queued()) return hosted
+      if (!canBuildLocally()) return hosted
       const local = dispatch('local-mac', peer)
       const label = 'rillo-mac-' + local + '-1'
       let registration
       let switched = false
       try {
+        await waitForRecord(local, 'Release with local Mac')
         const deadline = Date.now() + 120000
         for (;;) {
-          const state = run(local)
-          validateRun(state, local, branch, sha, 'Release with local Mac')
+          const state = checkedRun(local, 'Release with local Mac')
           assert(state.status !== 'completed' && Date.now() < deadline, 'Local job did not queue')
           const job = mac(local)
           if (job && unassigned(job)) {
@@ -180,7 +213,7 @@ export async function rehearse({
           }
           await delay(4000)
         }
-        if (!queued()) return hosted
+        if (!canBuildLocally()) return hosted
         registration = request('actions/runners/generate-jitconfig', 'POST', {
           name: label,
           runner_group_id: 1,
@@ -188,7 +221,7 @@ export async function rehearse({
         })
         assert.equal(registration.runner.name, label)
         assert(registration.encoded_jit_config)
-        if (!queued()) return hosted
+        if (!canBuildLocally()) return hosted
         // Hold the local job before checkout until GitHub confirms the hosted
         // Mac never ran. A busy runner or failed test cannot trigger a fallback.
         console.log('Connecting the one-job Mac runner for', local)
@@ -208,33 +241,39 @@ export async function rehearse({
             claimed.runner_name === label,
           'GitHub did not confirm the expected local runner',
         )
-        if (!queued()) return hosted
+        if (!canBuildLocally()) return hosted
         signal?.throwIfAborted()
-        cancel(hosted)
-        for (let i = 0; i < 30 && run(hosted).status !== 'completed'; i++) await delay(2000)
-        const final = run(hosted)
-        validateRun(final, hosted, branch, sha, 'Release with hosted Mac')
-        const job = mac(hosted)
-        assert(
-          final.conclusion === 'cancelled' &&
-            unassigned(job, 'completed') &&
-            job.conclusion === 'cancelled',
-          'The hosted Mac was assigned during cancellation. Review the run before retrying.',
-        )
+        if (hosted) {
+          cancel(hosted)
+          // GitHub updates the run and its jobs separately. Wait for both
+          // records and check the job again for an assignment in that gap.
+          const deadline = Date.now() + 90000
+          for (;;) {
+            const final = checkedRun(hosted, 'Release with hosted Mac')
+            const job = mac(hosted)
+            if (final.status === 'completed' && job?.status === 'completed') {
+              assert(
+                final.conclusion === 'cancelled' &&
+                  unassigned(job, 'completed') &&
+                  job.conclusion === 'cancelled',
+                'The hosted Mac was assigned during cancellation. Review the run before retrying.',
+              )
+              break
+            }
+            assert(Date.now() < deadline, 'GitHub did not confirm the hosted cancellation')
+            await delay(2000)
+          }
+        }
         console.log('Running the Mac package and installer tests locally')
         await proceed()
         switched = true
         return local
       } finally {
         try {
-          if (!switched && run(local).status !== 'completed') cancel(local)
+          if (!switched && checkedRun(local, 'Release with local Mac').status !== 'completed')
+            cancel(local)
         } finally {
-          if (registration) {
-            const id = registration.runner.id
-            const remote = request('actions/runners?name=' + label).runners
-            if (remote.some((r) => r.id === id && r.name === label))
-              request('actions/runners/' + id, 'DELETE')
-          }
+          if (registration) removeRunner(request, label, registration.runner.id)
         }
       }
     },
