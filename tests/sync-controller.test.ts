@@ -160,23 +160,39 @@ describe('closing the reader without quitting', () => {
     const db = database('reader')
     const keys = new Keyring()
     const stalled = Promise.withResolvers<never>()
+    const entered = Promise.withResolvers<void>()
+    const block = () => {
+      entered.resolve()
+      return stalled.promise
+    }
     const connections: AbortSignal[] = []
     const connect = (signal: AbortSignal) => {
       connections.push(signal)
       const remote = new FolderRemote(cloud, signal)
-      if (connections.length === 2) remote.read = () => stalled.promise
+      if (connections.length === 2) {
+        if (next === 'quit') remote.list = block
+        else remote.read = block
+      }
       return remote
     }
     const { controller } = start(db, keys, connect)
     await controller.action({ type: 'folder' })
     const transfer = controller.action({ type: 'now' })
+    await entered.promise
     const request = controller.action({ type })
     expect(connections[1].aborted).toBe(true)
     controller.suspend()
     if (next === 'reopen') controller.resume()
     controller.wake()
     const quit = next === 'quit' ? controller.finish() : undefined
-    if (next === 'quit') expect(quit).toBeDefined()
+    if (next === 'quit') {
+      expect(quit).toBeDefined()
+      // The listing ignores cancellation for longer than the quit budget.
+      await vi.advanceTimersByTimeAsync(2500)
+      await quit
+      if (type === 'stop') expect(keys.current?.paused).toBe(true)
+      else expect(keys.current).toBeUndefined()
+    }
     stalled.reject(connections[1].reason)
     await Promise.all([transfer, request, quit])
     const phase = type === 'stop' ? 'paused' : 'off'
@@ -189,6 +205,65 @@ describe('closing the reader without quitting', () => {
     await vi.advanceTimersByTimeAsync(3600000)
     expect(restarted.status().phase).toBe(phase)
     expect(connections).toHaveLength(2)
+  })
+
+  it.each(['reopen', 'quit', 'saving'])('honors canceled pairing across %s', async (next) => {
+    const source = start(database('trusted')).controller
+    await source.action({ type: 'folder' })
+    const db = database('reader')
+    const keys = new Keyring()
+    const started = Promise.withResolvers<void>()
+    const reply = Promise.withResolvers<Buffer>()
+    const { controller } = start(db, keys, (signal) => {
+      const remote: Remote = new FolderRemote(cloud, signal)
+      const read = remote.read.bind(remote)
+      remote.read = (path, limit) => {
+        if (!path.startsWith('approval-')) return read(path, limit)
+        started.resolve()
+        return reply.promise
+      }
+      return remote
+    })
+    await controller.action({ type: 'folder' })
+    const { code } = await controller.action({ type: 'request' })
+    expect(keys.current?.pairing).toBeDefined()
+    const pending = controller.action({ type: 'now' })
+    await started.promise
+    await source.action({ type: 'approve', code: code! })
+    source.close()
+    const response = await readFile(join(cloud, 'Rillo', 'approval-' + code))
+    const finishWrite = Promise.withResolvers<void>()
+    if (next === 'saving') {
+      const writing = Promise.withResolvers<void>()
+      const save = keys.save.bind(keys)
+      vi.spyOn(keys, 'save').mockImplementationOnce(async (profile) => {
+        writing.resolve()
+        await finishWrite.promise
+        return save(profile)
+      })
+      reply.resolve(response)
+      await writing.promise
+      expect(controller.status().phase).toBe('waiting')
+    }
+    const cancel = controller.action({ type: 'cancelSetup' })
+    controller.suspend()
+    finishWrite.resolve()
+    if (next === 'quit') {
+      const quit = controller.finish()
+      await vi.advanceTimersByTimeAsync(2500)
+      await quit
+    } else controller.resume()
+    await cancel
+    expect(keys.current).toBeUndefined()
+    reply.resolve(response)
+    await pending
+    await vi.advanceTimersByTimeAsync(3600000)
+    expect(controller.status().phase).toBe('off')
+    expect(() => controller.recoveryKey()).toThrow('Unlock')
+    controller.close()
+    const restarted = start(db, keys).controller
+    await restarted.start()
+    expect(restarted.status().phase).toBe('off')
   })
 
   it('keeps the saved profile if the window closes during the first folder reservation', async () => {
@@ -388,6 +463,7 @@ describe('device setup', () => {
     expect(approved.controller.recoveryKey() === key).toBe(true)
     expect(approved.applied).toHaveBeenCalledOnce()
     expect(dest.book(book.id).title).toBe('Calculus')
+    expect((await approved.controller.action({ type: 'cancelSetup' })).phase).toBe('ready')
     expect((await readdir(join(cloud, 'Rillo'))).sort()).toEqual(['changes', marker, 'objects'])
     expect((await approved.controller.action({ type: 'disconnect' })).phase).toBe('off')
     expect(newcomer.current).toBeUndefined()

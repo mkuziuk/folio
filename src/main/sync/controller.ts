@@ -11,7 +11,14 @@ import {
   verify,
 } from './engine'
 import { KeychainAccessNeeded, type Profile, type Profiles } from './profile'
-import { AccessDenied, connect, endpoint, type Destination, type Remote } from './remote'
+import {
+  AccessDenied,
+  connect,
+  endpoint,
+  interruptible,
+  type Destination,
+  type Remote,
+} from './remote'
 import type { CanApply, SyncStore } from './store'
 import { Vault, acceptApproval, approveRequest, makeRequest } from './vault'
 
@@ -308,13 +315,20 @@ export class LibrarySync {
     const session = this.session
     if (action.type === 'authorizeKeychain' && (!this.state.needsKeychain || this.task))
       return this.state
-    // Pause and Disconnect own the queue immediately. They are local writes
-    // and must finish even if the requesting window closes during the abort.
-    const stopping = action.type === 'stop' || action.type === 'disconnect'
+    // Validate the panel that requested cancellation now. A pairing check
+    // may already be saving its reply, but a stale setup button must never
+    // disconnect a library that is already in use.
+    if (
+      action.type === 'cancelSetup' &&
+      !['off', 'connecting', 'locked', 'waiting'].includes(this.state.phase)
+    )
+      return this.state
+    // Local decisions take priority and survive a window close during the abort.
+    const stopping =
+      action.type === 'stop' || action.type === 'disconnect' || action.type === 'cancelSetup'
     while (this.task && !stopping) {
       const current = this.task
-      if (!current.stopping && (action.type === 'cancelSetup' || action.type === 'unlock'))
-        current.controller.abort()
+      if (!current.stopping && action.type === 'unlock') current.controller.abort()
       await current.done
       if (this.closed || session !== this.session || action.type === 'now') return this.state
     }
@@ -349,14 +363,14 @@ export class LibrarySync {
   }
 
   private async perform(action: SyncAction, signal: AbortSignal) {
-    const remoteFor = (target: Destination) => (this.options.connect ?? connect)(target, signal)
+    const remoteFor = (target: Destination) =>
+      interruptible((this.options.connect ?? connect)(target, signal))
     if (action.type === 'authorizeKeychain') {
       this.publish({ message: 'Waiting for Keychain access…' })
       await this.restore(true, signal)
       return
     }
     if (action.type === 'disconnect' || action.type === 'cancelSetup') {
-      if (action.type === 'cancelSetup' && (this.profile?.key || this.readError)) return
       await this.options.profiles.clear()
       const library = this.profile?.key && this.profile.header.id
       this.profile = undefined
@@ -452,6 +466,7 @@ export class LibrarySync {
         signal.throwIfAborted()
         if (!(await remote.put('request-' + pairing.code, request)))
           throw new Error('Request a new approval code.')
+        signal.throwIfAborted()
         p.pairing = pairing
         await this.save()
         this.publish()
@@ -467,6 +482,7 @@ export class LibrarySync {
           throw new Error('The approval code expired. Request a new one.')
         }
         const data = await remote.read('approval-' + pending.code, 1024)
+        signal.throwIfAborted()
         if (!data) {
           this.publish()
           return
@@ -475,11 +491,13 @@ export class LibrarySync {
       } else return
       this.publish({ message: 'Unlocking your library…' })
       await testConnection(remote, vault)
+      signal.throwIfAborted()
       const code = p.pairing?.code
       p.key = vault.key
       delete p.pairing
       this.engine = new Engine(this.options.store, vault)
       await this.save()
+      signal.throwIfAborted()
       if (code)
         for (const prefix of ['request-', 'approval-'])
           await remote.remove(prefix + code).catch(() => {})
