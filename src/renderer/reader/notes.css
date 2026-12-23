@@ -360,6 +360,15 @@
 .note-editor .actions .icon-btn:hover {
   color: var(--danger);
 }
+@media (max-width: 610px) {
+  .note-editor .actions:has(.highlight-options) .write-tablet {
+    width: 32px;
+    height: 32px;
+  }
+  .note-editor .actions:has(.highlight-options) .write-tablet span {
+    display: none;
+  }
+}
 @media (max-height: 620px) {
   .modal.note-editor {
     padding-block: 13px;

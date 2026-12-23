@@ -1,6 +1,28 @@
-import { Check, ChevronLeft, ChevronRight, PenLine, Plus } from 'lucide-react'
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  File,
+  Highlighter,
+  NotebookPen,
+  PenLine,
+  Plus,
+  Quote,
+  Scan,
+  Sparkles,
+} from 'lucide-react'
 import { pageSize, type CanvasList as Choices } from '../../shared/tablet'
 import './canvas-list.css'
+
+const icons = {
+  Drawing: PenLine,
+  'Saved answer': Sparkles,
+  Clipping: Scan,
+  'Passage note': Quote,
+  Highlight: Highlighter,
+  'Page note': NotebookPen,
+  'Blank canvas': File,
+}
 
 export function CanvasList({
   list,
@@ -14,14 +36,14 @@ export function CanvasList({
   if (!list)
     return (
       <div className="canvas-list-loading" role="status">
-        Loading canvases…
+        Loading notes…
       </div>
     )
   const { choices, blank, offset, more } = list
   return (
     <div className="canvas-list">
       <div className="canvas-list-heading">
-        <strong>Canvas notes</strong>
+        <strong>Notes</strong>
         {(!!offset || more) && (
           <div>
             <button
@@ -48,18 +70,28 @@ export function CanvasList({
         </button>
       )}
       <div className="canvas-choices" key={offset}>
-        {choices.map(({ key, page, label, preview, active }) => (
-          <button key={key} aria-current={active ? 'true' : undefined} onClick={() => choose(key)}>
-            <span className="canvas-thumb">
-              {preview ? <img alt="" src={preview} /> : <PenLine size={17} />}
-            </span>
-            <span className="canvas-caption">
-              <strong>{label}</strong>
-              <small>Page {page}</small>
-            </span>
-            {active && <Check size={17} strokeWidth={2.2} />}
-          </button>
-        ))}
+        {choices.map(({ key, page, kind, number, label, preview, active }) => {
+          const Icon = icons[kind]
+          return (
+            <button
+              key={key}
+              aria-current={active ? 'true' : undefined}
+              onClick={() => choose(key)}
+            >
+              <span className="canvas-thumb">
+                {preview ? <img alt="" src={preview} /> : <Icon size={17} />}
+              </span>
+              <span className="canvas-caption">
+                <strong>
+                  {label || kind}
+                  {number && ' ' + number}
+                </strong>
+                <small>Page {page}</small>
+              </span>
+              {active && <Check size={17} strokeWidth={2.2} />}
+            </button>
+          )
+        })}
       </div>
     </div>
   )

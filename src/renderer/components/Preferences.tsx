@@ -62,7 +62,7 @@ export function Preferences({
       <SampleAction onClose={onClose} />
       <Row
         label="Tablet writing (preview)"
-        description="Edit a book’s canvas notes on both screens. Pair on trusted Wi-Fi. This computer serves the tablet page over local HTTP."
+        description="Write on any note and switch notes from either screen. Pair on trusted Wi-Fi. This computer serves the tablet page over local HTTP."
       >
         <Toggle
           label="Tablet writing"
@@ -178,12 +178,12 @@ export function Guide({ onClose }: { onClose: () => void }) {
         edit a canvas note too.
       </p>
       <p>
-        On trusted Wi-Fi, turn on Tablet writing in Settings. Choose Write on tablet in a canvas
-        note or after selecting an area. Scan the code with your tablet and check that the numbers
-        match before allowing access to this book’s canvases. Drag with one finger to move the
-        canvas. Pinch to zoom. Tap the hand to draw with a finger instead. Choose Shared canvas to
-        edit on the computer. Use the arrow beside it or tap the page label on your tablet to switch
-        notes. Back to book keeps the session open.
+        On trusted Wi-Fi, turn on Tablet writing in Settings. Choose Write on tablet in any note or
+        tap the tablet icon beside Add note after selecting text or an image. Scan the code and
+        check that the numbers match before allowing access to this book’s canvases and clippings.
+        Choose Write on tablet again to switch notes, or tap the page label on the tablet to pick a
+        note. Drag with one finger to move the canvas, pinch to zoom or tap the hand to draw with a
+        finger. Choose Shared canvas to edit on the computer. Back to book keeps the session open.
       </p>
       <p>
         Paste a screenshot into chat, drop a document there, or choose + → Attach files. Select part

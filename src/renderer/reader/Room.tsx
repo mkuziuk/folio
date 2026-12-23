@@ -59,7 +59,8 @@ import {
 } from './viewer'
 import { AreaPicker, SelectionMenu, useMarks } from './Annotations'
 import { NoteEditor, type NoteMode } from './NoteEditor'
-import { PairTablet, useTablet, type AllowTablet } from './Tablet'
+import { useTablet, type WriteOnTablet } from './Tablet'
+import { tabletNote } from './tabletSession'
 import { Lightbox, type ImageView } from './Lightbox'
 import { useReading } from './useReading'
 import { useRecognition } from './useRecognition'
@@ -138,7 +139,6 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const [selection, setSelection] = useState<SelectionInfo>()
   const [editor, setEditor] = useState<{ mark: Mark; mode: NoteMode }>()
-  const [tabletClip, setTabletClip] = useState<Mark>()
   const [lightbox, setLightbox] = useState<ImageView>()
   const [picking, setPicking] = useState(false)
   const [view, setView] = useState<DocumentView>(book.document ?? { zoom: 1, rotations: {} })
@@ -310,25 +310,29 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const edit = (mark: Mark, mode: NoteMode = 'edit') => {
     closeSelection()
-    if (tablet.mark && (tablet.mark === mark.id || mark.canvas) && !(mode === 'edit' && mark.note))
+    if (
+      tablet.mark &&
+      (mark.canvas || (mode === 'canvas' && tablet.mark === mark.id)) &&
+      !(mode === 'edit' && mark.note)
+    )
       return tablet.open(mark)
     setEditor({ mark, mode })
   }
-  const allowTablet: AllowTablet | undefined =
-    global.tabletWriting && !tablet.mark
-      ? async (...args) => {
-          await tablet.allow(...args)
-          setPanel(undefined)
-          setHideUI(false)
-        }
-      : undefined
+  const writeOnTablet: WriteOnTablet | undefined = global.tabletWriting
+    ? async (target, mirror) => {
+        if (!(await tablet.write(target, mirror))) return false
+        if (!mirror) setPanel(undefined)
+        setHideUI(false)
+        return true
+      }
+    : undefined
   const addNote = (mode?: NoteMode) => {
     if (!blank) return
     if (selection) {
       edit(selection.mark ?? annotations.create(selection.clip), mode)
       return
     }
-    if (tablet.mark && mode === 'canvas') return tablet.create()
+    if (tablet.create && mode === 'canvas') return tablet.create()
     edit(blank.create(), mode)
   }
   const saveAnswer = (answer: Message, question?: Message) => {
@@ -809,6 +813,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         {panel && reading && port.current && (
           <BookPanel
             addNote={addNote}
+            sharedId={tablet.mark}
             scan={scan}
             book={book}
             port={port.current}
@@ -956,37 +961,21 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             note={edit}
             zoom={showImage}
             tablet={
-              allowTablet || tablet.add
-                ? {
-                    label: tablet.add?.label ?? 'Write on tablet',
-                    send: (mark) => {
-                      closeSelection()
-                      if (tablet.add) tablet.add.send(mark)
-                      else setTabletClip(mark)
-                    },
+              writeOnTablet
+                ? (mark) => {
+                    const page = port.current?.pageFor(mark) ?? mark.page
+                    const target = tabletNote(mark, page, !!reading?.pageLabels, selection.mark)
+                    if (!tablet.mark) closeSelection()
+                    void writeOnTablet(target)
+                      .then((opened) => {
+                        if (opened && scroll.current.selection === selection) closeSelection()
+                      })
+                      .catch(error)
                   }
                 : undefined
             }
-          />
-        )}
-        {tabletClip?.image && allowTablet && (
-          <PairTablet
-            cancel={() => setTabletClip(undefined)}
-            done={() => setTabletClip(undefined)}
-            allow={allowTablet}
-            saving
-            prepare={async () => {
-              const { pictureFrom, canvasNote } = await import('../canvas/document')
-              const { center } = await import('../canvas/geometry')
-              const items = [await pictureFrom(tabletClip.image!, center)]
-              return {
-                mark: { ...tabletClip, canvas: await canvasNote(items) },
-                items,
-                page: tabletClip.page,
-                pdf: !!reading?.pageLabels,
-                save: true,
-              }
-            }}
+            addToCanvas={tablet.add}
+            recolorShared={selection.mark?.id === tablet.mark ? tablet.recolor : undefined}
           />
         )}
         {tablet.preview}
@@ -997,24 +986,15 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             initial={editor.mark}
             initialMode={editor.mode}
             existing={annotations.marks.some((m) => m.id === editor.mark.id)}
-            onSave={(mark, expected) => tablet.save(mark, expected, true)}
-            sharedCanvas={
-              tablet.mark && editor.mark.canvas
-                ? () => {
-                    setEditor(undefined)
-                    tablet.open(
-                      annotations.marks.find((m) => m.id === editor.mark.id) ?? editor.mark,
-                    )
-                  }
-                : undefined
-            }
-            sharing={tablet.mark === editor.mark.id}
-            allowTablet={allowTablet}
+            onSave={(mark, expected) => tablet.save(mark, expected, editor.mark)}
+            sharedId={tablet.mark}
+            writeOnTablet={writeOnTablet}
             onRemove={() => void annotations.remove(editor.mark)}
             onGo={go}
             onClose={() => setEditor(undefined)}
           />
         )}
+        {tablet.pairing}
         {lightbox && <Lightbox {...lightbox} onClose={() => setLightbox(undefined)} ask={ask} />}
       </div>
       {chatOverlay && <div className="chat-backdrop" onClick={() => setChat(false)} />}

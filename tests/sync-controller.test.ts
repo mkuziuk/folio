@@ -381,6 +381,8 @@ describe('device setup', () => {
     expect(() => controller.recoveryKey()).toThrow('Unlock')
   })
 
+  // Both multi-device cases open two on-disk libraries and transfer a book.
+  // File operations alone can exceed the five-second default on Windows CI.
   it('resumes the same history after disconnecting and editing the library offline', async () => {
     const db = database('reader')
     const { id } = await add(db)
@@ -418,7 +420,7 @@ describe('device setup', () => {
       expect(storage.book(id).title).toBe('My offline edit')
       expect(storage.marks(id)).toEqual([{ ...mark, note: 'Final draft' }])
     }
-  })
+  }, 15000)
 
   it('approves a new computer even when the two computers are never online together', async () => {
     const source = database('source'),
@@ -467,7 +469,7 @@ describe('device setup', () => {
     expect(newcomer.current).toBeUndefined()
     expect(dest.book(book.id).title).toBe('Calculus')
     expect(() => approved.controller.recoveryKey()).toThrow('Unlock')
-  })
+  }, 15000)
 
   it('durably saves the key before publishing a marker and resumes a lost upload acknowledgement', async () => {
     const db = database('source'),
