@@ -468,7 +468,7 @@ function librarySync() {
     store: storage.sync,
     profiles: new ProtectedProfile(
       join(home, 'Library Sync'),
-      hiddenTest ? undefined : safeStorage,
+      hiddenTest ? undefined : () => safeStorage,
     ),
     suggested,
     choose: async (useKoofr) => {
