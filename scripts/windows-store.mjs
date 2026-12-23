@@ -101,6 +101,12 @@ try {
   for (const file of ['Rillo.exe', 'resources/app.asar']) {
     assert.equal(await hash(join(unpacked, 'Rillo', file)), await hash(join('release/Rillo', file)))
   }
+  for (const logo of await readdir(join(stage, 'Assets'))) {
+    assert.equal(
+      await hash(join(unpacked, 'Assets', logo)),
+      await hash(join(stage, 'Assets', logo)),
+    )
+  }
   await cp(msix, output)
   console.log('Verified unsigned Store submission package: ' + output)
 } finally {

@@ -82,6 +82,7 @@
     "micromark-util-types": "2.0.3",
     "pdf-lib": "1.17.1",
     "prettier": "3.10.3",
+    "resedit": "2.0.3",
     "typescript": "7.0.2",
     "vite": "8.4.4",
     "vitest": "5.1.2"

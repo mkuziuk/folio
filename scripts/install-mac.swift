@@ -220,6 +220,10 @@ func install() throws {
         }
     } else {
         print("Installed Rillo \(version) at \(target.path)")
+        if args == ["--replace"] {
+            let profiles = files.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support")
+            try run("/usr/bin/env", ["node", "scripts/import-profile.mjs", profiles.path])
+        }
         print("Open \(target.lastPathComponent) in Finder.")
     }
 }

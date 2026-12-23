@@ -122,6 +122,7 @@ class FixedLayout implements ViewPort {
   private find?: Citation
   private initialSize?: PageSize
   private previousKey = ''
+  private previousLock?: number
   private anchor = 0
   private lastReported = ''
 
@@ -208,6 +209,10 @@ class FixedLayout implements ViewPort {
     const cw = this.host.clientWidth,
       ch = this.host.clientHeight
     const key = [cw, ch, settings.mode, zoom, JSON.stringify(rotations)].join('-')
+    // On systems with permanent scrollbars, unlocking can reduce the page
+    // height. Keep the old alignment through that one layout change.
+    const alignment = horizontalLock ?? this.previousLock ?? 0.5
+    this.previousLock = horizontalLock
     if (!force && key === this.previousKey) return
     this.previousKey = key
     // Loading a landscape page can introduce a horizontal scrollbar after a
@@ -267,7 +272,7 @@ class FixedLayout implements ViewPort {
         ? active.top + this.anchor * active.height - 12
         : this.anchor * active.height
       : 0
-    this.host.scrollLeft = Math.round((trackWidth - cw) * (horizontalLock ?? 0.5))
+    this.host.scrollLeft = Math.round((trackWidth - cw) * alignment)
     this.renderVisible()
     if (atEnd && active) {
       this.host.scrollTop = this.host.scrollHeight
@@ -862,7 +867,7 @@ export function FixedView(props: Props) {
       port.current = layout.current = null
     }
   }, [source, port, current])
-  useLayoutEffect(() => layout.current?.layout(), [settings, zoom, rotations])
+  useLayoutEffect(() => layout.current?.layout(), [settings, zoom, rotations, props.horizontalLock])
   useLayoutEffect(() => layout.current?.setMarks(marks), [marks])
   return (
     <div

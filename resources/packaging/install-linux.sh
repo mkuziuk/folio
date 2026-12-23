@@ -7,7 +7,7 @@ export PATH
 umask 022
 target=/opt/rillo-reader
 launcher=/usr/local/bin/rillo-reader
-desktop=/usr/local/share/applications/rillo-reader.desktop
+desktop=/usr/local/share/applications/app.rillo.reader.desktop
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 
 [ "$(id -u)" = 0 ] || fail 'Use sudo for a system installation. Run the reader as a normal user.'
@@ -29,7 +29,7 @@ cleanup() {
         if [ "$made_launcher" = yes ] && [ "$(readlink "$launcher" || true)" = "$target/Rillo" ]; then
             rm -- "$launcher"
         fi
-        if [ "$made_desktop" = yes ] && [ "$(readlink "$desktop" || true)" = "$target/rillo-reader.desktop" ]; then
+        if [ "$made_desktop" = yes ] && [ "$(readlink "$desktop" || true)" = "$target/app.rillo.reader.desktop" ]; then
             rm -- "$desktop"
         fi
     fi
@@ -61,7 +61,7 @@ unsafe=$(find . \( ! -user root -o ! -group root -o -perm /022 \) -print -quit)
 chmod 4755 chrome-sandbox
 ln -sT "$target/Rillo" "$launcher"
 made_launcher=yes
-ln -sT "$target/rillo-reader.desktop" "$desktop"
+ln -sT "$target/app.rillo.reader.desktop" "$desktop"
 made_desktop=yes
 mv -nT -- "$stage/app" "$target"
 [ ! -d "$stage/app" ] || fail "Destination changed during installation."

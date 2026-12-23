@@ -418,3 +418,50 @@ test('locks the horizontal position across PDF swipes, scrolling, resize and res
   await r.page.mouse.wheel(-100, 0)
   await expect.poll(offset).toBeLessThan(25)
 })
+
+test('accepts a single sideways touch on a locked page and ignores vertical or multi-touch gestures', async ({
+  reader: r,
+}) => {
+  await r.size(920, 660)
+  await r.pdf()
+  await r.button('Page zoom').click()
+  await r.menu('300%').click()
+  const host = r.page.locator('.fixed-host')
+  await expect
+    .poll(() => host.evaluate((el) => el.scrollWidth - el.clientWidth))
+    .toBeGreaterThan(50)
+  await host.evaluate((el) => (el.scrollLeft = 0))
+  await r.button('Lock horizontal position').click()
+  const swipe = (dx: number, dy: number, pinch = false) =>
+    host.evaluate(
+      (el, { dx, dy, pinch }) => {
+        const touch = (x: number, y: number, identifier = 1) =>
+          new Touch({ target: el, identifier, clientX: x, clientY: y })
+        const start = touch(400, 200)
+        el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [start] }))
+        if (pinch)
+          el.dispatchEvent(
+            new TouchEvent('touchstart', { bubbles: true, touches: [start, touch(370, 230, 2)] }),
+          )
+        el.dispatchEvent(
+          new TouchEvent('touchend', {
+            bubbles: true,
+            touches: [],
+            changedTouches: [touch(400 + dx, 200 + dy)],
+          }),
+        )
+      },
+      { dx, dy, pinch },
+    )
+  await swipe(-120, 10, true)
+  await swipe(-61, 120)
+  await expect(r.sheet(1)).toBeVisible()
+  await swipe(-120, 4)
+  await expect(r.sheet(2)).toBeVisible()
+  expect(await host.evaluate((el) => el.scrollLeft)).toBe(0)
+  await swipe(120, 4)
+  await expect(r.sheet(1)).toBeVisible()
+  await r.button('Unlock horizontal position').click()
+  await swipe(-120, 4)
+  await expect(r.sheet(1)).toBeVisible()
+})

@@ -154,7 +154,15 @@ export function Guide({ onClose }: { onClose: () => void }) {
       <p>
         Use App scale in Settings to resize the whole window’s contents. Click the percentage to
         return to 100%. Use Aa to adjust the page and turn on Customize for this book to keep
-        changes just for this title. Chat font size in Settings applies to every book.
+        changes just for this title.
+      </p>
+      <p>
+        On a zoomed PDF, pan to an edge and swipe again to turn the page. Click the lock beside zoom
+        to keep your horizontal position while swiping between pages.
+      </p>
+      <p>
+        Drag the chat divider left to fill the window. Double-click it to restore the usual width.
+        Chat font size in Settings applies to every book.
       </p>
       <p>
         Notes use Markdown. Type $x^2$ for inline math or $$x^2$$ for a display equation. The

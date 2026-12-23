@@ -587,8 +587,43 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       e.preventDefault()
       if (action) turn(action, horizontal)
     }
-    root.addEventListener('wheel', wheel, { passive: false })
-    return () => root.removeEventListener('wheel', wheel)
+    // Direct touchscreens do not emit trackpad wheel events. Decide from
+    // the starting edge so a pan ending at the margin never changes pages.
+    let finger: { point: Touch; left: number; right: number } | undefined
+    const touchStart = (event: TouchEvent) => {
+      finger = undefined
+      if (event.touches.length !== 1 || !(event.target instanceof Element)) return
+      const host = event.target.closest<HTMLElement>('.fixed-host')
+      if (!host || scroll.current.picking || scroll.current.selection) return
+      finger = {
+        point: event.touches[0],
+        left: host.scrollLeft,
+        right: host.scrollWidth - host.clientWidth - host.scrollLeft,
+      }
+    }
+    const cancelTouch = () => {
+      finger = undefined
+    }
+    const touchEnd = (event: TouchEvent) => {
+      const start = finger
+      finger = undefined
+      const end = event.changedTouches[0]
+      if (!start || !end || end.identifier !== start.point.identifier || event.touches.length)
+        return
+      const dx = start.point.clientX - end.clientX
+      const dy = start.point.clientY - end.clientY
+      if (Math.abs(dx) <= Math.max(48, Math.abs(dy) * 1.5) || !window.getSelection()?.isCollapsed)
+        return
+      if (horizontalLock === undefined && (dx > 0 ? start.right : start.left) > 1) return
+      scroll.current.turn(Math.sign(dx), true)
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    root.addEventListener('wheel', wheel, { passive: false, signal })
+    root.addEventListener('touchstart', touchStart, { passive: true, signal })
+    root.addEventListener('touchcancel', cancelTouch, { passive: true, signal })
+    root.addEventListener('touchend', touchEnd, { passive: true, signal })
+    return () => controller.abort()
   }, [scroll, horizontalLock, settings.mode])
   useEffect(() => {
     if (!settings.autoHide) {

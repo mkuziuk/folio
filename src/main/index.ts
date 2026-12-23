@@ -51,6 +51,8 @@ if (hiddenTest && process.platform === 'darwin') app.setActivationPolicy('access
 const isMac = process.platform === 'darwin'
 app.setName('Rillo')
 if (process.platform === 'win32') app.setAppUserModelId('app.rillo.reader')
+// Electron uses this desktop file's ID for both Wayland app_id and X11 WM_CLASS.
+if (process.platform === 'linux') app.setDesktopName('app.rillo.reader.desktop')
 const home = process.env.RILLO_USER_DATA || join(app.getPath('appData'), 'Rillo Reader')
 mkdirSync(home, { recursive: true, mode: 0o700 })
 app.setPath('userData', home)
@@ -318,7 +320,7 @@ function createWindow() {
     titleBarStyle: isMac ? 'hiddenInset' : 'default',
     trafficLightPosition: isMac ? { x: 21, y: 21 } : undefined,
     autoHideMenuBar: !isMac,
-    icon: process.platform === 'linux' || !app.isPackaged ? join(assets, 'Rillo.png') : undefined,
+    icon: !isMac || !app.isPackaged ? join(assets, 'Rillo.png') : undefined,
     fullscreenable: true,
     webPreferences: {
       zoomFactor: storage.library.settings.appScale / 100,

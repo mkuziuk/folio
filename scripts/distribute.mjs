@@ -79,8 +79,9 @@ async function linux() {
   const control = join(staging, 'DEBIAN')
   const bin = join(staging, 'usr/bin')
   const desktop = join(staging, 'usr/share/applications')
-  const icon = join(staging, 'usr/share/icons/hicolor/512x512/apps')
-  for (const dir of [control, bin, desktop, icon]) await mkdir(dir, { recursive: true })
+  const launcher = 'app.rillo.reader.desktop'
+  const menu = await readFile(join('resources/packaging', launcher), 'utf8')
+  for (const dir of [control, bin, desktop]) await mkdir(dir, { recursive: true })
   // Both packager and mkdtemp start with private directories. Once dpkg
   // assigns them to root a normal desktop user still needs traversal rights.
   await chmod(staging, 0o755)
@@ -89,8 +90,15 @@ async function linux() {
   await chmod(target, 0o755)
   await chmod(join(target, 'chrome-sandbox'), 0o4755)
   await symlink('/opt/rillo/Rillo', join(bin, 'rillo-reader'))
-  await copyFile('resources/packaging/rillo-reader.desktop', join(desktop, 'rillo-reader.desktop'))
-  await copyFile('dist/Rillo.png', join(icon, 'rillo-reader.png'))
+  await writeFile(join(desktop, launcher), menu)
+  // Some Linux icon themes do not index the 512px directory. Supply the
+  // standard menu and dock sizes directly from the original artwork.
+  const { iconPng } = await import('./icon-art.mjs')
+  for (const px of [16, 24, 32, 48, 64, 128, 256, 512]) {
+    const dir = join(staging, 'usr/share/icons/hicolor', px + 'x' + px, 'apps')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'app.rillo.reader.png'), iconPng(px))
+  }
   const size = execFileSync('du', ['-sk', target], { encoding: 'utf8' }).split(/\s/)[0]
   await writeFile(
     join(control, 'control'),
@@ -118,12 +126,11 @@ async function linux() {
   await cp(app, portable, { recursive: true })
   await chmod(portable, 0o755)
   await chmod(join(portable, 'chrome-sandbox'), 0o755)
-  const menu = await readFile('resources/packaging/rillo-reader.desktop', 'utf8')
   await writeFile(
-    join(portable, 'rillo-reader.desktop'),
+    join(portable, launcher),
     menu
       .replace('/opt/rillo/', '/opt/rillo-reader/')
-      .replace('Icon=rillo-reader', 'Icon=/opt/rillo-reader/resources/Rillo.png'),
+      .replace('Icon=app.rillo.reader', 'Icon=/opt/rillo-reader/resources/Rillo.png'),
   )
   await copyFile('resources/packaging/install-linux.txt', join(portable, 'INSTALL.txt'))
   await copyFile('resources/packaging/uninstall-linux.sh', join(portable, 'uninstall.sh'))

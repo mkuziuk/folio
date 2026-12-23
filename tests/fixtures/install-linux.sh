@@ -4,11 +4,15 @@ trap 'echo "Linux install test failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 
 [[ "$RUNNER_ENVIRONMENT" == github-hosted && $EUID -ne 0 ]]
 sudo apt-get update -qq
-sudo apt-get install -y --no-install-recommends xvfb xauth fonts-liberation desktop-file-utils ./release/files/*.deb
-desktop-file-validate /usr/share/applications/rillo-reader.desktop
-grep -Fxq 'Name=Rillo' /usr/share/applications/rillo-reader.desktop
-grep -Fxq 'Icon=rillo-reader' /usr/share/applications/rillo-reader.desktop
-cmp dist/Rillo.png /usr/share/icons/hicolor/512x512/apps/rillo-reader.png
+sudo apt-get install -y --no-install-recommends xvfb xauth x11-utils weston fonts-liberation desktop-file-utils ./release/files/*.deb
+desktop-file-validate /usr/share/applications/app.rillo.reader.desktop
+grep -Fxq 'Name=Rillo' /usr/share/applications/app.rillo.reader.desktop
+grep -Fxq 'Icon=app.rillo.reader' /usr/share/applications/app.rillo.reader.desktop
+grep -Fxq 'StartupWMClass=app.rillo.reader' /usr/share/applications/app.rillo.reader.desktop
+for size in 16 24 32 48 64 128 256 512; do
+  test -s "/usr/share/icons/hicolor/${size}x${size}/apps/app.rillo.reader.png"
+done
+cmp dist/Rillo.png /usr/share/icons/hicolor/512x512/apps/app.rillo.reader.png
 cmp dist/Rillo.png /opt/rillo/resources/Rillo.png
 test "$(readlink -f /usr/bin/rillo-reader)" = /opt/rillo/Rillo
 test -x /opt/rillo/Rillo
@@ -17,8 +21,9 @@ test -z "$(find /opt/rillo -not -type l -perm /022 -print -quit)"
 # A restart can briefly disconnect the last X client. Keep this suite's
 # display alive so a new Electron process never races an X server reset.
 test_package() {
-  RILLO_TEST_APP="$1" xvfb-run -a -s '-noreset -screen 0 1600x1200x24' npm run test:package
+  RILLO_TEST_APP="$1" RILLO_TEST_X11_ICON=1 xvfb-run -a -s '-noreset -screen 0 1600x1200x24' npm run test:package
 }
+bash tests/fixtures/wayland.sh
 test_package /opt/rillo
 
 # Test the archive independently of the DEB's privileged helper.
@@ -31,6 +36,8 @@ test ! -u "$portable/Rillo/chrome-sandbox"
 sudo apt-get remove -y rillo-reader
 test ! -e /opt/rillo/Rillo
 test ! -L /usr/bin/rillo-reader
+test ! -e /usr/share/applications/app.rillo.reader.desktop
+test ! -e /usr/share/icons/hicolor/512x512/apps/app.rillo.reader.png
 
 if unshare --user --map-root-user --pid --fork true 2>/dev/null; then
   test_package "$portable/Rillo"
@@ -50,7 +57,7 @@ ln -s original-uninstaller uninstall.sh
 if sudo ./install.sh; then echo 'Linked uninstaller accepted' >&2; exit 1; fi
 test ! -e /opt/rillo-reader
 test ! -L /usr/local/bin/rillo-reader
-test ! -L /usr/local/share/applications/rillo-reader.desktop
+test ! -L /usr/local/share/applications/app.rillo.reader.desktop
 unlink uninstall.sh
 mv original-uninstaller uninstall.sh
 printf 'Do not install this\n' > personal-notes.txt
@@ -60,18 +67,19 @@ test ! -e /opt/rillo-reader/personal-notes.txt
 test -s personal-notes.txt
 if sudo ./install.sh; then echo 'Existing install overwritten' >&2; exit 1; fi
 stat -c '%a:%u:%g %n' chrome-sandbox /opt/rillo-reader{,/Rillo,/chrome-sandbox,/.rillo-install}
-ls -l /usr/local/bin/rillo-reader /usr/local/share/applications/rillo-reader.desktop
+ls -l /usr/local/bin/rillo-reader /usr/local/share/applications/app.rillo.reader.desktop
 test ! -u chrome-sandbox
 test "$(stat -c '%a:%u:%g' /opt/rillo-reader/chrome-sandbox)" = 4755:0:0
 test -z "$(find /opt/rillo-reader \( ! -user root -o ! -group root -o -perm /022 \) -print -quit)"
 test "$(readlink -f /usr/local/bin/rillo-reader)" = /opt/rillo-reader/Rillo
-desktop-file-validate /usr/local/share/applications/rillo-reader.desktop
-grep -Fxq 'Name=Rillo' /usr/local/share/applications/rillo-reader.desktop
-grep -Fxq 'Icon=/opt/rillo-reader/resources/Rillo.png' /usr/local/share/applications/rillo-reader.desktop
+desktop-file-validate /usr/local/share/applications/app.rillo.reader.desktop
+grep -Fxq 'Name=Rillo' /usr/local/share/applications/app.rillo.reader.desktop
+grep -Fxq 'StartupWMClass=app.rillo.reader' /usr/local/share/applications/app.rillo.reader.desktop
+grep -Fxq 'Icon=/opt/rillo-reader/resources/Rillo.png' /usr/local/share/applications/app.rillo.reader.desktop
 cd "$GITHUB_WORKSPACE"
 cmp dist/Rillo.png /opt/rillo-reader/resources/Rillo.png
 test_package /opt/rillo-reader
 sudo /opt/rillo-reader/uninstall.sh
 test ! -e /opt/rillo-reader
 test ! -L /usr/local/bin/rillo-reader
-test ! -L /usr/local/share/applications/rillo-reader.desktop
+test ! -L /usr/local/share/applications/app.rillo.reader.desktop

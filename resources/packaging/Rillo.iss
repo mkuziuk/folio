@@ -27,10 +27,11 @@ ChangesAssociations=yes
 Source: "..\..\release\Rillo\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{userprograms}\Rillo"; Filename: "{app}\Rillo.exe"; AppUserModelID: "app.rillo.reader"
+Name: "{userprograms}\Rillo"; Filename: "{app}\Rillo.exe"; IconFilename: "{app}\Rillo.exe"; AppUserModelID: "app.rillo.reader"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Classes\Applications\Rillo.exe"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "Rillo"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\Applications\Rillo.exe\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\Rillo.exe"",0"
 Root: HKCU; Subkey: "Software\Classes\Applications\Rillo.exe\shell\open\command"; ValueType: string; ValueData: """{app}\Rillo.exe"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\Applications\Rillo.exe\SupportedTypes"; ValueType: string; ValueName: ".epub"; ValueData: ""
 Root: HKCU; Subkey: "Software\Classes\Applications\Rillo.exe\SupportedTypes"; ValueType: string; ValueName: ".pdf"; ValueData: ""

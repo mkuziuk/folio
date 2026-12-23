@@ -74,7 +74,4 @@ if [[ -n $stage ]]; then
   swiftc -target arm64-apple-macosx13.0 scripts/install-mac.swift -o "$stage/install-rillo"
 else
   npm run install:mac -- "$@"
-  if [[ ${1:-} == --replace ]]; then
-    node scripts/import-profile.mjs "$HOME/Library/Application Support"
-  fi
 fi
