@@ -81,7 +81,7 @@ export function seedElectron(guest) {
   )
 }
 
-export async function withMacVM(work, signal) {
+export async function withMacVM(work, signal, retryBusy) {
   assert(process.platform === 'darwin' && process.arch === 'arm64', 'Expected an Apple silicon Mac')
   const tart = tartPath()
   const vm = 'rillo-release-' + randomUUID()
@@ -113,24 +113,39 @@ export async function withMacVM(work, signal) {
   invoke(['clone', image, vm])
   try {
     invoke(['set', vm, '--random-mac', '--cpu', '6', '--memory', '8192'])
-    child = spawn(tart, ['run', '--no-graphics', '--no-audio', '--no-clipboard', vm], {
-      env,
-      stdio: ['ignore', 'inherit', 'inherit'],
-    })
-    await once(child, 'spawn')
-    const deadline = Date.now() + 90000
+    // Two rehearsals can race for the last VM slot. Retry only Tart's
+    // capacity error, reusing this clone, before registering any runner.
     for (;;) {
-      assert(child.exitCode === null && !child.signalCode, 'Tart stopped before the VM was ready')
-      try {
-        guest('test "$(stat -f %Su /dev/console)" = "$(id -un)"', {
-          stdio: 'ignore',
-          timeout: 5000,
-        })
-        break
-      } catch (error) {
-        if (Date.now() > deadline) throw error
-        await pause(2000, null, { signal })
+      signal?.throwIfAborted()
+      child = spawn(tart, ['run', '--no-graphics', '--no-audio', '--no-clipboard', vm], {
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+      let output = ''
+      const capture = (chunk) => {
+        output = (output + chunk).slice(-4096)
       }
+      child.stdout.on('data', capture)
+      child.stderr.on('data', capture)
+      const closed = once(child, 'close')
+      const deadline = Date.now() + 90000
+      while (child.exitCode === null && !child.signalCode) {
+        try {
+          guest('test "$(stat -f %Su /dev/console)" = "$(id -un)"', {
+            stdio: 'ignore',
+            timeout: 5000,
+          })
+          break
+        } catch (error) {
+          if (Date.now() > deadline) throw error
+          await Promise.race([closed, pause(2000, null, { signal })])
+        }
+      }
+      if (child.exitCode === null && !child.signalCode) break
+      await closed
+      if (!retryBusy || !output.includes('The number of VMs exceeds the system limit'))
+        throw Error(output.trim() || 'Tart stopped before the VM was ready')
+      if (!(await retryBusy())) return
     }
     guest(`
       set -u
@@ -160,9 +175,9 @@ export function prepareMac(download) {
   runnerArchive(download)
 }
 
-export async function withMacRunner(download, work, signal) {
+export async function withMacRunner(download, work, signal, retryBusy) {
   const archive = runnerArchive(download)
-  return withMacVM(async (guest, listen) => {
+  const run = async (guest, listen) => {
     seedElectron(guest)
     guest(
       `
@@ -226,5 +241,6 @@ HOOK
     // GitHub can leave the pre-job hook running after accepting cancellation.
     // Tell it to fail before checkout so the one-job listener can disconnect.
     return work(connect, () => guest('touch "$HOME/decline"'))
-  }, signal)
+  }
+  return withMacVM(run, signal, retryBusy)
 }

@@ -269,7 +269,21 @@ export async function rehearse({
       ? 'The hosted Mac is still queued. Preparing the local fallback.'
       : 'Using the local Mac immediately.',
   )
-  return vm(
+  let busyUntil
+  const retryBusy = async () => {
+    if (!busyUntil) {
+      busyUntil = Date.now() + 15 * 60 * 1000
+      console.log('The Mac is at its VM limit. Waiting for a free slot.')
+    }
+    if (Date.now() >= busyUntil) {
+      assert(hosted, 'No local VM slot became available in 15 minutes.')
+      console.log('No local VM slot became available. Keeping the hosted Mac job.')
+      return false
+    }
+    await delay(15000)
+    return canBuildLocally()
+  }
+  const ids = await vm(
     runnerDownload(request),
     async (connect, decline) => {
       if (!canBuildLocally()) return runs(hosted)
@@ -379,7 +393,10 @@ export async function rehearse({
       }
     },
     signal,
+    retryBusy,
   )
+  // The VM can yield to a hosted job while waiting for local capacity.
+  return ids ?? runs(hosted)
 }
 
 async function main() {

@@ -45,7 +45,12 @@ function fixture(checkUpgrades = false) {
     return proceed
   })
   const decline = vi.fn()
-  const vm = vi.fn(async (_, work) => work(connect, decline))
+  const vm = vi.fn(async (_, work, signal, retryBusy) => {
+    while (state.noSlot) {
+      if (!(await retryBusy())) return
+    }
+    return work(connect, decline)
+  })
   const beforeRequest = vi.fn()
   const request = vi.fn((path, method, data) => {
     beforeRequest(path, method)
@@ -256,6 +261,53 @@ describe('Mac capacity fallback', () => {
     await expect(start()).rejects.toThrow('No VM')
     expect(state.dispatches).toHaveLength(2)
     expect(state.cancelled).toEqual([])
+  })
+
+  it('waits for a VM slot without duplicating builds or registering an idle runner', async () => {
+    const { state, start, delay, proceed } = fixture()
+    state.noSlot = true
+    delay.mockImplementation(async (ms) => {
+      vi.advanceTimersByTime(ms)
+      if (ms !== 15000) return
+      expect(state.registration).toBe(false)
+      expect(state.dispatches).toHaveLength(2)
+      expect(state.cancelled).toEqual([])
+      state.noSlot = false
+    })
+    expect(await start()).toBe(13)
+    expect(state.dispatches).toHaveLength(3)
+    expect(state.cancelled).toEqual([12])
+    expect(proceed).toHaveBeenCalledOnce()
+  })
+
+  it('keeps all upgrade runs if GitHub assigns a Mac while the VM slots are full', async () => {
+    const { state, allRuns, delay } = fixture(true)
+    state.noSlot = true
+    delay.mockImplementation(async (ms) => {
+      vi.advanceTimersByTime(ms)
+      if (ms === 15000) state.job.runner_id = 17
+    })
+    expect(await allRuns()).toEqual([12, 11, 14])
+    expect(state.registration).toBe(false)
+    expect(state.dispatches).toHaveLength(3)
+    expect(state.cancelled).toEqual([])
+  })
+
+  it('keeps the hosted job after 15 minutes without a slot', async () => {
+    const { state, start } = fixture()
+    state.noSlot = true
+    expect(await start()).toBe(12)
+    expect(Date.now() - Date.parse(queued.created_at)).toBe(17 * 60 * 1000)
+    expect(state.registration).toBe(false)
+    expect(state.cancelled).toEqual([])
+  })
+
+  it('reports exhausted local capacity in direct mode without inventing a hosted run', async () => {
+    const { state, start } = fixture()
+    state.noSlot = true
+    await expect(start(0)).rejects.toThrow('No local VM slot')
+    expect(state.dispatches).toHaveLength(1)
+    expect(state.registration).toBe(false)
   })
 
   it('stops on a moved branch', async () => {

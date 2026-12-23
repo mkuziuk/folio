@@ -32,7 +32,7 @@ npm run release:upgrades
 
 Windows and Linux start immediately on GitHub. Each command gives GitHub two minutes to assign its Mac job before preparing a local VM. It switches only after that VM claims the expected job and GitHub confirms the hosted Mac never ran. A running job or failed test cannot trigger the switch.
 
-Set `RILLO_MAC_WAIT_SECONDS` to change the wait (0–840 seconds). Use `0` to skip the hosted Mac, for example `RILLO_MAC_WAIT_SECONDS=0 npm run release:rehearse`. Each local job uses its own VM. On a smaller Mac, run the commands one at a time.
+Set `RILLO_MAC_WAIT_SECONDS` to change the wait (0–840 seconds). Use `0` to skip the hosted Mac, for example `RILLO_MAC_WAIT_SECONDS=0 npm run release:rehearse`. Each local job uses its own VM. If all VM slots are busy, the command waits up to 15 minutes for one to open while keeping any hosted job in the queue. If no slot opens, it continues with the hosted Mac or reports the capacity limit in local-only mode.
 
 Wait for both commands to pass on Apple silicon and both x64 and Arm64 on Windows and Linux. Merge the reviewed PR with a merge commit. Verify that its second parent is the rehearsed commit and `git diff --exit-code HEAD^2 HEAD` is clean on the merge. Push the matching `vX.Y.Z` tag within two days. The tag can reuse all nine tested downloads on that merge or the exact rehearsed commit. A changed tree, missing package or expired rehearsal triggers a full native build.
 
