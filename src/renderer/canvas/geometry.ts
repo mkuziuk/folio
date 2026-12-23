@@ -1,8 +1,56 @@
-import type { CanvasItem, Point, Rect, Label, Stroke, Segment } from '../../shared/canvas'
+import {
+  cropPicture,
+  fullImage,
+  maxCoordinate,
+  maxObjectSize,
+  minCropSpan,
+  rounded,
+  type CanvasItem,
+  type Crop,
+  type Label,
+  type Picture,
+  type Point,
+  type Rect,
+  type Segment,
+  type Stroke,
+} from '../../shared/canvas'
 import { clamp } from '../../shared/model'
 
+export { rounded }
 export const center = { x: 480, y: 270 }
-export const rounded = (n: number) => Math.round(n * 10) / 10
+export const inset = 6
+
+// Draw and hit-test in the same place at every magnification.
+export function cropHandles({ x, y, width, height }: Picture, zoom: number) {
+  const gap = inset / zoom
+  return [
+    { edge: 'left', x: x - gap, y: y + height / 2 },
+    { edge: 'right', x: x + width + gap, y: y + height / 2 },
+    { edge: 'top', x: x + width / 2, y: y - gap },
+    { edge: 'bottom', x: x + width / 2, y: y + height + gap },
+  ] as const
+}
+
+export function cropEdge(picture: Picture, edge: keyof Crop, delta: number): Picture {
+  const crop = picture.crop ?? fullImage
+  const horizontal = edge === 'left' || edge === 'right'
+  const start = horizontal ? 'left' : 'top'
+  const end = horizontal ? 'right' : 'bottom'
+  const size = horizontal ? picture.width : picture.height
+  const scale = size / (crop[end] - crop[start])
+  const min = Math.max(Math.min(24, size) / scale, minCropSpan)
+  const max = maxObjectSize / scale
+  const origin = horizontal ? picture.x : picture.y
+  const shift =
+    edge === start ? clamp(delta, -maxCoordinate - origin, maxCoordinate - origin) : delta
+  const next = crop[edge] + rounded(shift) / scale
+  const value =
+    edge === start
+      ? clamp(next, Math.max(0, crop[end] - max), crop[end] - min)
+      : clamp(next, crop[start] + min, Math.min(1, crop[start] + max))
+  if (!rounded((value - crop[edge]) * scale)) return picture
+  return cropPicture(picture, { ...crop, [edge]: value })
+}
 
 // Project onto the nearest multiple of 45° about the fixed endpoint.
 export function segmentEnd(start: Point, end: Point, snap: boolean): Point {
@@ -117,7 +165,7 @@ export function scaled(item: CanvasItem, factor: number): CanvasItem {
   const scale = clamp(
     factor,
     min / Math.min(item.width, item.height),
-    8192 / Math.max(item.width, item.height),
+    maxObjectSize / Math.max(item.width, item.height),
   )
   return { ...item, width: rounded(item.width * scale), height: rounded(item.height * scale) }
 }
@@ -185,6 +233,19 @@ export function overlaps(a: Rect, b: Rect, pad = 0) {
   )
 }
 
+// Leave room for the drawing tools and zoom controls.
+export function objectOverflow(object: Rect, view: View, width: number, height: number) {
+  const left = object.x * view.zoom + view.x,
+    top = object.y * view.zoom + view.y
+  return Math.max(
+    0,
+    28 - left,
+    left + object.width * view.zoom - width + 28,
+    72 - top,
+    top + object.height * view.zoom - height + 60,
+  )
+}
+
 /** Place a pasted image or a new plot close to the middle without covering a
  * previous sketch. Explicit drops and edits keep their exact coordinates. */
 export function placeObject<T extends Rect & CanvasItem>(
@@ -213,15 +274,7 @@ export function placeObject<T extends Rect & CanvasItem>(
     )
   }
   const cost = (p: Point) => {
-    const left = p.x * view.zoom + view.x,
-      top = p.y * view.zoom + view.y
-    const overflow = Math.max(
-      0,
-      28 - left,
-      left + object.width * view.zoom - width + 28,
-      72 - top,
-      top + object.height * view.zoom - height + 60,
-    )
+    const overflow = objectOverflow({ ...object, ...p }, view, width, height)
     return { overflow, score: overflow * 10 + Math.hypot(p.x - x, p.y - y) * view.zoom }
   }
   const best = candidates.sort((a, b) => cost(a).score - cost(b).score)[0]

@@ -324,6 +324,8 @@ describe('encrypted library handoff', () => {
     }
   })
 
+  // Both revision merges write book files across three libraries. On hosted
+  // Windows Arm disks each can take longer than the default five seconds.
   it('keeps divergent book edits and their own undo versions after an offline merge', async () => {
     const a = device('A'),
       b = device('B')
@@ -359,7 +361,7 @@ describe('encrypted library handoff', () => {
     await a.sync()
     for (const book of a.db.library.books)
       expect(await readFile(a.db.file(book.id, 'original'), 'utf8')).toBe('Version 1')
-  })
+  }, 15000)
 
   it('keeps only the latest edits when one computer syncs several times before the other reconnects', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -417,7 +419,7 @@ describe('encrypted library handoff', () => {
       )
       expect(files.sort()).toEqual(['A', 'B'])
     }
-  })
+  }, 15000)
 
   it('keeps a reader’s edit to a conflict copy when its original branch advances', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -574,7 +576,17 @@ describe('encrypted library handoff', () => {
         label: 'Illustrated diagram',
         description: '',
         preview: image,
-        items: [{ type: 'image', src: image, x: 0, y: 0, width: 400, height: 200 }],
+        items: [
+          {
+            type: 'image',
+            src: image,
+            x: 80,
+            y: 0,
+            width: 320,
+            height: 200,
+            crop: { left: 0.2, top: 0, right: 1, bottom: 1 },
+          },
+        ],
       },
     }
     a.db.putMark(mark)

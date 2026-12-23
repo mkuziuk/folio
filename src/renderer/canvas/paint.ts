@@ -1,4 +1,5 @@
 import {
+  fullImage,
   isSegment,
   type CanvasItem,
   type Ink,
@@ -10,9 +11,11 @@ import {
 import { samplePlot } from '../../shared/plot'
 import {
   boxFor,
+  cropHandles,
   endpoint,
   extent,
   font,
+  inset,
   lineHeight,
   overlaps,
   strokePath,
@@ -108,6 +111,24 @@ function strokeBounds(strokes: Stroke[]) {
   return strokes.length === 1 ? boxFor(strokes[0]) : extent(strokes)
 }
 
+function drawPicture(ctx: Context, item: Picture, img: HTMLImageElement) {
+  const { left, top, right, bottom } = item.crop ?? fullImage
+  const w = img.naturalWidth,
+    h = img.naturalHeight
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(
+    img,
+    left * w,
+    top * h,
+    (right - left) * w,
+    (bottom - top) * h,
+    item.x,
+    item.y,
+    item.width,
+    item.height,
+  )
+}
+
 function drawMask(ctx: Context, mask: Mask, left = 0, top = 0) {
   const { canvas, x, y, width, height } = mask
   ctx.drawImage(canvas, 0, 0, width, height, x - left, y - top, width, height)
@@ -160,7 +181,7 @@ function coverage(
       mask.globalCompositeOperation = 'destination-out'
       if (item.type === 'image') {
         const image = occluders?.get(item.src)
-        if (image) mask.drawImage(image, x, y, width, height)
+        if (image) drawPicture(mask, item, image)
       } else {
         mask.beginPath()
         roundedRect(mask, x, y, width, height, Math.min(width, height) * 0.05)
@@ -339,7 +360,7 @@ export function paint(
       }
       if (item.type === 'image') {
         const img = pictures.get(item.src)
-        if (img) ctx.drawImage(img, item.x, item.y, item.width, item.height)
+        if (img) drawPicture(ctx, item, img)
       } else if (item.type === 'text') {
         const { x, y, size, color, text } = item
         ctx.fillStyle = paperInk(color, dark, overPhoto(item))
@@ -368,7 +389,6 @@ export function paint(
   }
 }
 
-export const inset = 6
 // Cache the immutable scene and its trailing marker coverage during a stroke.
 type Layer = {
   bitmap: HTMLCanvasElement
@@ -471,4 +491,18 @@ export function paintBoard(
   roundedRect(ctx, b.x - corner, b.y - corner, b.width + 2 * corner, b.height + 2 * corner, 5 * k)
   ctx.stroke()
   handle(b.x + b.width + corner, b.y + b.height + corner)
+  if (active.type === 'image') {
+    // Short bars trim a single edge. The round corner still resizes the image.
+    ctx.fillStyle = inkColor('orange', dark)
+    ctx.strokeStyle = dark ? '#302e2c' : '#fff'
+    for (const { edge, x, y } of cropHandles(active, view.zoom)) {
+      const vertical = edge === 'left' || edge === 'right'
+      const w = vertical ? 5 * k : Math.min(20 * k, b.width * 0.6)
+      const h = vertical ? Math.min(20 * k, b.height * 0.6) : 5 * k
+      ctx.beginPath()
+      roundedRect(ctx, x - w / 2, y - h / 2, w, h, 2.5 * k)
+      ctx.fill()
+      ctx.stroke()
+    }
+  }
 }

@@ -33,21 +33,23 @@ Choose **Notes → Add canvas note** or **⌘N → Canvas**. A sketch and Markdo
 [Watch the canvas demo](canvas-notes.webp) · [Figure source and license](credits.md#readme-demos)
 
 - **Pen (P)** and **Highlighter (H)** remember separate thicknesses. Hold **Shift** for straight strokes. **Line (L)** and **Arrow (A)** snap to angles with **Shift**.
-- **Text box (T)** adds labels. **Shift-Return** inserts a line and **Return** finishes. Use **Insert image (I)**, paste or drop a picture.
+- **Text box (T)** adds labels. **Shift-Return** inserts a line and **Return** finishes.
+- Use **Insert image (I)**, paste or drop a picture. Drag an edge handle to crop it or drag back out to reveal the original. The note keeps the full image.
 - **Plot function (G)** previews expressions like `sin(πx/6)` or `exp(-x^2)`. Choose the x range and select **Plot**. Angles use radians.
 - **Select and move (V)** moves objects and resizes them by a corner. Double-click labels and plots to edit. Hold **Space** and drag to pan. Use **+**, **−** and **0** to zoom or fit. Save with **⌘Return**.
 
 ### Write on a tablet (preview)
 
-Use trusted private Wi-Fi. The tablet page loads over local HTTP, so someone controlling the network could change it. The paired browser can see this book’s canvas notes, images, labels, clippings, thumbnails and page numbers. The book file, Markdown, chats and other books stay on the computer.
+Use trusted private Wi-Fi. The tablet page loads over local HTTP, so someone controlling the network could change it. The paired browser can see this book’s note types, page numbers, drawings, canvas labels, images, clippings and thumbnails. The book file, note text, selected passages, chats and other books stay on the computer.
 
-1. Enable **Settings → Tablet writing**. Open a canvas or select a diagram and choose **Write on tablet**.
+1. Enable **Settings → Tablet writing**. Select text, a highlight, an image or an area and click the [tablet icon beside Add note](tablet-selection.png). You can also choose **Write on tablet** in [Read](tablet-read.png), Edit or [Canvas](tablet-continue.png).
 2. Scan the code or copy the pairing link. Match all six digits on both screens before choosing **Allow tablet**. **Save and allow** also saves your draft or clipping. Invitations expire after two minutes.
-3. Write with the pen. Drag one finger to move the canvas and pinch to zoom. Tap the hand for finger drawing, then use two fingers to move.
-4. On the computer, choose **Shared canvas** to draw together or **Back to book** to read. **Select area → Add to p. …** sends a clipping. Tap the tablet’s page label to switch notes or start a new canvas.
-5. Wait for **Saved to computer**, then **End session**. Leaving the book or disabling tablet writing ends access. If disconnected, keep the tab open and reconnect within five minutes or download a picture. Reloading can lose pending edits.
+3. Write with the pen and scroll vertically with one finger. Tap the hand to draw with a finger and scroll with two. To move sideways or pinch to zoom, tap the lock beside the zoom percentage. Tap it again to lock the new view on the tablet only.
+4. On the computer, choose **Shared canvas** to draw together or **Back to book** to read. Choose **Write on tablet** on another note to save your edits and switch without scanning again. For an image, **Add to p. …** appends it to the current canvas instead.
+5. Tap the [page label on the tablet](tablet-picker.png) or the arrow beside **Shared canvas** to switch notes. Newly saved notes appear even before you draw. Blank canvases stay in the list for this session and join Notes with the first stroke.
+6. Wait for **Saved to computer**, then **End session**. Leaving the book or disabling tablet writing ends access. If disconnected, keep the tab open and reconnect within five minutes or download a picture. Reloading can lose pending edits.
 
-[Watch pairing and handwriting](tablet-writing.webp) · [Tablet drawing tools](tablet-ink.png) · [Canvas note picker](tablet-notes.png) · [Figure source and license](credits.md#readme-demos)
+[Watch pairing and handwriting](tablet-writing.webp) · [Tablet drawing tools](tablet-ink.png) · [Annotated canvases](tablet-notes.png) · [Figure source and license](credits.md#readme-demos)
 
 ## Ask about the book
 
@@ -166,7 +168,7 @@ Rillo merges existing books. Return to the shelf to apply incoming changes to th
 
 ### Timing and privacy
 
-While Rillo is open, automatic sync checks every five minutes and after edits. Before switching computers, choose **Sync Now** and wait. Change the interval in **Manage Sync**.
+The default **Adaptive** schedule checks every five minutes while Rillo is open and can sync sooner after edits. Choose **Every 5 minutes** in **Manage Sync** for a fixed interval. Before switching computers, choose **Sync Now** and wait.
 
 On Mac, closing the last window pauses sync. If the shelf shows **Sync paused** after an update, click it and choose **Unlock Sync** to allow Keychain access.
 

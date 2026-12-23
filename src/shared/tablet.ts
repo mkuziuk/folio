@@ -1,15 +1,21 @@
 import type { Mark, TabletTools } from './model'
 import {
   checkCanvas,
+  cropPicture,
+  fullImage,
   inks,
   maxImageLength,
   maxItems,
+  validCanvasBox,
+  validCrop,
   validStrokePoints,
   validStrokeSize,
   validWidths,
   type Stroke,
   type CanvasItem,
   type CanvasNote,
+  type Crop,
+  type Picture,
 } from './canvas'
 
 export type TabletInvitation = {
@@ -20,21 +26,37 @@ export type TabletInvitation = {
 }
 
 // Desktop IPC only. Marks never cross the network.
+export type NoteSnapshot = Pick<Mark, 'note' | 'color' | 'page' | 'offset'>
+
+export function sameNote(current: Mark, original: NoteSnapshot) {
+  return (
+    current.note === original.note &&
+    current.color === original.color &&
+    current.page === original.page &&
+    current.offset === original.offset
+  )
+}
+
 export type TabletHandoff = {
   mark: Mark
   page: number
   pdf: boolean
   save: boolean
-  original?: Pick<Mark, 'note' | 'color' | 'page' | 'offset'> & { revision?: string }
+  clipping?: Picture
+  original?: NoteSnapshot & { revision?: string }
 }
 
 export type TabletChange =
   | { type: 'text'; id: string; note: string; color: Mark['color'] }
-  | ({ page: number; pdf: boolean } & (
-      | { type: 'blank'; mark: Mark }
-      | { type: 'open'; id: string; revision: string }
-      | { type: 'revise'; mark: Mark; revision: string | null; textOnly: boolean }
-    ))
+  | ({ type: 'handoff' } & TabletHandoff)
+  | {
+      type: 'revise'
+      mark: Mark
+      revision: string | null
+      textOnly: boolean
+      page: number
+      pdf: boolean
+    }
 export type TabletSave = { mark: string; canvas?: CanvasNote; ids: number[] } & (
   { seq: number; actions?: never } | { actions: DrawingEdit[]; seq?: never }
 )
@@ -56,7 +78,16 @@ export type TabletPage = {
 export type CanvasChoice = {
   key: string
   page: number
-  label: string
+  kind:
+    | 'Drawing'
+    | 'Saved answer'
+    | 'Clipping'
+    | 'Passage note'
+    | 'Highlight'
+    | 'Page note'
+    | 'Blank canvas'
+  label?: string
+  number?: number
   preview?: string
   active: boolean
 }
@@ -67,7 +98,10 @@ export type CanvasList = {
   offset: number
 }
 export type PickerRequest = { type: 'list'; offset: number } | { type: 'choose'; key: string }
-export type PickerReply = ({ type: 'list' } & CanvasList) | { type: 'unavailable'; message: string }
+export type PickerReply =
+  | ({ type: 'list' } & CanvasList)
+  | { type: 'notesChanged' }
+  | { type: 'unavailable'; message: string }
 
 export type TabletEvent = { id: string } & (
   | { type: 'request'; code: string }
@@ -114,6 +148,7 @@ export function readTools(value: unknown): TabletTools {
 type StrokeChanges = Partial<Pick<Stroke, 'points' | 'size' | 'color'>>
 export type DrawingEdit =
   | { type: 'stroke'; id: number; target: number; changes: StrokeChanges }
+  | { type: 'crop'; id: number; target: number; crop: Crop }
   | { type: 'add'; id: number; item: CanvasItem }
   | { type: 'replace'; id: number; target: number; item: CanvasItem; fields?: string[] }
   | { type: 'remove'; id: number; targets: number[] }
@@ -139,6 +174,7 @@ function readItem(raw: unknown): CanvasItem {
         : item.type === 'text'
           ? ['type', 'text', 'color', 'size', 'x', 'y']
           : ['type', 'points', 'color', 'size']
+  if (item.type === 'image' && item.crop !== undefined) fields.push('crop')
   if (Object.keys(item).length !== fields.length || !fields.every((k) => Object.hasOwn(item, k)))
     return invalid()
   checkCanvas([item])
@@ -155,6 +191,8 @@ export function readEdits(value: unknown): DrawingEdit[] {
       return { type, target }
     if (!validId(id) || id > 0) return invalid()
     if (type === 'add' && keys === 3) return { type, id, item: readItem(item) }
+    if (type === 'crop' && keys === 4 && validId(target) && validCrop(raw.crop))
+      return { type, id, target, crop: raw.crop }
     if (type === 'stroke' && keys === 4 && validId(target)) {
       if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return invalid()
       const fields = Object.keys(changes)
@@ -241,6 +279,15 @@ export class TabletDrawing {
     if (i < 0) return invalid()
     const before = items[i],
       after = next[i]
+    // Send only the source edges. Reapply them at the current position and
+    // scale if the other screen moved or resized the image during the drag.
+    if (
+      before.type === 'image' &&
+      after.type === 'image' &&
+      before.src === after.src &&
+      before.crop !== after.crop
+    )
+      return { type: 'crop', id, target: ids[i], crop: after.crop ?? fullImage }
     // A stroke can move on one screen while its width changes on the other.
     // Send only changed fields so the later edit preserves the earlier one.
     if ('points' in before && 'points' in after && before.type === after.type) {
@@ -291,21 +338,43 @@ export class TabletDrawing {
     if (edit.type === 'add') {
       if (ids.includes(edit.id)) return invalid()
       next = { items: [...items, edit.item], ids: [...ids, edit.id] }
-    } else if (edit.type === 'replace' || edit.type === 'stroke') {
+    } else if (edit.type === 'replace' || edit.type === 'stroke' || edit.type === 'crop') {
       const index = ids.indexOf(edit.target)
       if (index === -1) return
       const changed = items.slice()
       const current = items[index]
-      if (edit.type === 'stroke') {
+      if (edit.type === 'replace' && edit.item.type === 'image' && !validCanvasBox(edit.item))
+        return invalid()
+      if (edit.type === 'crop') {
+        if (current.type !== 'image') return invalid()
+        changed[index] = cropPicture(current, edit.crop)
+      } else if (edit.type === 'stroke') {
         if (!('points' in current)) return invalid()
         changed[index] = { ...current, ...edit.changes }
       } else if (edit.fields) {
         if (current.type !== edit.item.type) return invalid()
         if (!edit.fields.length) return
-        const merged = { ...current }
-        for (const key of edit.fields) Reflect.set(merged, key, Reflect.get(edit.item, key))
-        changed[index] = merged
+        const { item, fields } = edit
+        const update = <T extends CanvasItem>(copy: T) => {
+          for (const key of fields) Reflect.set(copy, key, Reflect.get(item, key))
+          return copy
+        }
+        // A delayed move or resize describes the box before the other screen
+        // cropped it. Apply the gesture there, then restore the current edges.
+        if (
+          current.type === 'image' &&
+          item.type === 'image' &&
+          (current.crop || item.crop) &&
+          fields.every((key) => ['x', 'y', 'width', 'height'].includes(key))
+        ) {
+          const box = cropPicture(current, item.crop ?? fullImage)
+          changed[index] = cropPicture(update(box), current.crop ?? fullImage)
+        } else changed[index] = update({ ...current })
       } else changed[index] = edit.item
+      // Two valid gestures can combine into an impossible size. Ignore the
+      // stale edit without dropping the session or adding an undo step.
+      const result = changed[index]
+      if (result.type === 'image' && !validCanvasBox(result)) return
       next = { items: changed, ids }
     } else if (edit.type === 'remove') {
       const removed = new Set(edit.targets)

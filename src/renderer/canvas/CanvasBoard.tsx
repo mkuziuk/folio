@@ -34,6 +34,7 @@ import {
   hit,
   lineHeight,
   moveBy,
+  objectOverflow,
   overlaps,
   placeObject,
   replaceAt,
@@ -96,6 +97,7 @@ export type CanvasControls = {
   removeSelected: () => void
   touch: boolean
   toggleTouch: () => void
+  navigationHint: string
   typing: boolean
   finish: () => void
   hint: string
@@ -112,6 +114,7 @@ export const tools = [
 
 function hint(tool: Instrument, active: CanvasItem | undefined, empty: boolean) {
   if (isSegment(active)) return 'Drag either end · Shift to snap'
+  if (active?.type === 'image') return 'Drag an edge to crop · Drag the corner to resize'
   if (active?.type === 'plot' || active?.type === 'text')
     return 'Double-click to edit · Drag the corner to resize'
   if (active) return 'Drag the corner to resize · Delete to remove'
@@ -126,6 +129,7 @@ function hint(tool: Instrument, active: CanvasItem | undefined, empty: boolean) 
 
 export function CanvasBoard({
   visible,
+  viewLocked = false,
   ref,
   onChange,
   onBusy,
@@ -138,6 +142,7 @@ export function CanvasBoard({
   controls: Controls,
 }: {
   visible: boolean
+  viewLocked?: boolean
   ref?: Ref<CanvasHandle>
   onChange?: (draft: CanvasItem[] | undefined) => void
   onBusy?: (busy: boolean) => void
@@ -201,6 +206,14 @@ export function CanvasBoard({
   const selectedStroke = active && 'points' in active ? active : undefined
   const previewSize = selectedStroke ? previewWidth : undefined
   const guidance = hint(tool, active, !items.length)
+  useEffect(() => {
+    if (live?.tablet && active?.type === 'image') setHint(guidance)
+  }, [selected, active?.type])
+  const navigationHint = viewLocked
+    ? `Scroll with ${touch ? 'two fingers' : 'one finger'}. Unlock to pan and zoom.`
+    : touch
+      ? 'Use two fingers to move and zoom.'
+      : 'Drag with one finger to move. Pinch to zoom.'
   const highlighting = tool === 'highlighter' || active?.type === 'highlighter'
   const ink = active && 'color' in active ? active.color : highlighting ? marker : pen
   // Keep the black/white contrast of ink on a photo when switching themes.
@@ -219,7 +232,7 @@ export function CanvasBoard({
   )
   const editingPlot = plot === undefined ? undefined : items[plot]
   const focus = () => canvas.current?.focus({ preventScroll: true })
-  const now = useCurrent({ items, view })
+  const now = useCurrent({ items, view, viewLocked })
   useEffect(() => {
     live?.settings?.({
       pen,
@@ -335,7 +348,7 @@ export function CanvasBoard({
     select,
     write,
     commit,
-    tablet: live?.tablet ? { touch, hint: setHint } : undefined,
+    tablet: live?.tablet ? { touch, viewLocked, hint: setHint } : undefined,
   })
 
   const interacting =
@@ -358,15 +371,17 @@ export function CanvasBoard({
     select(id === undefined ? -1 : incoming.ids.indexOf(id))
     now.current.items = incoming.items
     setItems(incoming.items)
-    // An area sent from the book may be outside the current viewport.
-    if (
-      before &&
-      incoming.items.length > before.length &&
-      incoming.items.slice(before.length).some((i) => i.type === 'image')
-    ) {
-      const node = canvas.current
-      if (node) setView(fitView(incoming.items, node.clientWidth, node.clientHeight))
-    }
+    // Keep a locked tablet steady unless the new clipping needs to be
+    // brought into view.
+    const node = canvas.current
+    if (!node || !before || incoming.items.length <= before.length) return
+    const added = incoming.items.slice(before.length)
+    const needsFit = added.some(
+      (i) =>
+        i.type === 'image' &&
+        (!viewLocked || objectOverflow(i, view, node.clientWidth, node.clientHeight)),
+    )
+    if (needsFit) setView(fitView(incoming.items, node.clientWidth, node.clientHeight))
   }, [incoming, interacting])
   useEffect(() => {
     if (!live || (!pictures.current.size && !items.some((i) => i.type === 'image'))) return
@@ -419,11 +434,13 @@ export function CanvasBoard({
     return { x: node.clientWidth / 2, y: node.clientHeight / 2 }
   }
   function fit() {
+    if (viewLocked) return
     const node = canvas.current!
     setView(fitView(now.current.items, node.clientWidth, node.clientHeight))
     focus()
   }
   function zoom(factor: number) {
+    if (viewLocked) return
     setView(zoomAt(view, midpoint(), factor))
     focus()
   }
@@ -450,11 +467,14 @@ export function CanvasBoard({
     function wheel(event: WheelEvent) {
       event.preventDefault()
       if (pointer.gesture.current) return
+      const { viewLocked } = now.current
       if (event.ctrlKey || event.metaKey) {
+        if (viewLocked) return
         const at = localPoint(node, event)
         setView((v) => zoomAt(v, at, Math.exp(-event.deltaY * 0.01)))
       } else {
-        setView((v) => ({ ...v, x: v.x - event.deltaX, y: v.y - event.deltaY }))
+        const dx = viewLocked ? 0 : event.deltaX
+        if (dx || event.deltaY) setView((v) => ({ ...v, x: v.x - dx, y: v.y - event.deltaY }))
       }
     }
     node.addEventListener('wheel', wheel, { passive: false })
@@ -679,7 +699,13 @@ export function CanvasBoard({
         tabIndex={0}
         role="application"
         aria-label="Drawing canvas"
-        aria-description="V to select, P for pen, H for highlighter, E to erase, L for line, A for arrow, T for text, I for an image and G for a plot. Hold Shift to snap angles and Space to pan. Press 0 to fit."
+        aria-description={
+          live?.tablet
+            ? active?.type === 'image'
+              ? guidance + ' ' + navigationHint
+              : navigationHint
+            : 'V to select, P for pen, H for highlighter, E to erase, L for line, A for arrow, T for text, I for an image and G for a plot. Drag a selected image’s edge handles to crop or its round corner to resize. Hold Shift to snap angles and Space to pan. Press 0 to fit.'
+        }
         style={{
           cursor: pointer.cursor,
           backgroundSize: spacing + 'px ' + spacing + 'px',
@@ -830,12 +856,13 @@ export function CanvasBoard({
             if (active && commit(items.filter((_, i) => i !== selected))) select(-1)
           },
           touch,
+          navigationHint,
           toggleTouch: () => {
             setTouch(!touch)
             setHint(
               touch
-                ? 'Finger drawing off · Drag to move.'
-                : 'Finger drawing on · Use two fingers to move.',
+                ? 'Finger drawing off · Drag to scroll.'
+                : 'Finger drawing on · Scroll with two fingers.',
             )
           },
           typing: !!typing,

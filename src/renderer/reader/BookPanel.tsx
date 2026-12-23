@@ -45,6 +45,7 @@ type Props = {
   port: ViewPort
   scan: ScanJob
   annotations: Annotations
+  sharedId?: string
   tab: Panel
   lastTab: NavigationTab
   change: (tab: Panel) => void
@@ -322,6 +323,7 @@ function Contents({
 function Notes({
   tab,
   annotations,
+  sharedId,
   port,
   book,
   go,
@@ -466,7 +468,7 @@ function Notes({
               className="saved-note"
               mark={mark}
               page={page}
-              onRead={() => edit({ ...mark, page }, 'read')}
+              onRead={() => edit(mark, 'read')}
             />
           )}
           <Menu
@@ -482,16 +484,13 @@ function Notes({
                   Ask Codex
                 </MenuItem>
                 {(mark.note || mark.canvas) && (
-                  <MenuItem
-                    icon={<BookOpen size={15} />}
-                    onClick={() => edit({ ...mark, page }, 'read')}
-                  >
+                  <MenuItem icon={<BookOpen size={15} />} onClick={() => edit(mark, 'read')}>
                     Read note
                   </MenuItem>
                 )}
                 <MenuItem
                   icon={mark.note || mark.canvas ? <Pencil size={15} /> : <NotebookPen size={15} />}
-                  onClick={() => edit({ ...mark, page })}
+                  onClick={() => edit(mark)}
                 >
                   {mark.note || mark.canvas ? 'Edit note' : 'Add note'}
                 </MenuItem>
@@ -508,6 +507,7 @@ function Notes({
             )}
             <MenuItem
               danger
+              disabled={mark.id === sharedId}
               icon={<Trash2 size={15} />}
               onClick={() => void annotations.remove(mark)}
             >

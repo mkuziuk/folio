@@ -1,5 +1,6 @@
 import {
   checkCanvas,
+  cropPicture,
   isSegment,
   maxImageLength,
   maxImages,
@@ -177,6 +178,7 @@ export async function canvasNote(
         ('color' in item ? ' ' + item.color : '') +
         ('size' in item ? ' size ' + item.size : '') +
         (isSegment(item) ? ' points [' + item.points.join(',') + ']' : '') +
+        (item.type === 'image' && item.crop ? ' crop ' + JSON.stringify(item.crop) : '') +
         (title ? ' ' + title : '') +
         (item.type === 'plot' ? ' for x in [' + item.from + ',' + item.to + ']' : ''),
     )
@@ -208,10 +210,14 @@ export async function applyCanvas(
     else if (change.type === 'move') {
       const box = boxFor(original)
       next.set(index, moveBy(original, change.x - box.x, change.y - box.y))
+    } else if (change.type === 'crop') {
+      if (original?.type !== 'image') throw new Error('Choose an existing image to crop.')
+      next.set(index, cropPicture(original, change.crop))
     } else if (change.type === 'image') {
       const source = images[change.reference - 1]
       if (!source) throw new Error('Attach the image to the question first.')
-      next.set(index, await pictureFrom(source, change, change.width))
+      const picture = await pictureFrom(source, change, change.width)
+      next.set(index, change.crop ? cropPicture(picture, change.crop) : picture)
     } else next.set(index, change)
   }
   return canvasNote([...next.values()].filter((item): item is CanvasItem => !!item))

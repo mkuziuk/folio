@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { canvasEdits, checkCanvas, maxItems, type Stroke } from '../src/shared/canvas'
+import {
+  canvasEdits,
+  checkCanvas,
+  cropPicture,
+  fullImage,
+  maxItems,
+  type Picture,
+  type Stroke,
+} from '../src/shared/canvas'
 import { compilePlot, samplePlot } from '../src/shared/plot'
 import { paperInk, inkColor } from '../src/renderer/canvas/paint'
 import { trimPictures } from '../src/renderer/canvas/document'
 import {
   boxFor,
+  cropEdge,
+  cropHandles,
   extent,
   fitView,
   hit,
@@ -159,6 +169,96 @@ describe('lines and arrows', () => {
         expect(() => checkCanvas([object])).toThrow()
         expect(() => canvasEdits([object], false, [])).toThrow()
       }
+    }
+  })
+})
+
+describe('image crops', () => {
+  const picture: Picture = {
+    type: 'image',
+    src: 'data:image/png;base64,abc',
+    x: -40,
+    y: 80,
+    width: 400,
+    height: 200,
+  }
+  it('trims all four edges in place and leaves only visible pixels selectable', () => {
+    const left = cropEdge(picture, 'left', 100)
+    const top = cropEdge(left, 'top', 20)
+    const right = cropEdge(top, 'right', -40)
+    const result = cropEdge(right, 'bottom', -50)
+    expect(result).toEqual({
+      ...picture,
+      x: 60,
+      y: 100,
+      width: 260,
+      height: 130,
+      crop: { left: 0.25, top: 0.1, right: 0.9, bottom: 0.75 },
+    })
+    expect(extent([result])).toEqual({ x: 60, y: 100, width: 260, height: 130 })
+    expect(hit(result, { x: 59, y: 120 }, 0)).toBe(false)
+    expect(hit(result, { x: 61, y: 120 }, 0)).toBe(true)
+    expect(cropHandles(result, 2)).toContainEqual({ edge: 'bottom', x: 190, y: 233 })
+    expect(cropPicture(result, fullImage)).toEqual(picture)
+    expect(picture.crop).toBeUndefined()
+  })
+
+  it('can reveal the source again after moving and resizing, and clamps overdraw', () => {
+    expect(cropEdge(picture, 'bottom', 100)).toBe(picture)
+    const trimmed = cropEdge(picture, 'left', 900)
+    expect(trimmed).toMatchObject({ x: 336, width: 24 })
+    const scaledUp = scaled(moveBy(trimmed, 10, 5), 2)
+    if (scaledUp.type !== 'image') throw Error('Expected an image')
+    expect(scaledUp.crop).toEqual(trimmed.crop)
+    expect(cropEdge(scaledUp, 'left', -1000)).toEqual({
+      ...picture,
+      x: -406,
+      y: 85,
+      width: 800,
+      height: 400,
+    })
+    const large = cropEdge({ ...trimmed, width: 8000 }, 'left', -500)
+    expect(large.width).toBe(8192)
+    expect(cropEdge(large, 'left', -20)).toBe(large)
+    checkCanvas([large])
+  })
+
+  it('keeps fractional edges valid after repeated cropping and enlargement', () => {
+    const zoomed = { ...picture, crop: { ...fullImage, left: 0.00008, right: 0.001 } }
+    const sliver = cropEdge(zoomed, 'right', -500)
+    checkCanvas([sliver])
+    expect(cropEdge(sliver, 'right', -50)).toBe(sliver)
+    expect(cropEdge({ ...picture, x: 99980 }, 'left', 100)).toMatchObject({
+      x: 100000,
+      width: 380,
+    })
+  })
+
+  it('validates source edges on saved images and Codex edits', () => {
+    const crop = { ...fullImage, bottom: 0.5 }
+    const edit = { type: 'crop', item: 1, crop }
+    const insert = { type: 'image', reference: 1, x: 0, y: 0, crop }
+    expect(canvasEdits([edit], true, [])).toEqual([edit])
+    expect(canvasEdits([insert], false, [true])).toMatchObject([insert])
+    expect(() => canvasEdits([edit], false, [])).toThrow()
+    expect(() => canvasEdits([{ type: 'crop', crop }], true, [])).toThrow()
+    expect(() => canvasEdits([{ type: 'crop', item: 1 }], true, [])).toThrow()
+    for (const invalid of [
+      null,
+      [],
+      {},
+      { ...crop, extra: true },
+      { ...crop, top: -1 },
+      { ...crop, right: 1.1 },
+      { ...crop, left: NaN },
+      { ...crop, right: '1' },
+      { ...crop, bottom: Infinity },
+      { ...crop, top: 0.5 },
+      { ...crop, left: 0.9, right: 0.1 },
+    ]) {
+      expect(() => checkCanvas([{ ...picture, crop: invalid } as Picture])).toThrow()
+      expect(() => canvasEdits([{ ...edit, crop: invalid }], true, [])).toThrow()
+      expect(() => canvasEdits([{ ...insert, crop: invalid }], false, [true])).toThrow()
     }
   })
 })

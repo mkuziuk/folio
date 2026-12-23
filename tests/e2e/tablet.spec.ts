@@ -60,12 +60,16 @@ async function pair(r: ReaderApp, pad: Page, save = false) {
   return new URL(url).origin
 }
 
-async function enable(r: ReaderApp) {
+async function enableWriting(r: ReaderApp) {
   await r.button('Settings').click()
   const writing = r.page.getByRole('switch', { name: 'Tablet writing' })
   await expect(writing).not.toBeChecked()
   await writing.click()
   await r.page.keyboard.press('Escape')
+}
+
+async function enable(r: ReaderApp) {
+  await enableWriting(r)
   await r.pdf()
   await r.button('Table of contents').click()
   await r.button('Notes').click()
@@ -113,6 +117,7 @@ test('tablet writing is opt-in, saves editable ink and keeps the original page',
   const pad = await tablet(r)
   const origin = await pair(r, pad)
   expect(await r.marks(id)).toHaveLength(0)
+  await viewLock(pad).click()
   await expect(pad.getByRole('button', { name: 'Draw with finger' })).toHaveAttribute(
     'aria-pressed',
     'false',
@@ -161,6 +166,7 @@ test('tablet writing is opt-in, saves editable ink and keeps the original page',
   await r.button('Add canvas note').click()
   const again = await tablet(r)
   await pair(r, again)
+  await expect(viewLock(again)).toHaveAttribute('aria-pressed', 'true')
   await expect(again.getByRole('button', { name: 'Draw with finger' })).toHaveAttribute(
     'aria-pressed',
     'true',
@@ -296,6 +302,7 @@ test('starts a new page without another scan and waits for the pen to lift', asy
   const id = await enable(r)
   const pad = await tablet(r)
   const origin = await pair(r, pad)
+  await viewLock(pad).click()
   await r.go(2)
   await r.button('Show tablet canvas').click()
   await pad.mouse.move(150, 280)
@@ -308,6 +315,7 @@ test('starts a new page without another scan and waits for the pen to lift', asy
   await pad.mouse.move(290, 330, { steps: 10 })
   await pad.mouse.up()
   await expect(pad.locator('header strong')).toContainText('2')
+  await expect(viewLock(pad)).toHaveAttribute('aria-pressed', 'false')
   await expect(pad.getByRole('button', { name: 'Undo' })).toBeDisabled()
   expect(await r.marks(id)).toMatchObject([{ page: 1, type: 'note' }])
   await draw(pad, 320)
@@ -411,6 +419,7 @@ test('a note removed during pairing stays removed and no drawing is sent', async
 })
 
 const tool = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
+const viewLock = (pad: Page) => tool(pad, 'Lock horizontal scrolling and zoom')
 async function gesture(page: Page, x: number, y: number, u: number, v: number) {
   const box = (await page.locator('.drawing-board').boundingBox())!
   await page.mouse.move(box.x + x, box.y + y)
@@ -462,6 +471,250 @@ async function tabletInput(pad: Page) {
   return { input, touch }
 }
 
+test('the tablet locks horizontal motion and zoom without moving the canvas on toggle', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  const { input, touch } = await tabletInput(pad)
+  const lock = viewLock(pad)
+  const scale = pad.locator('.pad-zoom')
+  await expect(lock).toHaveAttribute('aria-pressed', 'true')
+  await expect(scale).toHaveText('100%')
+  const [x, y] = await position(pad)
+  await touch('touchStart', [300, 320])
+  await touch('touchMove', [390, 260])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([x, y - 60])
+
+  await touch('touchStart', [300, 300], [500, 300])
+  await touch('touchMove', [250, 300], [550, 300])
+  await touch('touchEnd')
+  await expect(scale).toHaveText('100%')
+  expect(await position(pad)).toEqual([x, y - 60])
+
+  const button = (await lock.boundingBox())!
+  await touch('touchStart', [button.x + button.width / 2, button.y + button.height / 2])
+  await touch('touchEnd')
+  await expect(lock).toHaveAttribute('aria-pressed', 'false')
+  expect(await position(pad)).toEqual([x, y - 60])
+  await expect(scale).toHaveText('100%')
+  await touch('touchStart', [300, 320])
+  await touch('touchMove', [390, 260])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([x + 90, y - 120])
+  await touch('touchStart', [300, 300], [500, 300])
+  await touch('touchMove', [250, 300], [550, 300])
+  await expect(scale).toHaveText('150%')
+  const [zoomX, zoomY] = await position(pad)
+
+  // Relock with both fingers down. The next move must not jump back to
+  // the view from the start of the pinch.
+  await lock.press('Enter')
+  await expect(lock).toHaveAttribute('aria-pressed', 'true')
+  expect(await position(pad)).toEqual([zoomX, zoomY])
+  await touch('touchMove', [200, 300], [600, 300])
+  await touch('touchEnd')
+  expect(await position(pad)).toEqual([zoomX, zoomY])
+  await expect(scale).toHaveText('150%')
+  await tool(pad, 'Draw with finger').click()
+  // Both the distance between the fingers and their midpoint change.
+  await touch('touchStart', [300, 300], [500, 300])
+  await touch('touchMove', [225, 380], [675, 380])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([zoomX, zoomY + 80])
+  await expect(scale).toHaveText('150%')
+  await expect(tool(pad, 'Undo drawing')).toBeDisabled()
+  expect(await r.marks(id)).toHaveLength(0)
+
+  await touch('touchStart', [300, 320])
+  await touch('touchMove', [420, 320])
+  await touch('touchEnd')
+  await saved(pad)
+  expect(await itemsFor(r, id)).toMatchObject([{ type: 'pen' }])
+  expect(await position(pad)).toEqual([zoomX, zoomY + 80])
+
+  // With finger drawing on, Text still waits for a tap before editing.
+  // A two-finger scroll must follow the resized canvas, not the old view.
+  await tool(pad, 'Text box').click()
+  await touch('touchStart', [300, 300], [500, 300])
+  await pad.locator('.drawing-board').evaluate((node) => {
+    node.style.width = 'calc(100% - 80px)'
+  })
+  await expect.poll(() => position(pad)).toEqual([zoomX - 40, zoomY + 80])
+  await touch('touchMove', [280, 350], [600, 350])
+  await touch('touchEnd')
+  await expect.poll(() => position(pad)).toEqual([zoomX - 40, zoomY + 130])
+  await expect(scale).toHaveText('150%')
+  await expect(pad.locator('.canvas-text')).toHaveCount(0)
+  await touch('touchStart', [300, 320])
+  await touch('touchEnd')
+  await expect(pad.locator('.canvas-text')).toBeFocused()
+  await input.detach()
+})
+
+test('the tablet lock leaves desktop pan and zoom independent on a shared canvas', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await r.button('Show tablet canvas').click()
+  await expect(r.page.locator('.tablet-mirror .drawing-board')).toBeVisible()
+  await expect(viewLock(r.page)).toHaveCount(0)
+  const scroll = (page: Page) =>
+    page.locator('.drawing-board').dispatchEvent('wheel', { deltaX: 45, deltaY: 10 })
+  const [x, y] = await position(pad)
+  await scroll(pad)
+  await expect.poll(() => position(pad)).toEqual([x, y - 10])
+  await r.button('Zoom canvas in').click()
+  await expect(r.button('Actual size')).toHaveText('120%')
+  const [left, top] = await position(r.page)
+  await scroll(r.page)
+  await expect.poll(() => position(r.page)).toEqual([left - 45, top - 10])
+
+  await viewLock(pad).click()
+  await scroll(pad)
+  await expect.poll(() => position(pad)).toEqual([x - 45, y - 20])
+  await viewLock(pad).click()
+  const board = pad.locator('.drawing-board')
+  await board.dispatchEvent('wheel', { ctrlKey: true, deltaY: -35 })
+  await board.press('=')
+  await board.press('0')
+  await scroll(pad)
+  await expect.poll(() => position(pad)).toEqual([x - 45, y - 30])
+  await expect(pad.locator('.pad-zoom')).toHaveText('100%')
+  expect(await position(r.page)).toEqual([left - 45, top - 10])
+  await expect(r.button('Actual size')).toHaveText('120%')
+  expect(await r.marks(id)).toHaveLength(0)
+
+  // Keep the locked view for an image already on screen. Fit the drawing
+  // if the same image arrives outside the viewport.
+  await viewLock(pad).click()
+  await tool(pad, 'Zoom canvas in').click()
+  await viewLock(pad).click()
+  const at = await position(pad)
+  await r.label('Choose canvas image').setInputFiles('resources/icon/Rillo.png')
+  await saved(pad)
+  expect(await position(pad)).toEqual(at)
+  await expect(pad.locator('.pad-zoom')).toHaveText('120%')
+  await r.button('Undo drawing').click()
+  await expect(tool(pad, 'Redo drawing')).toBeEnabled()
+  await board.dispatchEvent('wheel', { deltaY: 1000 })
+  await expect.poll(() => position(pad)).toEqual([at[0], at[1] - 1000])
+  await r.button('Redo drawing').click()
+  await saved(pad)
+  await expect(pad.locator('.pad-zoom')).toHaveText('100%')
+})
+
+async function shareDiagram(r: ReaderApp) {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await r.button('Show tablet canvas').click()
+  const png = await pad.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 240
+    c.height = 160
+    c.getContext('2d')!.fillRect(0, 0, c.width, c.height)
+    return c.toDataURL().split(',')[1]
+  })
+  await pad.getByLabel('Choose canvas image').setInputFiles({
+    name: 'diagram.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(png, 'base64'),
+  })
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ type: 'image', width: 240, height: 160 }])
+  await saved(pad)
+  return { id, pad }
+}
+
+test('a tablet resize that finishes after a desktop crop preserves the visible image ratio', async ({
+  reader: r,
+}) => {
+  const { id, pad } = await shareDiagram(r)
+  await r.button('Select and move').click()
+  const mirror = r.page.locator('.drawing-board')
+  const box = (await mirror.boundingBox())!
+  const u = box.width / 2,
+    v = box.height / 2 + 8
+  await mirror.click({ position: { x: u, y: v } })
+  const b = (await pad.locator('.drawing-board').boundingBox())!
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2
+  await pad.mouse.move(x + 126, y + 86)
+  await expect(pad.locator('.drawing-board')).toHaveCSS('cursor', 'nwse-resize')
+  await pad.mouse.down()
+  await pad.mouse.move(x + 186, y + 126, { steps: 5 })
+  await gesture(r.page, u - 126, v, u - 66, v)
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ x: 420, width: 180, height: 160, crop: { left: 0.25 } }])
+  await pad.mouse.up()
+  await saved(pad)
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ x: 435, y: 190, width: 225, height: 200, crop: { left: 0.25 } }])
+  await r.button('Undo drawing').click()
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ x: 420, width: 180, height: 160, crop: { left: 0.25 } }])
+  await tool(pad, 'Redo drawing').click()
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([{ x: 435, y: 190, width: 225, height: 200, crop: { left: 0.25 } }])
+  await r.button('End session').click()
+  await expect(pad.locator('canvas')).toHaveCount(0)
+})
+
+test('a finger can crop a selected image and both screens render the same undoable edges', async ({
+  reader: r,
+}) => {
+  const { id, pad } = await shareDiagram(r)
+  const alpha = (page: Page, dx: number, dy: number) =>
+    page.locator('.drawing-board').evaluate(
+      (c: HTMLCanvasElement, [dx, dy]) => {
+        const k = c.width / c.clientWidth
+        return c.getContext('2d')!.getImageData(c.width / 2 + dx * k, c.height / 2 + dy * k, 1, 1)
+          .data[3]
+      },
+      [dx, dy],
+    )
+  await expect.poll(() => alpha(r.page, 0, 55)).toBe(255)
+  const b = (await pad.locator('.drawing-board').boundingBox())!
+  const x = b.x + b.width / 2,
+    y = b.y + b.height / 2
+  const { input, touch } = await tabletInput(pad)
+  await touch('touchStart', [x, y + 86])
+  await touch('touchMove', [x, y + 6])
+  await touch('touchEnd')
+  await input.detach()
+  await expect.poll(() => alpha(r.page, 0, 55)).toBe(0)
+  await expect.poll(() => itemsFor(r, id)).toMatchObject([{ height: 80, crop: { bottom: 0.5 } }])
+  await r.button('Undo drawing').click()
+  await expect.poll(() => alpha(pad, 0, 55)).toBe(255)
+  await tool(pad, 'Redo drawing').click()
+  await expect.poll(() => alpha(r.page, 0, 55)).toBe(0)
+  await r.button('Select and move').click()
+  const mirror = r.page.locator('.drawing-board')
+  const box = (await mirror.boundingBox())!
+  const u = box.width / 2,
+    v = box.height / 2 - 32
+  await mirror.click({ position: { x: u, y: v } })
+  await gesture(r.page, u + 126, v, u + 66, v)
+  await expect.poll(() => alpha(pad, 95, -40)).toBe(0)
+  await expect
+    .poll(() => itemsFor(r, id))
+    .toMatchObject([
+      { width: 180, height: 80, crop: { left: 0, top: 0, right: 0.75, bottom: 0.5 } },
+    ])
+  await r.button('End session').click()
+  await expect(pad.locator('canvas')).toHaveCount(0)
+})
+
 test('one finger pans at the current zoom without editing the shared note', async ({
   reader: r,
 }) => {
@@ -470,6 +723,7 @@ test('one finger pans at the current zoom without editing the shared note', asyn
   await pair(r, pad)
   const { input, touch } = await tabletInput(pad)
   const scale = tool(pad, 'Actual size')
+  await viewLock(pad).click()
   await tool(pad, 'Zoom canvas in').click()
   await expect(scale).toHaveText('120%')
   const [x, y] = await position(pad)
@@ -512,6 +766,7 @@ test('a finger can keep moving after a pinch without placing text', async ({ rea
   const id = await enable(r)
   const pad = await tablet(r)
   await pair(r, pad)
+  await viewLock(pad).click()
   await tool(pad, 'Text box').click()
   const [x, y] = await position(pad)
   await pad.locator('.drawing-board').evaluate((node: HTMLCanvasElement) => {
@@ -846,6 +1101,7 @@ test('the tablet can select, move, recolor, label, plot and insert a picture int
   const pad = await tablet(r)
   await pair(r, pad)
   await r.button('Show tablet canvas').click()
+  await viewLock(pad).click()
   for (const name of [
     'Select and move',
     'Pen',
@@ -1066,6 +1322,35 @@ test('editing private note text while the tablet draws preserves the newer ink',
   await expect(r.button('Show tablet canvas')).toBeHidden()
 })
 
+test('Codex color edits preserve the active clipping', async ({ reader: r }) => {
+  const id = await enable(r)
+  await r.button('Cancel').click()
+  await r.page.keyboard.press('Escape')
+  const pad = await tablet(r)
+  await selectArea(r, 1)
+  await r.button('Add note').click()
+  await r.label('Note').fill('About the passage')
+  await r.button('Save').click()
+  await expect.poll(() => r.marks(id)).toHaveLength(1)
+  const [before] = await r.marks(id)
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Read note on page 1').first().click()
+  await pair(r, pad)
+  await r.button('Ask Codex').click()
+  await r.button('Full access').click()
+  await r.button('Add a reference').click()
+  await r.page.locator('.add-context > button').filter({ hasText: 'Notes & bookmarks' }).click()
+  await r.page.locator('.attach-marks button').first().click()
+  await r.ask('Recolor my note')
+  expect(await r.marks(id)).toEqual([{ ...before, color: 'purple' }])
+  await draw(pad, 180)
+  await saved(pad)
+  expect(await itemsFor(r, id, before.id)).toMatchObject([{ type: 'image' }, { type: 'pen' }])
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toEqual([{ ...before, color: 'purple' }])
+})
+
 test('an authorized Codex drawing revision updates the paired page and preserves later pen edits', async ({
   reader: r,
 }) => {
@@ -1099,7 +1384,380 @@ test('an authorized Codex drawing revision updates the paired page and preserves
   await expect(r.button('Show tablet canvas')).toBeHidden()
 })
 
-test('the picker pages through canvas notes in this book only and can switch between two on one page', async ({
+test('the selection shortcut and the next note use the same tablet and finish the old stroke first', async ({
+  reader: r,
+}) => {
+  await r.pdf()
+  const id = (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!.id
+  const select = (text: string) =>
+    r.page.locator('.textLayer span').filter({ hasText: text }).first().click({ button: 'right' })
+  const send = r.button('Write on tablet')
+  await select('sea birds')
+  await expect(r.button('Add note')).toBeVisible()
+  await expect(send).toHaveCount(0)
+  await r.page.keyboard.press('Escape')
+  await enableWriting(r)
+  await select('sea birds')
+  await expect(send).toHaveText('')
+  const pad = await tablet(r)
+  const origin = await pair(r, pad)
+  expect(await r.marks(id)).toHaveLength(0)
+  await draw(pad, 115)
+  await saved(pad)
+  const [first] = await r.marks(id)
+  expect(first).toMatchObject({
+    page: 1,
+    quote: expect.stringContaining('sea birds'),
+    boxes: expect.any(Array),
+  })
+  await r.go(2)
+  await select('seventeen seals')
+  await r.button('Add note').click()
+  await expect(send).toBeEnabled()
+  await r.label('Note').fill('Private $x^2$')
+  await r.button('Read').click()
+  await expect(send).toBeEnabled()
+  await r.button('Canvas').click()
+  await expect(send).toHaveText('Write on tablet')
+  await addLabel(r.page, 'Second drawing')
+  await pad.mouse.move(160, 280)
+  await pad.mouse.down()
+  await pad.mouse.move(210, 305)
+  await send.click()
+  await expect(pad.locator('header')).toContainText('Updating canvas')
+  expect(await r.marks(id)).toHaveLength(1)
+  await pad.mouse.move(245, 320)
+  await pad.mouse.up()
+  await expect(pad.locator('header')).toContainText('Second drawing')
+  await expect(r.page.locator('.note-editor')).toBeHidden()
+  expect(await itemsFor(r, id, first.id)).toHaveLength(2)
+  const [second] = await r.marks(id)
+  expect(second).toMatchObject({
+    note: 'Private $x^2$',
+    quote: expect.stringContaining('seventeen seals'),
+    page: 2,
+  })
+  await draw(pad, 240)
+  await saved(pad)
+  expect(await itemsFor(r, id, second.id)).toMatchObject([{ type: 'text' }, { type: 'pen' }])
+  await r.go(1)
+  await r.page.locator('.textLayer span').filter({ hasText: 'sea birds' }).first().click()
+  await expect(r.button('Edit note')).toBeVisible()
+  await send.click()
+  await expect(pad.locator('header strong')).toContainText('1')
+  await draw(pad, 305)
+  await saved(pad)
+  expect(await itemsFor(r, id, first.id)).toHaveLength(3)
+  expect(await r.marks(id)).toHaveLength(2)
+  expect(new URL(pad.url()).origin).toBe(origin)
+  expect(await pad.evaluate(() => performance.getEntriesByType('navigation').length)).toBe(1)
+})
+
+test('the tablet can revisit blank canvases and pick newly saved notes before their first stroke', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  const picker = tool(pad, 'Choose canvas note')
+  const rows = pad.locator('.canvas-choices button')
+  await r.go(2)
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Add page note').click()
+  await r.button('Canvas').click()
+  await r.button('Write on tablet').click()
+  await expect(r.page.locator('.note-editor')).toBeHidden()
+  await expect(picker).toContainText('2')
+  await picker.click()
+  await expect(rows).toHaveCount(2)
+  await rows.filter({ hasText: 'Page 1' }).click()
+  await expect(picker).toContainText('1')
+  expect(await r.marks(id)).toHaveLength(0)
+  await r.button('Bookmark page').click()
+  await r.button('Table of contents').click()
+  await r.button('Add page note').click()
+  await r.label('Note page number').fill('4')
+  await r.label('Note').fill('My private explanation')
+  await picker.click()
+  await expect(rows).toHaveCount(2)
+  await r.button('Save').click()
+  await expect(rows).toHaveCount(3)
+  await expect(pad.locator('.pad-picker')).not.toContainText('private')
+  await rows.filter({ hasText: 'Page note' }).click()
+  await expect(picker).toContainText('4')
+  const [note] = (await r.marks(id)).filter((m) => m.type === 'note')
+  await draw(pad, 140)
+  await saved(pad)
+  expect(await itemsFor(r, id, note.id)).toMatchObject([{ type: 'pen' }])
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toContainEqual(note)
+  await picker.click()
+  await tool(pad, 'New canvas on p. 2').click()
+  await expect(picker).toContainText('2')
+  await picker.click()
+  await expect(rows.first()).toContainText('Blank canvas 2')
+  await rows.filter({ hasText: 'Blank canvas 1' }).click()
+  await picker.click()
+  await expect(rows.first()).toContainText('Blank canvas 1')
+  await rows.first().click()
+  await draw(pad, 190)
+  await saved(pad)
+  expect((await r.marks(id)).filter((m) => m.canvas)).toMatchObject([{ page: 2 }])
+  await picker.click()
+  await tool(pad, 'End session').click()
+  await expect(r.button('Show tablet canvas')).toBeHidden()
+  expect(await r.marks(id)).toHaveLength(3)
+})
+
+test('a saved answer keeps its untouched math and citations when sent from Edit, even before ink', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await r.button('Ask Codex').click()
+  await r.allowSpoilers()
+  await r.ask('Refine the partitions')
+  await r.button('Save answer to Notes').click()
+  await r.button('Write on tablet').click()
+  await expect(pad.locator('header strong')).toContainText('2')
+  const [answer] = await r.marks(id)
+  expect(answer).toMatchObject({
+    answerId: expect.any(String),
+    note: expect.stringContaining('begin{aligned}'),
+    question: 'Refine the partitions',
+    citations: expect.arrayContaining([expect.objectContaining({ page: 2 })]),
+  })
+  await tool(pad, 'Choose canvas note').click()
+  await expect(pad.locator('.pad-picker')).toContainText('Saved answer')
+  await expect(pad.locator('.pad-picker')).not.toContainText(/partitions|aligned/)
+  await pad.locator('[aria-current=true]').click()
+  await draw(pad, 150)
+  await saved(pad)
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toEqual([answer])
+  await r.button('Edit saved answer').click()
+  await r.button('Canvas').click()
+  await expect(r.page.locator('.tablet-mirror .drawing-board')).toBeVisible()
+})
+
+test('a reflowed EPUB page note can be paired from Read and keeps its text anchor', async ({
+  reader: r,
+}) => {
+  await enableWriting(r)
+  await r.open('The Great Gatsby')
+  const id = (await r.shelf()).books.find((b) => b.title === 'The Great Gatsby')!.id
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Add page note').click()
+  await r.label('Note page number').fill('29')
+  await r.label('Note').fill('On this page')
+  await r.button('Save').click()
+  await expect(r.button('Read note on page 29')).toBeVisible()
+  const [before] = await r.marks(id)
+  await r.button('Close navigation').click()
+  await r.size(870, 580)
+  await r.button('Table of contents').click()
+  const note = r.page.locator('.saved-note')
+  await expect(note).toBeVisible()
+  await expect(note).not.toHaveAttribute('aria-label', 'Read note on page 29')
+  const page = (await note.getAttribute('aria-label'))!.split(' ').at(-1)!
+  await note.click()
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await expect(pad.locator('header strong')).toHaveText('Page ' + page)
+  await r.button('Table of contents').click()
+  await r.button('Add page note').click()
+  await r.label('Note page number').fill(page)
+  await r.label('Note').fill('Same page after reflow')
+  await r.button('Save').click()
+  await expect(note).toHaveCount(2)
+  await tool(pad, 'Choose canvas note').click()
+  const rows = pad.locator('.canvas-choices button')
+  await expect(rows.locator('strong')).toHaveText(['Page note 1', 'Page note 2'])
+  await expect(rows.locator('small')).toHaveText(['Page ' + page, 'Page ' + page])
+  await rows.first().click()
+  await draw(pad, 125)
+  await saved(pad)
+  expect((await r.marks(id)).filter((m) => m.canvas)).toMatchObject([
+    { id: before.id, offset: before.offset, note: before.note },
+  ])
+})
+
+test('editing a reflowed clipping keeps the image behind the tablet ink', async ({ reader: r }) => {
+  await enableWriting(r)
+  await r.open('The Great Gatsby')
+  const id = (await r.shelf()).books.find((b) => b.title === 'The Great Gatsby')!.id
+  await r.go(29)
+  await r.button('Select area').click()
+  await r.page.mouse.move(330, 230)
+  await r.page.mouse.down()
+  await r.page.mouse.move(750, 355, { steps: 10 })
+  await r.page.mouse.up()
+  await r.button('Save clip').click()
+  await expect.poll(() => r.marks(id)).toHaveLength(1)
+  const [before] = await r.marks(id)
+  await r.size(870, 580)
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Annotation options').first().click()
+  await r.menu('Add note').click()
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await expect(pad.locator('header strong')).not.toHaveText('Page ' + before.page)
+  await r.button('Table of contents').click()
+  await r.button('Annotation options').first().click()
+  await r.menu('Add note').click()
+  await r.label('Note').fill('About the passage')
+  await r.button('Save').click()
+  await expect(r.page.locator('.note-editor')).toBeHidden()
+  await draw(pad, 180)
+  await saved(pad)
+  expect(await itemsFor(r, id, before.id)).toMatchObject([{ type: 'image' }, { type: 'pen' }])
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toEqual([{ ...before, note: 'About the passage' }])
+})
+
+test('a saved highlight or clipping can gain ink without losing its anchor or making a copy', async ({
+  reader: r,
+}) => {
+  await enableWriting(r)
+  await r.pdf()
+  const id = (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!.id
+  const text = r.page.locator('.textLayer span').filter({ hasText: 'sea birds' }).first()
+  await text.click({ button: 'right' })
+  await r.button('Highlight yellow').click()
+  await expect.poll(() => r.marks(id)).toHaveLength(1)
+  const [highlight] = await r.marks(id)
+  await text.click()
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await draw(pad, 160)
+  await saved(pad)
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toEqual([highlight])
+  await text.click()
+  await expect(r.button('Remove highlight')).toHaveCount(0)
+  await r.button('Highlight blue').click()
+  await expect.poll(() => r.marks(id)).toEqual([{ ...highlight, color: 'blue' }])
+  await text.click()
+  await r.button('Add note').click()
+  await r.label('Note').fill('Desktop explanation')
+  await tool(pad, 'Choose canvas note').click()
+  const active = pad.locator('.canvas-choices [aria-current=true]')
+  await expect(active).toContainText('Highlight')
+  await r.button('Save').click()
+  await expect(active).toContainText('Passage note')
+  await active.click()
+  await expect
+    .poll(() => r.marks(id))
+    .toMatchObject([{ id: highlight.id, type: 'note', note: 'Desktop explanation' }])
+  await expect(tool(pad, 'Redo drawing')).toBeEnabled()
+  await tool(pad, 'Redo drawing').click()
+  await saved(pad)
+  await r.go(2)
+  await selectArea(r, 2)
+  await r.button('Save clip').click()
+  await expect.poll(() => r.marks(id)).toHaveLength(2)
+  const [clip] = await r.marks(id)
+  await tool(pad, 'Choose canvas note').click()
+  await pad.locator('.canvas-choices button').filter({ hasText: 'Clipping' }).click()
+  await expect(pad.locator('header strong')).toContainText('2')
+  expect((await r.marks(id))[0]).toEqual(clip)
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.page
+    .locator('.saved-item')
+    .filter({ has: r.page.getByAltText('Saved clipping') })
+    .getByRole('button', { name: 'Annotation options' })
+    .click()
+  await r.menu('Add note').click()
+  await r.label('Note').fill('About the diagram')
+  await r.button('Save').click()
+  await expect(r.page.locator('.note-editor')).toBeHidden()
+  await draw(pad, 180)
+  await saved(pad)
+  expect(await itemsFor(r, id, clip.id)).toMatchObject([{ type: 'image' }, { type: 'pen' }])
+  await tool(pad, 'Undo drawing').click()
+  await expect.poll(() => r.marks(id)).toContainEqual({ ...clip, note: 'About the diagram' })
+  await tool(pad, 'Redo drawing').click()
+  await saved(pad)
+  expect(await itemsFor(r, id, clip.id)).toMatchObject([{ type: 'image' }, { type: 'pen' }])
+  expect(await r.marks(id)).toMatchObject([
+    { id: clip.id, image: clip.image, type: 'clip', note: 'About the diagram' },
+    { id: highlight.id, quote: highlight.quote, boxes: highlight.boxes },
+  ])
+  await r.button('Close navigation').click()
+  await r.go(3)
+  await selectArea(r, 3)
+  await expect(r.button('Add to p. 2')).toBeVisible()
+  await r.button('Write on tablet').click()
+  await expect(pad.locator('header strong')).toContainText('3')
+  expect(await r.marks(id)).toHaveLength(3)
+  expect(await itemsFor(r, id)).toMatchObject([{ type: 'image' }])
+})
+
+test('a failed switch keeps the draft open and the tablet writing to its previous note', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await draw(pad, 155)
+  await saved(pad)
+  const [current] = await r.marks(id)
+  await r.go(2)
+  const reconnect = await disconnect(pad)
+  await expect(r.button('Show tablet canvas')).toContainText('offline')
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.button('Add canvas note').click()
+  await expect(r.page.locator('.note-editor .drawing-board')).toBeVisible()
+  await expect(r.button('Write on tablet')).toBeEnabled()
+  await r.button('Cancel').click()
+  await r.button('Close navigation').click()
+  await r.page
+    .locator('.textLayer span')
+    .filter({ hasText: 'seventeen seals' })
+    .first()
+    .click({ button: 'right' })
+  await r.button('Write on tablet').click()
+  await expect(r.page.locator('.toast')).toContainText('Reconnect')
+  await r.button('Add note').click()
+  await r.label('Note').fill('Unsaved explanation')
+  const send = r.button('Write on tablet')
+  await send.click()
+  await expect(send).toBeEnabled()
+  await expect(r.label('Note')).toContainText('Unsaved explanation')
+  expect(await r.marks(id)).toEqual([current])
+  await reconnect()
+  await r.button('Save').click()
+  await expect(r.button('Show tablet canvas')).toContainText('Shared canvas')
+  await expect.poll(() => r.marks(id)).toHaveLength(2)
+  const [other] = await r.marks(id)
+  await r.page.locator('.textLayer span').filter({ hasText: 'seventeen seals' }).first().click()
+  await r.button('Edit note').click()
+  const text = r.page.getByRole('textbox', { name: 'Note', exact: true })
+  await text.fill('Keep this edit')
+  await pad.mouse.move(165, 310)
+  await pad.mouse.down()
+  await send.click()
+  await expect(pad.locator('header')).toContainText('Updating canvas')
+  await r.page.evaluate((id) => window.rillo.removeMark(id), other.id)
+  await pad.mouse.move(210, 330)
+  await pad.mouse.up()
+  await expect(r.page.locator('.toast')).toContainText('changed or was removed')
+  await expect(text).toContainText('Keep this edit')
+  await expect(send).toBeEnabled()
+  await expect(pad.locator('header strong')).toContainText('1')
+  await draw(pad, 240)
+  await saved(pad)
+  expect(await itemsFor(r, id, current.id)).toHaveLength(3)
+  expect(await r.marks(id)).toMatchObject([{ id: current.id }])
+})
+
+test('the picker pages through this book’s notes without exposing private text or other books', async ({
   reader: r,
 }) => {
   const id = await enable(r)
@@ -1154,7 +1812,8 @@ test('the picker pages through canvas notes in this book only and can switch bet
     /Private notes|different book|Text-only note/,
   )
   await tool(pad, 'More canvases').click()
-  await expect(choices).toHaveCount(3)
+  await expect(choices).toHaveCount(4)
+  await expect(choices.filter({ hasText: 'Page note' })).toHaveCount(1)
   await expect(pad.locator('.pad-picker')).not.toContainText(
     /Private notes|different book|Text-only note/,
   )

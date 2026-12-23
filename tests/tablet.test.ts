@@ -3,7 +3,7 @@ import type { NetworkInterfaceInfo } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import { tabletAddresses, TabletSession } from '../src/main/tablet'
-import { defaultWidths, maxStroke } from '../src/shared/canvas'
+import { cropPicture, defaultWidths, fullImage, maxStroke } from '../src/shared/canvas'
 import { readEdits, readTools, TabletDrawing, type TabletEvent } from '../src/shared/tablet'
 import { keyString, newKey, readKey, seal, unseal } from '../src/shared/tabletWire'
 import { TabletConnection } from '../src/tablet/connection'
@@ -153,6 +153,95 @@ describe('tablet ink', () => {
     expect(() => new TabletDrawing([picture], true).apply(width)).toThrow()
   })
 
+  it('sends a crop without image bytes and applies it to the latest image position', () => {
+    const crop = { ...fullImage, top: 0.25 }
+    const desktop = new TabletDrawing([picture], true)
+    const tablet = desktop.fork()
+    const cropped = cropPicture(picture, crop)
+    const edit = tablet.edit(tablet.scene, [cropped], true)
+    expect(edit).toEqual({ type: 'crop', id: -2, target: 1, crop })
+    const moved = { ...picture, x: 25, y: 50 }
+    desktop.apply(desktop.edit(desktop.scene, [moved], false))
+    desktop.apply(readEdits([edit])[0])
+    expect(desktop.items).toEqual([{ ...moved, y: 66, height: 48, crop }])
+    desktop.apply(desktop.history(false)!)
+    expect(desktop.items).toEqual([moved])
+    desktop.apply(desktop.history(true)!)
+    expect(desktop.items).toEqual([cropPicture(moved, crop)])
+    tablet.apply(edit)
+    const restore = tablet.edit(tablet.scene, [picture], true)
+    desktop.apply(readEdits([restore])[0])
+    expect(desktop.items).toEqual([moved])
+    expect(readEdits([add(cropped)])).toEqual([add(cropped)])
+    expect(() => readEdits([{ ...edit, crop: { ...crop, top: 1 } }])).toThrow()
+    expect(() => readEdits([{ ...edit, src: 'unexpected' }])).toThrow()
+    expect(() => readEdits([add({ ...cropped, crop: { ...crop, extra: 1 } })])).toThrow()
+  })
+
+  it('keeps a crop aligned when an offline move or resize arrives in either order', () => {
+    const crop = { ...fullImage, left: 0.25, top: 0.5 }
+    for (const changed of [
+      { ...picture, x: 25, y: 50 },
+      { ...picture, width: 128, height: 128 },
+    ]) {
+      const desktop = new TabletDrawing([picture], true)
+      const tablet = desktop.fork()
+      const cropped = cropPicture(picture, crop)
+      const trim = desktop.edit(desktop.scene, [cropped], false)
+      const move = tablet.edit(tablet.scene, [changed], true)
+      desktop.apply(trim)
+      desktop.apply(readEdits([move])[0])
+      tablet.apply(move)
+      tablet.apply(trim)
+      expect(desktop.items).toEqual([cropPicture(changed, crop)])
+      expect(desktop.scene).toEqual(tablet.scene)
+      desktop.apply(desktop.history(false)!)
+      expect(desktop.items).toEqual([cropped])
+      desktop.apply(desktop.history(true)!)
+      expect(desktop.scene).toEqual(tablet.scene)
+    }
+  })
+
+  it('resizes around the original crop when the other screen reveals the full image', () => {
+    const cropped = cropPicture(picture, { ...fullImage, left: 0.5 })
+    const desktop = new TabletDrawing([cropped], true)
+    const tablet = desktop.fork()
+    const reveal = desktop.edit(desktop.scene, [picture], false)
+    const resize = tablet.edit(tablet.scene, [{ ...cropped, width: 64, height: 128 }], true)
+    desktop.apply(reveal)
+    desktop.apply(readEdits([resize])[0])
+    tablet.apply(resize)
+    tablet.apply(reveal)
+    expect(desktop.items).toEqual([{ ...picture, x: -32, width: 128, height: 128 }])
+    expect(desktop.scene).toEqual(tablet.scene)
+  })
+
+  it('ignores a stale edit that would shrink a cropped image below the canvas limit', () => {
+    const desktop = new TabletDrawing([picture], true)
+    const tablet = desktop.fork()
+    const cropped = cropPicture(picture, { ...fullImage, top: 0.5 })
+    const small = { ...picture, width: 24, height: 24 }
+    const trim = desktop.edit(desktop.scene, [cropped], false)
+    const resize = tablet.edit(tablet.scene, [small], true)
+    desktop.apply(trim)
+    desktop.apply(readEdits([resize])[0])
+    tablet.apply(resize)
+    tablet.apply(trim)
+    expect(desktop.items).toEqual([cropped])
+    expect(tablet.items).toEqual([small])
+    for (const drawing of [desktop, tablet]) {
+      drawing.apply(drawing.history(false)!)
+      expect(drawing.items).toEqual([picture])
+    }
+  })
+
+  it('still rejects an invalid local image move before sending it to the other screen', () => {
+    const drawing = new TabletDrawing([picture], true)
+    const move = drawing.edit(drawing.scene, [{ ...picture, x: 100001 }], true)
+    expect(() => drawing.apply(move)).toThrow()
+    expect(drawing.history(false)).toBeUndefined()
+  })
+
   it('keeps a revised label when a move arrives from an offline tablet', () => {
     const label = { type: 'text', text: 'f(x) = x', color: 'ink', size: 24, x: 0, y: 0 } as const
     const desktop = new TabletDrawing([label], true)
@@ -266,6 +355,28 @@ async function start() {
   return { origin, url, key, invitation, connect, reply, pair }
 }
 
+async function connectedPad() {
+  const { origin, invitation } = await start()
+  vi.stubGlobal('location', new URL('/#' + keyString(invitation), origin))
+  vi.stubGlobal('history', { replaceState() {} })
+  vi.stubGlobal('document', new EventTarget())
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
+  vi.stubGlobal(
+    'WebSocket',
+    class extends WebSocket {
+      constructor(url: string) {
+        super(url, { origin })
+      }
+    },
+  )
+  const pad = new TabletConnection()
+  pad.start(() => {})
+  await vi.waitFor(() => expect(pad.code).toHaveLength(6))
+  session.approve(pad.code, 'note', page)
+  await vi.waitFor(() => expect(pad.drawing).toBeDefined())
+  return pad
+}
+
 describe('local tablet host', () => {
   it('prefers physical private IPv4 addresses and only binds to a listed address', async () => {
     const nic = (address: string, internal = false) =>
@@ -361,27 +472,10 @@ describe('local tablet host', () => {
   })
 
   it('confirms queued strokes after a lost receipt without applying them again', async () => {
-    const { origin, invitation } = await start()
-    vi.stubGlobal('location', new URL('/#' + keyString(invitation), origin))
-    vi.stubGlobal('history', { replaceState() {} })
-    vi.stubGlobal('document', new EventTarget())
-    vi.stubGlobal('window', Object.assign(new EventTarget(), { setTimeout }))
-    vi.stubGlobal(
-      'WebSocket',
-      class extends WebSocket {
-        constructor(url: string) {
-          super(url, { origin })
-        }
-      },
-    )
-    const pad = new TabletConnection()
+    const pad = await connectedPad()
     const desktop = new TabletDrawing(page.items, false)
     const edits = () => events.filter((e) => e.type === 'edit')
     try {
-      pad.start(() => {})
-      await vi.waitFor(() => expect(pad.code).toHaveLength(6))
-      session.approve(pad.code, 'note', page)
-      await vi.waitFor(() => expect(pad.drawing).toBeDefined())
       for (let i = 0; i < 21; i++)
         pad.edit({ type: 'add', id: -2 - i, item: { ...ink, points: [i, 42] } })
       expect(pad.pending).toBe(21)
@@ -401,6 +495,31 @@ describe('local tablet host', () => {
       }
       expect(pad.drawing!.scene).toEqual(desktop.scene)
       expect(pad.drawing!.undo).toEqual(desktop.undo)
+    } finally {
+      pad.finish('Done')
+    }
+  })
+
+  it('keeps the previous page locked if the connection drops just after agreeing to switch', async () => {
+    const pad = await connectedPad()
+    try {
+      pad.list()
+      await vi.waitFor(() => expect(events.at(-1)?.type).toBe('list'))
+      await session.change('second', () => {
+        window.dispatchEvent(new Event('offline'))
+        return { ...page, page: 8, items: [] }
+      })
+      expect(pad.connected).toBe(false)
+      expect(pad.paused).toBe(true)
+      pad.edit(stroke)
+      expect(pad.pending).toBe(0)
+      window.dispatchEvent(new Event('online'))
+      await vi.waitFor(() => expect(pad.version).toBe(2))
+      expect(pad.paused).toBe(false)
+      expect(pad.drawing!.items).toEqual([])
+      pad.edit(stroke)
+      await vi.waitFor(() => expect(events.at(-1)?.type).toBe('edit'))
+      expect(pad.pending).toBe(1)
     } finally {
       pad.finish('Done')
     }
