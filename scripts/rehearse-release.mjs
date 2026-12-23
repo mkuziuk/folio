@@ -21,6 +21,9 @@ const upgrades = {
   macName: 'Update the installed reader on macOS (arm64, previous-to-checkout)',
 }
 
+const transient = (error) =>
+  /timeout|timed ?out|reset|HTTP 5\d\d|EOF/i.test(error?.message ?? error)
+
 // Use the dispatch response ID. Never select a release by recency or branch alone.
 function api(path, method = 'GET', body) {
   const args = [
@@ -42,12 +45,8 @@ function api(path, method = 'GET', body) {
       timeout: 30000,
       env: { ...process.env, GH_DEBUG: '' },
     })
-    if (
-      method !== 'GET' ||
-      result.status === 0 ||
-      !/timeout|reset|HTTP 5\d\d|EOF/i.test(result.stderr)
-    )
-      break
+    // A lost response to a dispatch or registration must not create a duplicate.
+    if (method !== 'GET' || result.status === 0 || !transient(result.error ?? result.stderr)) break
   }
   // The registration response contains one-use credentials. Never print it.
   if (result.status !== 0)
@@ -69,16 +68,26 @@ function runnerDownload(request) {
   return download
 }
 
-function removeRunner(request, label, id) {
-  // A just-in-time runner normally removes itself. If it disappears between
-  // listing and deleting it, recheck by ID instead of failing a good build.
-  const registered = () =>
-    request('actions/runners?name=' + label).runners.some((r) => r.id === id && r.name === label)
-  if (!registered()) return
-  try {
-    request('actions/runners/' + id, 'DELETE')
-  } catch (error) {
-    if (registered()) throw error
+async function removeRunner(request, label, id, wait) {
+  // Cancellation is asynchronous. Keep the VM connected until the listener
+  // acknowledges it. GitHub refuses to remove a busy runner, even when offline.
+  const deadline = Date.now() + 7 * 60 * 1000
+  for (;;) {
+    try {
+      const { runners } = request('actions/runners?name=' + label)
+      const runner = runners.find((r) => r.id === id && r.name === label)
+      if (!runner) return
+      if (!runner.busy) {
+        request('actions/runners/' + id, 'DELETE')
+        return
+      }
+    } catch (error) {
+      // Recheck identity after a lost response, automatic removal or busy race.
+      if (!transient(error) && !/HTTP (404|422)/.test(error.message)) throw error
+      if (Date.now() >= deadline) throw error
+    }
+    assert(Date.now() < deadline, 'GitHub still marks ' + label + ' busy after cancellation')
+    await wait(4000)
   }
 }
 
@@ -122,7 +131,7 @@ export async function rehearse({
   request = api,
   vm = withMacRunner,
   signal,
-  delay = (ms) => pause(ms, null, { signal }),
+  delay = (ms, cleanup = false) => pause(ms, null, cleanup ? {} : { signal }),
 }) {
   assert(branch && /^[a-f0-9]{40}$/.test(sha), 'Run from a pushed release branch')
   assert(
@@ -138,6 +147,24 @@ export async function rehearse({
     const ref = request('git/ref/heads/' + encodeURIComponent(branch))
     assert.equal(ref.object.sha, sha, 'Push this exact commit before rehearsing')
   }
+  // Only retry creates when gh failed to establish TLS to the original API
+  // endpoint. A timeout after sending the request could mean it already ran.
+  const create = (path, body) => {
+    const handshake =
+      'Post "https://api.github.com/repos/' +
+      repo +
+      '/' +
+      path +
+      '": net/http: TLS handshake timeout'
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return request(path, 'POST', body)
+      } catch (error) {
+        if (attempt === 3 || !error.message.endsWith(handshake)) throw error
+        checkHead()
+      }
+    }
+  }
   const dispatch = (targets, peer) => {
     const inputs = checkUpgrades
       ? targets === 'linux-restart'
@@ -145,7 +172,7 @@ export async function rehearse({
         : { updates: true, baseline: 'previous-to-checkout', targets }
       : { targets }
     if (!checkUpgrades && peer) inputs.windows_linux_run = String(peer)
-    const result = request('actions/workflows/' + workflow + '.yml/dispatches', 'POST', {
+    const result = create('actions/workflows/' + workflow + '.yml/dispatches', {
       ref: branch,
       inputs,
     })
@@ -184,8 +211,6 @@ export async function rehearse({
     assert(builds.length <= 1, 'Expected a separate Mac run')
     return builds.find((job) => job.name === macName)
   }
-  const cancel = (id) => request('actions/runs/' + id + '/cancel', 'POST')
-
   checkHead()
   const peer = dispatch('windows-linux')
   const hosted = waitSeconds > 0 ? dispatch('mac', peer) : null
@@ -220,6 +245,24 @@ export async function rehearse({
     const state = checkedRun(hosted, hostedTitle)
     return state.status !== 'completed' && unassigned(mac(hosted))
   }
+  const cancel = async (id) => {
+    const cleanup = id !== hosted
+    for (let attempt = 1; ; attempt++) {
+      try {
+        request('actions/runs/' + id + '/cancel', 'POST')
+        return true
+      } catch (error) {
+        if (!transient(error) && !/HTTP 409/.test(error.message)) throw error
+        await delay(2000, cleanup)
+        const state = checkedRun(id, cleanup ? localTitle : hostedTitle)
+        if (state.status === 'completed') return true
+        // A timeout may mean the cancellation succeeded, or that capacity
+        // opened. Never retry a cancellation against an assigned hosted Mac.
+        if (!cleanup && !canBuildLocally()) return false
+        if (attempt === 3) throw error
+      }
+    }
+  }
   if (!canBuildLocally()) return runs(hosted)
   console.log(
     hosted
@@ -228,11 +271,12 @@ export async function rehearse({
   )
   return vm(
     runnerDownload(request),
-    async (connect) => {
+    async (connect, decline) => {
       if (!canBuildLocally()) return runs(hosted)
       const local = dispatch('local-mac', peer)
       const label = 'rillo-mac-' + local + '-1'
       let registration
+      let failure
       let switched = false
       try {
         await waitForRecord(local, localTitle)
@@ -248,7 +292,7 @@ export async function rehearse({
           await delay(4000)
         }
         if (!canBuildLocally()) return runs(hosted)
-        registration = request('actions/runners/generate-jitconfig', 'POST', {
+        registration = create('actions/runners/generate-jitconfig', {
           name: label,
           runner_group_id: 1,
           labels: [label],
@@ -278,7 +322,7 @@ export async function rehearse({
         if (!canBuildLocally()) return runs(hosted)
         signal?.throwIfAborted()
         if (hosted) {
-          cancel(hosted)
+          if (!(await cancel(hosted))) return runs(hosted)
           // GitHub updates the run and its jobs separately. Wait for both
           // records and check the job again for an assignment in that gap.
           const deadline = Date.now() + 90000
@@ -306,11 +350,31 @@ export async function rehearse({
         await proceed()
         switched = true
         return runs(local)
+      } catch (error) {
+        failure = error
+        throw error
       } finally {
-        try {
-          if (!switched && checkedRun(local, localTitle).status !== 'completed') cancel(local)
-        } finally {
-          if (registration) removeRunner(request, label, registration.runner.id)
+        const cleanupErrors = []
+        const cleanup = async (step) => {
+          try {
+            await step()
+          } catch (error) {
+            cleanupErrors.push(error)
+          }
+        }
+        if (!switched) {
+          await cleanup(() => {
+            if (checkedRun(local, localTitle).status !== 'completed') return cancel(local)
+          })
+          if (registration) await cleanup(decline)
+        }
+        if (registration)
+          await cleanup(() =>
+            removeRunner(request, label, registration.runner.id, (ms) => delay(ms, true)),
+          )
+        if (cleanupErrors.length) {
+          const errors = [failure, ...cleanupErrors].filter(Boolean)
+          throw new AggregateError(errors, errors.map((e) => e.message).join('\n'))
         }
       }
     },

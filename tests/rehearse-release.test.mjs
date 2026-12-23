@@ -44,8 +44,11 @@ function fixture(checkUpgrades = false) {
     Object.assign(local, { status: 'in_progress', runner_id: 77, runner_name: label })
     return proceed
   })
-  const vm = vi.fn(async (_, work) => work(connect))
+  const decline = vi.fn()
+  const vm = vi.fn(async (_, work) => work(connect, decline))
+  const beforeRequest = vi.fn()
   const request = vi.fn((path, method, data) => {
+    beforeRequest(path, method)
     if (path === 'git/ref/heads/t3%2Frelease') return { object: { sha: state.head } }
     if (path === 'actions/workflows/' + workflow + '.yml/dispatches' && method === 'POST') {
       state.dispatches.push(data)
@@ -74,7 +77,7 @@ function fixture(checkUpgrades = false) {
     if (path === 'actions/runners?name=rillo-mac-13-1')
       return {
         runners: [
-          ...(state.gone ? [] : [{ id: 77, name: 'rillo-mac-13-1' }]),
+          ...(state.gone ? [] : [{ id: 77, name: 'rillo-mac-13-1', busy: state.busy }]),
           { id: 88, name: 'another' },
         ],
       }
@@ -124,7 +127,7 @@ function fixture(checkUpgrades = false) {
   const allRuns = (waitSeconds = 120) =>
     rehearse({ sha, branch, request, waitSeconds, vm, delay, checkUpgrades })
   const start = async (waitSeconds = 120) => (await allRuns(waitSeconds))[0]
-  return { start, allRuns, state, vm, connect, proceed, delay }
+  return { start, allRuns, state, vm, connect, proceed, decline, delay, beforeRequest }
 }
 
 describe('Mac capacity fallback', () => {
@@ -174,7 +177,7 @@ describe('Mac capacity fallback', () => {
   })
 
   it('switches only the queued Mac after the grace period, preserving the Windows and Linux run', async () => {
-    const { state, start, connect, proceed, vm } = fixture()
+    const { state, start, connect, proceed, decline, vm } = fixture()
     expect(await start()).toBe(13)
     expect(Date.now() - Date.parse(queued.created_at)).toBe(120000)
     expect(state.dispatches).toEqual([
@@ -188,6 +191,7 @@ describe('Mac capacity fallback', () => {
     expect(check).not.toContain('test-configuration')
     expect(config).toBe('test-configuration')
     expect(proceed).toHaveBeenCalledOnce()
+    expect(decline).not.toHaveBeenCalled()
     expect(state.removed).toEqual([77])
   })
 
@@ -291,6 +295,118 @@ describe('Mac capacity fallback', () => {
     expect(await start()).toBe(13)
     expect(state.gone).toBe(true)
     expect(state.removed).toEqual([])
+  })
+
+  it('rechecks the queued Mac after a lost connection without dispatching duplicate builds', async () => {
+    const { state, start, beforeRequest, proceed } = fixture()
+    let attempts = 0
+    beforeRequest.mockImplementation((path) => {
+      if (path === 'actions/runs/12/cancel' && ++attempts === 1)
+        throw Error('net/http: TLS handshake timeout')
+    })
+    expect(await start()).toBe(13)
+    expect(attempts).toBe(2)
+    expect(state.cancelled).toEqual([12])
+    expect(state.dispatches).toHaveLength(3)
+    expect(proceed).toHaveBeenCalledOnce()
+  })
+
+  it('retries creates only when TLS could not connect to that API endpoint', async () => {
+    const { state, start, beforeRequest } = fixture()
+    const failed = new Set()
+    beforeRequest.mockImplementation((path, method) => {
+      if (method === 'POST' && !failed.has(path)) {
+        failed.add(path)
+        throw Error(
+          'Post "https://api.github.com/repos/mkuziuk/rillo/' +
+            path +
+            '": net/http: TLS handshake timeout',
+        )
+      }
+    })
+    expect(await start(0)).toBe(13)
+    expect(state.dispatches).toHaveLength(2)
+    expect(failed.size).toBe(2)
+    expect(state.removed).toEqual([77])
+  })
+
+  it('never retries a dispatch when the server could have already created it', async () => {
+    const { start, beforeRequest } = fixture()
+    let attempts = 0
+    beforeRequest.mockImplementation((path, method) => {
+      if (method === 'POST') {
+        attempts++
+        throw Error('timeout awaiting response headers')
+      }
+    })
+    await expect(start()).rejects.toThrow('timeout awaiting response headers')
+    expect(attempts).toBe(1)
+  })
+
+  it('keeps the hosted job if it was assigned during a network timeout', async () => {
+    const { state, start, beforeRequest, proceed } = fixture()
+    beforeRequest.mockImplementation((path) => {
+      if (path === 'actions/runs/12/cancel') {
+        state.job.runner_id = 42
+        throw Error('net/http: TLS handshake timeout')
+      }
+    })
+    expect(await start()).toBe(12)
+    expect(proceed).not.toHaveBeenCalled()
+    expect(state.cancelled).toEqual([13])
+    expect(state.removed).toEqual([77])
+  })
+
+  it('accepts a confirmed cancellation even if GitHub lost the response', async () => {
+    const { state, start, beforeRequest, proceed } = fixture()
+    beforeRequest.mockImplementation((path) => {
+      if (path === 'actions/runs/12/cancel') {
+        state.hosted = { status: 'completed', conclusion: 'cancelled' }
+        Object.assign(state.job, state.hosted)
+        throw Error('connection reset')
+      }
+    })
+    expect(await start()).toBe(13)
+    expect(state.cancelled).toEqual([])
+    expect(proceed).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the listener alive through asynchronous cleanup and retries only its runner', async () => {
+    const { state, start, connect, decline, delay, beforeRequest } = fixture()
+    connect.mockRejectedValueOnce(Error('lost connection'))
+    let cancels = 0
+    let deletes = 0
+    state.busy = true
+    beforeRequest.mockImplementation((path, method) => {
+      if (path === 'actions/runs/13/cancel' && ++cancels === 1) throw Error('HTTP 503')
+      if (method === 'DELETE') {
+        expect(state.busy).toBe(false)
+        expect(path).toBe('actions/runners/77')
+        if (++deletes === 1) throw Error('TLS handshake timeout')
+        if (deletes === 2) throw Error('Runner is currently running a job (HTTP 422)')
+      }
+    })
+    delay.mockImplementation(async (ms, cleanup) => {
+      vi.advanceTimersByTime(ms)
+      if (ms === 4000 && cleanup) {
+        expect(decline).toHaveBeenCalledOnce()
+        state.busy = false
+      }
+    })
+    await expect(start()).rejects.toThrow('lost connection')
+    expect(state.cancelled).toEqual([13])
+    expect(cancels).toBe(2)
+    expect(deletes).toBe(3)
+    expect(state.removed).toEqual([77])
+  })
+
+  it('reports both the original error and a permanent cleanup failure', async () => {
+    const { start, connect, beforeRequest } = fixture()
+    connect.mockRejectedValueOnce(Error('lost connection'))
+    beforeRequest.mockImplementation((_, method) => {
+      if (method === 'DELETE') throw Error('HTTP 403')
+    })
+    await expect(start()).rejects.toThrow('lost connection\nHTTP 403')
   })
 
   it('keeps the hosted job when capacity opens just before the handoff', async () => {

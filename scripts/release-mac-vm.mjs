@@ -175,7 +175,7 @@ export async function withMacRunner(download, work, signal) {
     `,
       { input: readFileSync(archive) },
     )
-    return work(async ({ label, check, config }) => {
+    const connect = async ({ label, check, config }) => {
       assert.match(label, /^rillo-mac-[1-9]\d*-1$/)
       const { listener, exit } = listen(
         `
@@ -187,6 +187,7 @@ set -eu
 ${check}
 touch "$HOME/claimed"
 for i in {1..360}; do
+  [[ ! -e "$HOME/decline" ]] || exit 1
   [[ ! -e "$HOME/proceed" ]] || exit 0
   sleep 1
 done
@@ -221,6 +222,9 @@ HOOK
         const [code] = await exit
         assert.equal(code, 0, 'The local Mac runner exited unexpectedly')
       }
-    })
+    }
+    // GitHub can leave the pre-job hook running after accepting cancellation.
+    // Tell it to fail before checkout so the one-job listener can disconnect.
+    return work(connect, () => guest('touch "$HOME/decline"'))
   }, signal)
 }
