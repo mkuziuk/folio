@@ -8,7 +8,18 @@ import { prepareMac, withMacRunner } from './release-mac-vm.mjs'
 const repo = 'mkuziuk/rillo'
 const repoId = 1500944744
 const ownerId = 33465753
-const macName = 'Build and test macOS arm64'
+const packages = {
+  workflow: 'release',
+  title: 'Release',
+  job: 'package',
+  macName: 'Build and test macOS arm64',
+}
+const upgrades = {
+  workflow: 'checks',
+  title: 'Upgrade',
+  job: 'mac-upgrades',
+  macName: 'Update the installed reader on macOS (arm64, previous-to-checkout)',
+}
 
 // Use the dispatch response ID. Never select a release by recency or branch alone.
 function api(path, method = 'GET', body) {
@@ -73,8 +84,7 @@ function removeRunner(request, label, id) {
 
 function unassigned(job, status = 'queued') {
   return (
-    job?.name === macName &&
-    job.status === status &&
+    job?.status === status &&
     (job.runner_id === 0 || job.runner_id === null) &&
     !job.runner_name &&
     Array.isArray(job.steps) &&
@@ -82,9 +92,9 @@ function unassigned(job, status = 'queued') {
   )
 }
 
-function matchesRun(run, id, branch, sha, title) {
+function matchesRun(run, id, branch, sha, title, workflow) {
   return (
-    isRehearsal(run, sha, repoId) &&
+    isRehearsal(run, sha, repoId, workflow) &&
     run.id === id &&
     run.head_branch === branch &&
     run.display_title === title &&
@@ -95,18 +105,20 @@ function matchesRun(run, id, branch, sha, title) {
 
 // The guest installs this hook before the listener connects. Only the exact
 // release job may reach the checkout step, even if a different job asks for it.
-export function jobCheck(id, sha) {
+export function jobCheck(id, sha, checkUpgrades = false) {
+  const { workflow, job } = checkUpgrades ? upgrades : packages
   assert(Number.isSafeInteger(id) && id > 0 && /^[a-f0-9]{40}$/.test(sha))
   return `[[ "$GITHUB_REPOSITORY_ID" == ${repoId} && "$GITHUB_ACTOR_ID" == ${ownerId} ]] || exit 1
 [[ "$GITHUB_RUN_ID" == ${id} && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_SHA" == ${sha} ]] || exit 1
 [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF_TYPE" == branch ]] || exit 1
-[[ "$GITHUB_WORKFLOW_REF" == "${repo}/.github/workflows/release.yml@$GITHUB_REF" && "$GITHUB_JOB" == package ]] || exit 1`
+[[ "$GITHUB_WORKFLOW_REF" == "${repo}/.github/workflows/${workflow}.yml@$GITHUB_REF" && "$GITHUB_JOB" == ${job} ]] || exit 1`
 }
 
 export async function rehearse({
   branch,
   sha,
   waitSeconds,
+  checkUpgrades = false,
   request = api,
   vm = withMacRunner,
   signal,
@@ -117,15 +129,23 @@ export async function rehearse({
     Number.isInteger(waitSeconds) && waitSeconds >= 0 && waitSeconds <= 840,
     'Set RILLO_MAC_WAIT_SECONDS to 0–840',
   )
+  const { workflow, title, macName } = checkUpgrades ? upgrades : packages
+  const windowsTitle = title + ' Windows and Linux'
+  const hostedTitle = title + ' with hosted Mac'
+  const localTitle = title + ' with local Mac'
   const checkHead = () => {
     signal?.throwIfAborted()
     const ref = request('git/ref/heads/' + encodeURIComponent(branch))
     assert.equal(ref.object.sha, sha, 'Push this exact commit before rehearsing')
   }
   const dispatch = (targets, peer) => {
-    const inputs = { targets }
-    if (peer) inputs.windows_linux_run = String(peer)
-    const result = request('actions/workflows/release.yml/dispatches', 'POST', {
+    const inputs = checkUpgrades
+      ? targets === 'linux-restart'
+        ? { updates: true, baseline: 'linux-restart' }
+        : { updates: true, baseline: 'previous-to-checkout', targets }
+      : { targets }
+    if (!checkUpgrades && peer) inputs.windows_linux_run = String(peer)
+    const result = request('actions/workflows/' + workflow + '.yml/dispatches', 'POST', {
       ref: branch,
       inputs,
     })
@@ -137,21 +157,30 @@ export async function rehearse({
   const run = (id) => request('actions/runs/' + id)
   const checkedRun = (id, title) => {
     const state = run(id)
-    assert(matchesRun(state, id, branch, sha, title), 'The release run changed. Leaving it alone.')
+    assert(
+      matchesRun(state, id, branch, sha, title, workflow),
+      'The release run changed. Leaving it alone.',
+    )
     return state
   }
   // GitHub can return a run ID before its dynamic title and trigger metadata
   // have been populated. Never act on that incomplete record.
   const waitForRecord = async (id, title) => {
     for (let i = 0; i < 6; i++) {
-      if (matchesRun(run(id), id, branch, sha, title)) return
+      if (matchesRun(run(id), id, branch, sha, title, workflow)) return
       await delay(2000)
     }
     checkedRun(id, title)
   }
   const mac = (id) => {
     const { jobs } = request('actions/runs/' + id + '/attempts/1/jobs')
-    const builds = jobs.filter((job) => job.name.startsWith('Build and test '))
+    const builds = jobs.filter(
+      (job) =>
+        job.conclusion !== 'skipped' &&
+        (job.name === macName ||
+          job.name.startsWith('Build and test ') ||
+          job.name.startsWith('Update Rillo on ')),
+    )
     assert(builds.length <= 1, 'Expected a separate Mac run')
     return builds.find((job) => job.name === macName)
   }
@@ -160,16 +189,21 @@ export async function rehearse({
   checkHead()
   const peer = dispatch('windows-linux')
   const hosted = waitSeconds > 0 ? dispatch('mac', peer) : null
-  await waitForRecord(peer, 'Release Windows and Linux')
-  if (hosted) await waitForRecord(hosted, 'Release with hosted Mac')
+  // Release assembly already waits for its peer. The independent upgrade
+  // checks have no assembly step, so the command must wait for all three.
+  const restart = checkUpgrades ? dispatch('linux-restart') : null
+  const runs = (macID) => (restart ? [macID, peer, restart] : [macID])
+  await waitForRecord(peer, windowsTitle)
+  if (restart) await waitForRecord(restart, 'Check Linux restart')
+  if (hosted) await waitForRecord(hosted, hostedTitle)
   const until = Date.now() + 16 * 60 * 1000
   while (hosted) {
-    const state = checkedRun(hosted, 'Release with hosted Mac')
-    if (state.status === 'completed') return hosted
+    const state = checkedRun(hosted, hostedTitle)
+    if (state.status === 'completed') return runs(hosted)
     const job = mac(hosted)
-    if (job && !unassigned(job)) return hosted
+    if (job && !unassigned(job)) return runs(hosted)
     if (job && Date.now() - Date.parse(job.created_at) >= waitSeconds * 1000) break
-    if (Date.now() > until) return hosted
+    if (Date.now() > until) return runs(hosted)
     await delay(8000)
   }
 
@@ -177,34 +211,34 @@ export async function rehearse({
   // immediately before switching. Never cancel a job which has started a step.
   const canBuildLocally = () => {
     checkHead()
-    const other = checkedRun(peer, 'Release Windows and Linux')
+    const other = checkedRun(peer, windowsTitle)
     if (other.status === 'completed' && other.conclusion !== 'success') {
       assert(hosted, 'The Windows and Linux rehearsal failed.')
       return false
     }
     if (!hosted) return true
-    const state = checkedRun(hosted, 'Release with hosted Mac')
+    const state = checkedRun(hosted, hostedTitle)
     return state.status !== 'completed' && unassigned(mac(hosted))
   }
-  if (!canBuildLocally()) return hosted
+  if (!canBuildLocally()) return runs(hosted)
   console.log(
     hosted
       ? 'The hosted Mac is still queued. Preparing the local fallback.'
-      : 'Building the Mac package locally.',
+      : 'Using the local Mac immediately.',
   )
   return vm(
     runnerDownload(request),
     async (connect) => {
-      if (!canBuildLocally()) return hosted
+      if (!canBuildLocally()) return runs(hosted)
       const local = dispatch('local-mac', peer)
       const label = 'rillo-mac-' + local + '-1'
       let registration
       let switched = false
       try {
-        await waitForRecord(local, 'Release with local Mac')
+        await waitForRecord(local, localTitle)
         const deadline = Date.now() + 120000
         for (;;) {
-          const state = checkedRun(local, 'Release with local Mac')
+          const state = checkedRun(local, localTitle)
           assert(state.status !== 'completed' && Date.now() < deadline, 'Local job did not queue')
           const job = mac(local)
           if (job && unassigned(job)) {
@@ -213,7 +247,7 @@ export async function rehearse({
           }
           await delay(4000)
         }
-        if (!canBuildLocally()) return hosted
+        if (!canBuildLocally()) return runs(hosted)
         registration = request('actions/runners/generate-jitconfig', 'POST', {
           name: label,
           runner_group_id: 1,
@@ -221,13 +255,13 @@ export async function rehearse({
         })
         assert.equal(registration.runner.name, label)
         assert(registration.encoded_jit_config)
-        if (!canBuildLocally()) return hosted
+        if (!canBuildLocally()) return runs(hosted)
         // Hold the local job before checkout until GitHub confirms the hosted
         // Mac never ran. A busy runner or failed test cannot trigger a fallback.
         console.log('Connecting the one-job Mac runner for', local)
         const proceed = await connect({
           label,
-          check: jobCheck(local, sha),
+          check: jobCheck(local, sha, checkUpgrades),
           config: registration.encoded_jit_config,
         })
         let claimed = mac(local)
@@ -241,7 +275,7 @@ export async function rehearse({
             claimed.runner_name === label,
           'GitHub did not confirm the expected local runner',
         )
-        if (!canBuildLocally()) return hosted
+        if (!canBuildLocally()) return runs(hosted)
         signal?.throwIfAborted()
         if (hosted) {
           cancel(hosted)
@@ -249,7 +283,7 @@ export async function rehearse({
           // records and check the job again for an assignment in that gap.
           const deadline = Date.now() + 90000
           for (;;) {
-            const final = checkedRun(hosted, 'Release with hosted Mac')
+            const final = checkedRun(hosted, hostedTitle)
             const job = mac(hosted)
             if (final.status === 'completed' && job?.status === 'completed') {
               assert(
@@ -264,14 +298,17 @@ export async function rehearse({
             await delay(2000)
           }
         }
-        console.log('Running the Mac package and installer tests locally')
+        console.log(
+          'Running the Mac',
+          checkUpgrades ? 'upgrade checks' : 'package and installer tests',
+          'locally',
+        )
         await proceed()
         switched = true
-        return local
+        return runs(local)
       } finally {
         try {
-          if (!switched && checkedRun(local, 'Release with local Mac').status !== 'completed')
-            cancel(local)
+          if (!switched && checkedRun(local, localTitle).status !== 'completed') cancel(local)
         } finally {
           if (registration) removeRunner(request, label, registration.runner.id)
         }
@@ -287,30 +324,39 @@ async function main() {
     console.log('The build image and runner are cached. No workflow was started.')
     return
   }
-  assert(process.argv.length === 2, 'Usage: npm run release:rehearse [-- --prepare-mac]')
+  const checkUpgrades = process.argv[2] === '--upgrades'
+  assert(process.argv.length === (checkUpgrades ? 3 : 2), 'Expected --prepare-mac or --upgrades')
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim()
   const stop = new AbortController()
   for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(name, () => stop.abort())
-  const id = await rehearse({
+  const ids = await rehearse({
+    checkUpgrades,
     signal: stop.signal,
     branch: git('branch', '--show-current'),
     sha: git('rev-parse', 'HEAD'),
     waitSeconds: Number(process.env.RILLO_MAC_WAIT_SECONDS || 120),
   })
-  console.log('Waiting for https://github.com/' + repo + '/actions/runs/' + id)
-  for (;;) {
-    const run = api('actions/runs/' + id)
-    if (run.status === 'completed') {
+  const pending = new Set(ids)
+  for (const id of pending)
+    console.log('Waiting for https://github.com/' + repo + '/actions/runs/' + id)
+  while (pending.size) {
+    for (const id of pending) {
+      const run = api('actions/runs/' + id)
+      if (run.status !== 'completed') continue
       assert.equal(
         run.conclusion,
         'success',
-        'Rehearsal ' + run.conclusion + '. Review the workflow before tagging.',
+        'Rehearsal ' + run.conclusion + '. Review ' + run.html_url + ' before tagging.',
       )
-      console.log('All five targets passed. The nine downloads are ready for a matching tag.')
-      return
+      pending.delete(id)
     }
-    await pause(15000, null, { signal: stop.signal })
+    if (pending.size) await pause(15000, null, { signal: stop.signal })
   }
+  console.log(
+    checkUpgrades
+      ? 'All pre-tag upgrade checks passed.'
+      : 'All five targets passed. The nine downloads are ready for a matching tag.',
+  )
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

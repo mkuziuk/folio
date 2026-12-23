@@ -9,7 +9,7 @@ import { disposableMac } from '../disposable-mac.ts'
 import { launch } from './reader.mjs'
 
 const { env } = process
-assert(disposableMac())
+assert(disposableMac('package'))
 const home = homedir()
 const executable = join(home, 'Applications/Rillo.app/Contents/MacOS/Rillo')
 const profile = join(home, 'Library/Application Support/Rillo Reader')

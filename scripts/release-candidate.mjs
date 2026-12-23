@@ -52,9 +52,9 @@ export function sources(git) {
   return commits
 }
 
-export function isRehearsal(run, sha, repositoryId) {
+export function isRehearsal(run, sha, repositoryId, workflow = 'release') {
   return (
-    run.path === '.github/workflows/release.yml' &&
+    run.path === '.github/workflows/' + workflow + '.yml' &&
     run.event === 'workflow_dispatch' &&
     run.repository?.id === repositoryId &&
     run.head_repository?.id === repositoryId &&

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 
 // Never run the real installer or Keychain tests on a developer's desktop.
 // The one-job runner sets the marker inside the VM, outside the workflow.
-export function disposableMac() {
+export function disposableMac(job?: 'package' | 'mac-upgrades') {
   const env = process.env
   if (process.platform !== 'darwin' || process.arch !== 'arm64' || env.GITHUB_ACTIONS !== 'true')
     return false
@@ -11,7 +11,10 @@ export function disposableMac() {
   return (
     env.RUNNER_ENVIRONMENT === 'self-hosted' &&
     env.GITHUB_EVENT_NAME === 'workflow_dispatch' &&
-    env.GITHUB_JOB === 'package' &&
+    env.GITHUB_REF_TYPE === 'branch' &&
+    (!job || env.GITHUB_JOB === job) &&
+    (env.GITHUB_JOB === 'package' ||
+      (env.GITHUB_JOB === 'mac-upgrades' && env.RILLO_TEST_UPGRADE === 'previous-to-checkout')) &&
     /^[1-9]\d*$/.test(env.GITHUB_RUN_ID || '') &&
     env.GITHUB_RUN_ATTEMPT === '1' &&
     env.RUNNER_NAME === label &&

@@ -14,14 +14,25 @@ const queued = {
   created_at: '2026-01-01T10:00:00Z',
 }
 
-function fixture() {
-  const local = { ...queued, labels: ['rillo-mac-13-1'] }
+function fixture(checkUpgrades = false) {
+  const workflow = checkUpgrades ? 'checks' : 'release'
+  const job = checkUpgrades
+    ? { ...queued, name: 'Update the installed reader on macOS (arm64, previous-to-checkout)' }
+    : queued
+  const local = { ...job, labels: ['rillo-mac-13-1'] }
   const state = {
     head: sha,
-    titles: ['Release Windows and Linux', 'Release with hosted Mac', 'Release with local Mac'],
+    titles: checkUpgrades
+      ? [
+          'Upgrade Windows and Linux',
+          'Upgrade with hosted Mac',
+          'Upgrade with local Mac',
+          'Check Linux restart',
+        ]
+      : ['Release Windows and Linux', 'Release with hosted Mac', 'Release with local Mac'],
     peer: {},
     hosted: {},
-    job: { ...queued },
+    job: { ...job },
     local,
     dispatches: [],
     cancelled: [],
@@ -36,10 +47,13 @@ function fixture() {
   const vm = vi.fn(async (_, work) => work(connect))
   const request = vi.fn((path, method, data) => {
     if (path === 'git/ref/heads/t3%2Frelease') return { object: { sha: state.head } }
-    if (path === 'actions/workflows/release.yml/dispatches' && method === 'POST') {
+    if (path === 'actions/workflows/' + workflow + '.yml/dispatches' && method === 'POST') {
       state.dispatches.push(data)
       return {
-        workflow_run_id: { 'windows-linux': 11, mac: 12, 'local-mac': 13 }[data.inputs.targets],
+        workflow_run_id:
+          data.inputs.baseline === 'linux-restart'
+            ? 14
+            : { 'windows-linux': 11, mac: 12, 'local-mac': 13 }[data.inputs.targets],
       }
     }
     if (path === 'actions/runners/downloads')
@@ -72,7 +86,7 @@ function fixture() {
       state.removed.push(77)
       return
     }
-    const match = /^actions\/runs\/(11|12|13)(.*)$/.exec(path)
+    const match = /^actions\/runs\/(11|12|13|14)(.*)$/.exec(path)
     if (!match) throw Error(path)
     const id = Number(match[1])
     if (match[2] === '/attempts/1/jobs') {
@@ -99,7 +113,7 @@ function fixture() {
       head_branch: branch,
       actor: { id: 33465753 },
       event: 'workflow_dispatch',
-      path: '.github/workflows/release.yml',
+      path: '.github/workflows/' + workflow + '.yml',
       run_attempt: 1,
       status: 'in_progress',
       display_title: state.titles[id - 11],
@@ -107,8 +121,10 @@ function fixture() {
     }
   })
   const delay = vi.fn(async (ms) => vi.advanceTimersByTime(ms))
-  const start = (waitSeconds = 120) => rehearse({ sha, branch, request, waitSeconds, vm, delay })
-  return { start, state, vm, connect, proceed, delay }
+  const allRuns = (waitSeconds = 120) =>
+    rehearse({ sha, branch, request, waitSeconds, vm, delay, checkUpgrades })
+  const start = async (waitSeconds = 120) => (await allRuns(waitSeconds))[0]
+  return { start, allRuns, state, vm, connect, proceed, delay }
 }
 
 describe('Mac capacity fallback', () => {
@@ -120,6 +136,41 @@ describe('Mac capacity fallback', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+
+  it('switches only the pre-tag Mac upgrade job and watches both remaining checks', async () => {
+    const { state, allRuns, connect, proceed } = fixture(true)
+    expect(await allRuns()).toEqual([13, 11, 14])
+    const baseline = 'previous-to-checkout'
+    expect(state.dispatches.map((d) => d.inputs)).toEqual([
+      { updates: true, baseline, targets: 'windows-linux' },
+      { updates: true, baseline, targets: 'mac' },
+      { updates: true, baseline: 'linux-restart' },
+      { updates: true, baseline, targets: 'local-mac' },
+    ])
+    expect(state.cancelled).toEqual([12])
+    expect(connect.mock.calls[0][0].check).toBe(jobCheck(13, sha, true))
+    expect(proceed).toHaveBeenCalledOnce()
+  })
+
+  it('keeps an assigned hosted Mac upgrade and both other upgrade checks', async () => {
+    const { state, allRuns, vm } = fixture(true)
+    state.job.runner_id = 20
+    expect(await allRuns()).toEqual([12, 11, 14])
+    expect(state.cancelled).toEqual([])
+    expect(vm).not.toHaveBeenCalled()
+  })
+
+  it('runs a direct local upgrade without any hosted Mac when the wait is zero', async () => {
+    const { state, allRuns, proceed } = fixture(true)
+    expect(await allRuns(0)).toEqual([13, 11, 14])
+    expect(state.dispatches.map((d) => d.inputs.targets)).toEqual([
+      'windows-linux',
+      undefined,
+      'local-mac',
+    ])
+    expect(state.cancelled).toEqual([])
+    expect(proceed).toHaveBeenCalledOnce()
   })
 
   it('switches only the queued Mac after the grace period, preserving the Windows and Linux run', async () => {
@@ -317,8 +368,18 @@ it.skipIf(process.platform === 'win32')(
       GITHUB_WORKFLOW_REF: 'mkuziuk/rillo/.github/workflows/release.yml@' + ref,
       GITHUB_JOB: 'package',
     }
-    const check = (env) => spawnSync('/bin/bash', ['-eu', '-c', jobCheck(13, sha)], { env }).status
+    const check = (env, upgrades = false) =>
+      spawnSync('/bin/bash', ['-eu', '-c', jobCheck(13, sha, upgrades)], { env }).status
+    const upgrade = {
+      ...allowed,
+      GITHUB_WORKFLOW_REF: 'mkuziuk/rillo/.github/workflows/checks.yml@' + ref,
+      GITHUB_JOB: 'mac-upgrades',
+    }
     expect(check(allowed)).toBe(0)
+    expect(check(allowed, true)).toBe(1)
+    expect(check(upgrade)).toBe(1)
+    expect(check(upgrade, true)).toBe(0)
+    expect(check({ ...upgrade, GITHUB_REF_TYPE: 'tag' }, true)).toBe(1)
     for (const key of Object.keys(allowed)) expect(check({ ...allowed, [key]: 'other' })).toBe(1)
   },
 )

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-node --input-type=module -e 'import { disposableMac } from "./tests/fixtures/disposable-mac.ts"; if (!disposableMac()) throw Error("Expected a disposable Mac release runner")'
+node --input-type=module -e 'import { disposableMac } from "./tests/fixtures/disposable-mac.ts"; if (!disposableMac("package")) throw Error("Expected a disposable Mac release runner")'
 [[ ! -e /Applications/Rillo.app && ! -L /Applications/Rillo.app ]] || exit 1
 [[ ! -e "$HOME/Library/Application Support/Rillo Reader" ]] || exit 1
 export RILLO_INSTALL_USER_ONLY=1
