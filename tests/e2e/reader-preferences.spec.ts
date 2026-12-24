@@ -438,6 +438,32 @@ async function zoomWithScrollbars(r: ReaderApp) {
   )
 }
 
+test('keeps a PDF pan that starts while the viewer is refitting its height', async ({
+  reader: r,
+}) => {
+  await r.size(760, 540)
+  await r.pdf()
+  await zoomWithScrollbars(r)
+  const pan = await r.page.locator('.fixed-host').evaluate(async (host) => {
+    // A horizontal scrollbar can take a row of space just as the first pan arrives.
+    const height = () => host.querySelector<HTMLElement>('.fixed-sheet')!.offsetHeight
+    const before = height()
+    await new Promise<void>((done) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect()
+        host.scrollTo(45, 55)
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      })
+      observer.observe(host)
+      host.style.bottom = '14px'
+    })
+    return { before, after: height(), top: host.scrollTop, left: host.scrollLeft }
+  })
+  expect(pan.after).toBeLessThan(pan.before)
+  expect(pan.left).toBeGreaterThan(0)
+  expect(Math.abs(pan.top - (55 * pan.after) / pan.before)).toBeLessThan(1)
+})
+
 test('pans an enlarged PDF first and turns once on the next swipe at the edge', async ({
   reader: r,
 }) => {

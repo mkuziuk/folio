@@ -269,7 +269,11 @@ class FixedLayout implements ViewPort {
     const refit = !force && previous?.key === key
     if (refit && previous.height === ch && !measured) return
     // A horizontal scrollbar can change the height a frame after zoom or
-    // unlock. Keep a pan already in progress through that second fit.
+    // unlock. A pan may already be visible but its scroll frame still pending.
+    if (refit && previous.height !== ch && !this.scroll && this.pendingScroll === undefined) {
+      const current = this.sheets.get(this.page)
+      if (current) this.anchor = this.sourceAnchor(current.geometry, this.host.scrollTop)
+    }
     const alignment =
       horizontalLock ??
       horizontal ??

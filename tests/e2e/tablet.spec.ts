@@ -1405,6 +1405,9 @@ test('Codex color edits preserve the active clipping', async ({ reader: r }) => 
   expect(await itemsFor(r, id, before.id)).toMatchObject([{ type: 'image' }, { type: 'pen' }])
   await tool(pad, 'Undo drawing').click()
   await expect.poll(() => r.marks(id)).toEqual([{ ...before, color: 'purple' }])
+  // The desktop can commit before the tablet receives the acknowledgement.
+  // Closing a tablet with pending edits triggers its unsaved-changes guard.
+  await saved(pad)
 })
 
 test('an authorized Codex drawing revision updates the paired page and preserves later pen edits', async ({
@@ -1673,6 +1676,7 @@ test('editing a reflowed clipping keeps the image behind the tablet ink', async 
   expect(await itemsFor(r, id, before.id)).toMatchObject([{ type: 'image' }, { type: 'pen' }])
   await tool(pad, 'Undo drawing').click()
   await expect.poll(() => r.marks(id)).toEqual([{ ...before, note: 'About the passage' }])
+  await saved(pad)
 })
 
 test('a saved highlight or clipping can gain ink without losing its anchor or making a copy', async ({
