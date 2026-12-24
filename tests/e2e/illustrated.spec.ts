@@ -43,7 +43,7 @@ test('reads an image-heavy textbook before the final count and saves a turn duri
   await expect(r.button('Open Workbook')).toBeVisible()
   await expect.poll(async () => (await r.shelf()).books[0].position?.page).toBe(2)
   await r.open('Workbook')
-  await expect(r.button('Go to page')).toHaveText(/^2 of /)
+  await expect(r.pageCount()).toHaveText(/^2 of /)
   await expect(r.page.locator('.flow-section')).toHaveCount(48)
 })
 

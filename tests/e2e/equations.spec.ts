@@ -57,7 +57,7 @@ test('scrolls Markdown over short and wide formulas and only pans when the colum
   await expect(r.page.locator('.flow-book [data-pan]')).toHaveCount(0)
   await eq.first().hover()
   await r.page.mouse.wheel(0, 80)
-  await expect(r.button('Go to page')).toHaveText(/^2 of /)
+  await expect(r.pageCount()).toHaveText(/^2 of /)
   await r.go(1)
   await changeLayout(r, 'Scroll')
   await scrollOver(r.page.locator('.flow-book [data-equation="inline"]').last(), clip)
@@ -95,7 +95,7 @@ test('expands tall proofs in scroll mode and keeps the last line reachable on a 
     el.scrollTop = el.scrollHeight
   })
   await r.page.mouse.wheel(0, 90)
-  await expect(r.button('Go to page')).toHaveText(/^2 of /)
+  await expect(r.pageCount()).toHaveText(/^2 of /)
   await r.go(1)
   await changeLayout(r, 'Scroll')
   await expect(math).not.toHaveAttribute('data-pan-y', '')

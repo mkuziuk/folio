@@ -166,8 +166,8 @@
   border: none;
 }
 .zoom-controls {
-  position: absolute;
-  right: 22px;
+  justify-self: end;
+  margin-right: 22px;
   gap: 1px;
   font-variant-numeric: tabular-nums;
 }

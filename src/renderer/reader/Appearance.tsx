@@ -284,6 +284,13 @@ export function Appearance({
           )}
         </>
       )}
+      <Row label="Show chapter title">
+        <Toggle
+          label="Show chapter title"
+          checked={r.showChapterTitle}
+          onChange={(showChapterTitle) => set({ showChapterTitle })}
+        />
+      </Row>
       <Row label="Hide controls while reading">
         <Toggle
           label="Hide controls while reading"

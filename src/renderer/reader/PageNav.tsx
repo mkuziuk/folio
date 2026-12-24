@@ -11,6 +11,7 @@ import { chapterAt } from './viewer'
 
 export function PageNav({
   reading,
+  chapter,
   paginating,
   open,
   setOpen,
@@ -18,6 +19,7 @@ export function PageNav({
   jump,
 }: {
   reading?: ReadingState
+  chapter?: string
   paginating: boolean
   open: boolean
   setOpen: (v: boolean) => void
@@ -25,18 +27,21 @@ export function PageNav({
   jump: (loc: Location) => void
 }) {
   const { page = 1, pages = 1 } = reading?.position ?? {}
-  const chapters = reading?.chapters ?? []
+  // The footer uses the resolved position. Only the open jump menu needs the outline.
+  const chapters = open && reading ? reading.chapters : []
   const [input, setInput] = useState('')
   const [useLabels, setUseLabels] = useState(false)
   const labels = reading?.pageLabels
   const field = useRef<HTMLInputElement>(null)
   const spread = reading?.spread ?? 1
   const label = spread === 2 && page < pages ? page + '–' + (page + 1) : page
+  const count = reading ? label + ' of ' + pages : '…'
   const next = chapters.find((c) => c.page > page)
   const previous = chapters.findLast((c) => c.page < page)
   const named = useLabels && labels ? lookupLabel(input, labels) : undefined
   const target = named ? (named.page ?? page) : clamp(parseInt(input) || page, 1, pages)
   const printed = labels ? formatLabelRange(page, Math.min(pages, page + spread - 1), labels) : ''
+  const pageLabel = printed !== String(label) ? printed : ''
   useEffect(() => {
     if (!open) return
     setUseLabels(false)
@@ -55,7 +60,7 @@ export function PageNav({
     setOpen(false)
   }
   return (
-    <>
+    <div className="page-nav">
       <IconButton
         label="Previous page"
         shortcut="←"
@@ -69,15 +74,23 @@ export function PageNav({
           <button
             className="page-number"
             aria-label="Go to page"
+            aria-description={[chapter, count, pageLabel].filter(Boolean).join(' · ')}
             disabled={paginating}
             aria-busy={paginating}
           >
-            {paginating && '…'}
-            {reading && label + ' of ' + pages}
-            {printed && printed !== String(label) && (
-              <span className="book-page-label ellipsis" title={'Page label ' + printed}>
+            {chapter && (
+              <>
+                <span className="page-chapter ellipsis" title={chapter} dir="auto">
+                  {chapter}
+                </span>
+                <span className="page-separator"> · </span>
+              </>
+            )}
+            <span className="page-count">{count}</span>
+            {pageLabel && (
+              <span className="book-page-label ellipsis" title={'Page label ' + pageLabel}>
                 {' '}
-                · {printed}
+                · {pageLabel}
               </span>
             )}
           </button>
@@ -168,6 +181,6 @@ export function PageNav({
       >
         <ChevronRight size={17} />
       </IconButton>
-    </>
+    </div>
   )
 }
