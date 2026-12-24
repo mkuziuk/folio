@@ -86,7 +86,11 @@ test('Rest follows dark surfaces without moving the layout or replacing the illu
     await r.button('Reading settings').click()
     await r.button(paper).click()
     await page.keyboard.press('Escape')
-    await masked('.chat-welcome', paper !== 'Paper')
+    await masked('.chat-welcome', false)
+    await page.emulateMedia({ colorScheme: 'dark' })
+    await masked('.chat-welcome', true)
+    await page.emulateMedia({ colorScheme: 'light' })
+    await masked('.chat-welcome', false)
   }
 })
 

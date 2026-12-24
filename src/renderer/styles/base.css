@@ -38,7 +38,8 @@
   --mark-purple: #bd9bf5;
   color-scheme: light;
 }
-:root:is([data-dark='true'], [data-paper='night'], [data-paper='dusk']) {
+:root[data-dark='true'],
+.dark-paper {
   --bg: #1e1e1c;
   --surface: #292927;
   --floating: rgba(45, 45, 43, 0.98);

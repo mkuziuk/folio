@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { ComponentProps, CSSProperties } from 'react'
 import {
   ArrowLeft,
   Bookmark,
@@ -33,6 +33,7 @@ import { UpdateButton } from '../components/UpdateCenter'
 import {
   Busy,
   cx,
+  DarkPaperContext,
   IconButton,
   isTyping,
   overlayOpen,
@@ -66,6 +67,14 @@ import { useReading } from './useReading'
 import { useRecognition } from './useRecognition'
 
 const ChatPane = lazy(() => import('../chat/ChatPane'))
+
+function ReadingPane({ dark, ...props }: ComponentProps<'div'> & { dark?: boolean }) {
+  return (
+    <DarkPaperContext.Provider value={!!dark}>
+      <div className={cx('reading-pane', dark && 'dark-paper')} {...props} />
+    </DarkPaperContext.Provider>
+  )
+}
 
 function canPan(element: HTMLElement, horizontal: boolean, direction: number) {
   if (horizontal) return element.scrollWidth > element.clientWidth + 1
@@ -712,8 +721,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       }
       data-paper-dark={!!paper.dark}
     >
-      <div
-        className="reading-pane"
+      <ReadingPane
+        dark={paper.dark}
         inert={chatOverlay}
         aria-hidden={chatOverlay || undefined}
         ref={pane}
@@ -1023,7 +1032,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         )}
         {tablet.pairing}
         {lightbox && <Lightbox {...lightbox} onClose={() => setLightbox(undefined)} ask={ask} />}
-      </div>
+      </ReadingPane>
       {chatOverlay && <div className="chat-backdrop" onClick={() => setChat(false)} />}
       {chatAwake && reading && port.current ? (
         <Suspense fallback={loadingChat}>
