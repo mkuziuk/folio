@@ -20,6 +20,10 @@ Double-click an illustration or choose **Zoom** after a single click. Scroll or 
 
 **For PDFs**, use the bottom-right controls to zoom, fit or rotate. Swipe sideways to turn pages. When a zoomed page extends beyond the window, pan to the edge first, then swipe again.
 
+In a narrow window, choose **Fit width** and turn on **Trim margins** in the [zoom menu](trim-margins-menu.png). Rillo remembers the setting for each PDF. It keeps the full page when the borders are unclear. Turn trimming off to see the original margins. The PDF stays unchanged.
+
+[Original margins](trim-margins-off.png) · [Trimmed margins](trim-margins-on.png) · [Textbook and license](credits.md#readme-demos)
+
 To read the same column across pages, position the page and click **Lock horizontal position** beside zoom. A sideways swipe now turns the page while keeping that position. You can still scroll vertically. Click the lock again to pan. Rillo saves the lock and zoom with the book.
 
 ## Markdown notes and formulas

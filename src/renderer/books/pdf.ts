@@ -9,6 +9,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { FileInfo } from '../../shared/model'
 import { clean, sourceURL, titleFromName } from '../../shared/model'
 import { distinctLabels } from '../../shared/pageLabels'
+import { fullImage } from '../../shared/geometry'
 import type { Chapter, FixedSource, PageLink, PasswordRequest, RenderTarget } from './types'
 import { safeScale } from './media'
 
@@ -164,7 +165,10 @@ export async function pdfSource(
     texts.set(n, result)
     return result
   }
-  const draw = async (n: number, { canvas, width, dpr, layer, signal }: RenderTarget) => {
+  const draw = async (
+    n: number,
+    { canvas, width, dpr, layer, signal, onAnnotation }: RenderTarget,
+  ) => {
     const page = await pdf.getPage(n)
     signal?.throwIfAborted()
     const { width: w, height: h } = page.getViewport({ scale: 1 })
@@ -189,9 +193,14 @@ export async function pdfSource(
     signal?.throwIfAborted()
     const textLayer = new TextLayer({ textContentSource, container: layer, viewport })
     await textLayer.render().catch(() => {})
-    const annotations = await page.getAnnotations().catch(() => [])
+    const annotations = await page.getAnnotations().catch(() => {
+      onAnnotation?.(fullImage)
+      return []
+    })
     for (const a of annotations) {
-      if (a.subtype !== 'Link' || !a.rect || (!a.dest && !a.url)) continue
+      // Read-only form widgets can be empty placeholders in the page corner.
+      // Their painted content, if any, is already in the bitmap.
+      if (!a.rect || (a.subtype === 'Widget' && a.readOnly && !a.actions)) continue
       const [x, y] = viewport.convertToViewportPoint(a.rect[0], a.rect[1])
       const [x2, y2] = viewport.convertToViewportPoint(a.rect[2], a.rect[3])
       const box = {
@@ -200,6 +209,9 @@ export async function pdfSource(
         w: Math.abs(x2 - x) / viewport.width,
         h: Math.abs(y2 - y) / viewport.height,
       }
+      // Some annotations have a hit area but no painted appearance.
+      onAnnotation?.(box)
+      if (a.subtype !== 'Link') continue
       if (a.url && /^https?:\/\//i.test(a.url)) links.push({ url: a.url, box })
       else if (a.dest) {
         const page = await resolvePage(pdf, a.dest)

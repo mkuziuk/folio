@@ -142,6 +142,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const [picking, setPicking] = useState(false)
   const [view, setView] = useState<DocumentView>(book.document ?? { zoom: 1, rotations: {} })
   const { zoom, rotations } = view
+  const trimMargins = fixed && source.flavor === 'pdf' ? view.trimMargins === true : undefined
   const horizontalLock =
     typeof view.horizontalLock === 'number' && Number.isFinite(view.horizontalLock)
       ? clamp(view.horizontalLock, 0, 1)
@@ -848,6 +849,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               {...props}
               source={source}
               zoom={zoom}
+              trimMargins={trimMargins}
               horizontalLock={horizontalLock}
               rotations={rotations}
             />
@@ -944,6 +946,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             <ZoomControls
               zoom={zoom}
               onZoom={setZoom}
+              trimMargins={trimMargins}
+              onTrimMargins={(trimMargins) => saveView({ ...view, trimMargins })}
               rotate={rotate}
               locked={horizontalLock !== undefined}
               toggleLock={toggleLock}
