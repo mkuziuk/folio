@@ -229,6 +229,7 @@ export type FixedZoom = 'width' | number
 export interface DocumentView {
   zoom: FixedZoom
   rotations: Record<number, number>
+  trimMargins?: boolean
   /** Fraction of the horizontal scroll range to keep fixed across page turns. */
   horizontalLock?: number
 }

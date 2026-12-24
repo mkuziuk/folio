@@ -25,6 +25,7 @@ export type RenderTarget = {
   width: number
   dpr: number
   layer?: HTMLElement
+  onAnnotation?: (box: Box) => void
   signal?: AbortSignal
 }
 export type PasswordRequest = (incorrect: boolean) => Promise<string | null>
