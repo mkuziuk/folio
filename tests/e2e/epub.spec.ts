@@ -246,3 +246,229 @@ test('imports and opens a large EPUB using only the regions needed for reading',
   })
   await expect(charts.nth(31)).not.toHaveAttribute('src', /.+/)
 })
+
+test('keeps the Mouse’s Tale shaped, searchable and anchored across reflow', async ({
+  reader: r,
+}) => {
+  const title = 'Alice’s Adventures in Wonderland'
+  await r.open(title)
+  const p = r.page
+  const lines = p
+    .locator('.flow-section blockquote')
+    .filter({ hasText: 'Fury said to' })
+    .locator('p > span')
+  await expect(lines).toHaveCount(51)
+  // Measure ink, including the first character inside an <em>. Each column
+  // has its own origin, even when the poem spans several screens.
+  const layout = () =>
+    lines.evaluateAll((elements) => {
+      const book = document.querySelector<HTMLElement>('.flow-book')!
+      const bounds = book.getBoundingClientRect()
+      const stride = bounds.width + parseFloat(getComputedStyle(book).columnGap)
+      const range = document.createRange()
+      const rows = elements.map((el) => {
+        range.selectNodeContents(el)
+        const rects = [...range.getClientRects()]
+        const first = rects[0]
+        const page = Math.floor((first.left - bounds.left) / stride)
+        const inside = rects.every((rect) => {
+          const x = (rect.left - bounds.left) % stride
+          return (
+            x >= 0 &&
+            x + rect.width <= bounds.width + 1 &&
+            rect.top >= bounds.top - 1 &&
+            rect.bottom <= bounds.bottom + 1
+          )
+        })
+        return {
+          x: (first.left - bounds.left) % stride,
+          y: first.top,
+          last: rects.at(-1)!.top,
+          page,
+          inside,
+        }
+      })
+      const step = rows[1].x - rows[0].x
+      const leading = parseFloat(getComputedStyle(elements[0]).lineHeight)
+      return {
+        step,
+        indents: rows.map((row) => Math.round((row.x - rows[0].x) / step)),
+        clipped: rows.filter((row) => !row.inside),
+        gaps: rows.filter(
+          (row, i) =>
+            i && row.page === rows[i - 1].page && Math.abs(row.y - rows[i - 1].last - leading) > 1,
+        ),
+      }
+    })
+  // Unmarked lines and the six class levels in the bundled chapter, in order.
+  const levels = [
+    0, 1, 2, 3, 4, 4, 3, 3, 2, 1, 0, 0, 1, 2, 3, 4, 5, 6, 5, 4, 4, 6, 5, 4, 3, 2, 1, 0, 3, 1, 0, 1,
+    2, 3, 4, 3, 2, 3, 2, 1, 1, 2, 3, 4, 5, 6, 5, 4, 5, 6, 6,
+  ]
+  const normal = await layout()
+  expect(normal.step).toBeGreaterThan(15)
+  expect(normal.indents).toEqual(levels)
+  expect(normal.clipped).toEqual([])
+  expect(normal.gaps).toEqual([])
+  await r.button('Search book').click()
+  await r.label('Search in book').fill('Fury said to a mouse')
+  await p.locator('.search-hit').first().click()
+  await expect(lines.first()).toBeInViewport()
+  const highlight = (name: string) =>
+    r.page.evaluate(
+      (key) => [...(CSS.highlights.get(key) ?? [])][0]?.toString().replace(/\s+/g, ' '),
+      name,
+    )
+  await expect.poll(() => highlight('rillo-find')).toBe('Fury said to a mouse')
+  await r.button('Close search results').click()
+  // Select across a visual break so the saved range must retain its original
+  // text offsets even though the redundant <br> has no layout box.
+  await lines.evaluateAll(([first, second]) => {
+    getSelection()!.setBaseAndExtent(first.firstChild!, 1, second.firstChild!, 'a mouse'.length)
+    second.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
+  })
+  await r.button('Highlight blue').click()
+  await expect.poll(() => highlight('rillo-blue')).toBe('Fury said to a mouse')
+
+  await r.size(760, 540)
+  await r.button('Reading settings').click()
+  await r.button('Two pages').click()
+  await r.button('Night').click()
+  for (let i = 0; i < 23; i++) await r.button('Increase text size').click()
+  await p.keyboard.press('Escape')
+  await expect(p.locator('.flow-host')).toHaveAttribute('data-mode', 'spread')
+  await expect(p.locator('.flow-book')).toHaveCSS('font-size', '44px')
+  await expect(lines.first()).toBeInViewport()
+  const narrow = await layout()
+  expect(narrow.step).toBeGreaterThan(0)
+  expect(narrow.indents).toEqual(levels)
+  expect(narrow.clipped).toEqual([])
+  expect(narrow.gaps).toEqual([])
+  await expect.poll(() => highlight('rillo-blue')).toBe('Fury said to a mouse')
+  await r.button('Back to library').click()
+  await r.restart()
+  await r.open(title)
+  const restored = r.page.locator('.flow-book span').filter({ hasText: 'Fury said to' }).first()
+  await expect(restored).toBeInViewport()
+  await expect.poll(() => highlight('rillo-blue')).toBe('Fury said to a mouse')
+  await r.go(1)
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await r.page.locator('.saved-main').click()
+  await expect(restored).toBeInViewport()
+})
+
+test('limits chapter CSS to local typography and keeps reader settings in control', async ({
+  reader: r,
+}) => {
+  const files = unzipSync(longEpub('Field notes', 2, 1))
+  const opf = 'Book/content.opf'
+  files[opf] = strToU8(
+    strFromU8(files[opf]).replace(
+      '</manifest>',
+      '<item id="print" href="print.css" media-type="text/css"/></manifest>',
+    ),
+  )
+  files['Book/print.css'] = strToU8(`
+    @import url("https://example.invalid/import.css");
+    @font-face { font-family: Untrusted; src: url(https://example.invalid/font) }
+    .reader-bar, p { display:none !important; color:red; position:fixed; transform:scale(9);
+      background:url(https://example.invalid/pixel); font:80px/1 Untrusted; letter-spacing:4em; }
+    p { text-indent:1.25em; margin:3em 0; text-align:justify }
+    h2 + p, hr + p, .verse p { text-indent:0 }
+    .verse p + p { margin-top:1.5em }
+    .verse p > span {display:block; padding-left:1em; text-indent:-1em}
+    .verse p > span + br {display:none}
+    .verse .second {padding-left:3em}
+    .verse span span {font-variant:small-caps}
+    .motto {font-style:italic}
+    .motto em {font-style:normal}
+    .scene {text-align:center; text-indent:0; margin:2em 0}
+    #entry { margin-inline-start:2em; text-indent:-1em !important }
+    .runaway {text-indent:-700em; padding-left:10000em; margin-top:-1em}
+    .runaway::before {content:'invented'}
+    @media print {p {font-style:italic}}
+  `)
+  files['Book/oversized.css'] = strToU8('#entry {padding-left:8em !important}' + ' '.repeat(262144))
+  files['Book/pages/1.xhtml'] = strToU8(`<html><head>
+    <link rel="stylesheet" href="../print.css"/>
+    <link rel="stylesheet" href="../missing.css"/>
+    <link rel="stylesheet" href="../oversized.css"/>
+    <link rel="stylesheet" href="https://example.invalid/book.css"/>
+    <style>p {text-indent:1em} .verse .second {padding-left:4em}</style>
+    <style media="print">p {text-indent:4em}</style>
+    <style>:is(.hidden, p, .bad) {text-indent:7em}</style>
+    <script>document.body.dataset.publisher = 'ran'</script>
+    </head><body>
+    <h2>Prologue</h2><p>First paragraph</p><p>Second paragraph</p>
+    <blockquote class="motto" epub:type="epigraph">Motto <em>source</em></blockquote>
+    <div class="verse"><p><span>First <span>voice</span> here</span><br/>
+    <span class="second">A word from the shore</span></p><p><span>Next stanza</span></p></div>
+    <p id="entry" style="text-indent:0; padding-left:1em; background:url(https://example.invalid/inline);">
+      A hanging entry ${'with enough words to wrap '.repeat(5)}</p>
+    <p class="scene">* * *</p><hr/><p>After the break</p>
+    <p class="runaway" onclick="document.body.dataset.publisher='ran'">Still readable</p>
+    </body></html>`)
+  const file = r.path('Field notes.epub')
+  await writeFile(file, zipSync(files))
+  await r.import(file)
+  await r.open('Field notes')
+  const p = r.page
+  const book = p.locator('.flow-book')
+  const first = book.getByText('First paragraph')
+  const second = book.getByText('Second paragraph')
+  await expect(first).toHaveCSS('text-indent', '0px')
+  await expect(second).toHaveCSS('text-indent', '21px')
+  await expect(second).toHaveCSS('text-align', 'start')
+  await expect(second).toHaveCSS('margin-top', '0px')
+  await expect(second).toHaveCSS('margin-bottom', '12.6px')
+  await expect(book.getByText('Log entry 2.', { exact: false })).toHaveCSS('text-indent', '0px')
+  await expect(book.getByText('Motto')).toHaveCSS('font-style', 'italic')
+  await expect(book.getByText('source')).toHaveCSS('font-style', 'normal')
+  const nested = book.getByText('voice', { exact: true })
+  await expect(nested).toHaveCSS('font-variant-caps', 'small-caps')
+  await expect(nested).toHaveCSS('display', 'inline')
+  await expect(book.getByText('A word from the shore')).toHaveCSS('padding-inline-start', '84px')
+  await expect(book.getByText('Next stanza').locator('..')).toHaveCSS('margin-top', '31.5px')
+  await expect(book.getByText('* * *')).toHaveCSS('text-align', 'center')
+  await expect(book.getByText('* * *')).toHaveCSS('margin-top', '42px')
+  await expect(book.locator('hr')).toBeVisible()
+  await expect(book.getByText('After the break')).toHaveCSS('text-indent', '0px')
+  await expect(book.getByText('Still readable')).toHaveCSS('padding-left', '0px')
+  const hanging = book.getByText('A hanging entry', { exact: false })
+  expect(
+    await hanging.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      const [a, b] = range.getClientRects()
+      return b.left - a.left
+    }),
+  ).toBeCloseTo(21, 0)
+  await expect(
+    book.locator('style,script,link,[onclick],[class="verse"],[style*="url"]'),
+  ).toHaveCount(0)
+  await expect(p.locator('body')).not.toHaveAttribute('data-publisher', 'ran')
+  await expect(r.button('Reading settings')).toBeInViewport()
+  await r.button('Reading settings').click()
+  await r.button('Font family').click()
+  await r.menu('Georgia').click()
+  await r.button('Increase text size').click()
+  await r.button('Night').click()
+  await r.button('Spacing & alignment').click()
+  await r.label('Line spacing').press('End')
+  await r.label('Paragraph spacing').press('End')
+  await r.label('Letter spacing').press('End')
+  await p.getByRole('switch', { name: 'Justify text' }).click()
+  await p.keyboard.press('Escape')
+  await expect(second).toHaveCSS('text-align', 'justify')
+  await expect(second).toHaveCSS('font-family', /Georgia/)
+  await expect(second).toHaveCSS('font-size', '22px')
+  await expect(second).toHaveCSS('line-height', '49.5px')
+  await expect(second).toHaveCSS('letter-spacing', '3.08px')
+  await expect(second).toHaveCSS('margin-bottom', '33px')
+  await expect(second).toHaveCSS('text-indent', '22px')
+  await expect(second).toHaveCSS('color', await book.evaluate((el) => getComputedStyle(el).color))
+  await expect(second).toHaveCSS('position', 'static')
+  await expect(second).toHaveCSS('transform', 'none')
+  await expect(second).toHaveCSS('display', 'block')
+})

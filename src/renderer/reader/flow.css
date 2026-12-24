@@ -258,8 +258,25 @@
 .flow-book pre code {
   font-size: inherit;
 }
-.flow-book [data-semantic~='z3998\:verse'] span {
+.flow-book[data-epub] blockquote {
+  margin-inline: min(1.6em, 7%);
+}
+.flow-book [data-semantic~='z3998\:verse'] > p > span,
+.flow-book [data-line] {
   display: block;
+  text-indent: 0;
+}
+/* Keep the original breaks in the text index, without adding blank lines. */
+.flow-book [data-semantic~='z3998\:verse'] > p > span + br,
+.flow-book [data-line] + br {
+  display: none;
+}
+/* A tall inline-block cannot fragment across columns. Center its contents
+   in a shrink-to-fit block so the stanza can span as many pages as needed. */
+.flow-book [data-stanza] {
+  width: fit-content;
+  margin-inline: auto;
+  text-align: start;
 }
 .flow-book math {
   overflow-wrap: anywhere;
