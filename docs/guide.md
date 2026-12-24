@@ -62,6 +62,8 @@ Press **⌘J**. Choose a model, reasoning effort and speed below your question. 
 
 Drag the divider left to widen chat, up to the whole window. Double-click it to restore the usual width. With the divider focused, use **←** and **→** to resize, **End** to fill the window or **Home** to narrow it. **Settings → Reading companion → Chat font size** changes chat text across books.
 
+Chat and its graphs follow **Settings → App appearance**. Choose **System** to follow your computer’s theme, or pair [a light chat with Night paper](chat-appearance.png) by choosing **Light** in Settings and **Night** in **Aa**. [Textbook and license](credits.md#readme-demos)
+
 - **Choose context.** Click the page chip to preview, pin it across turns or remove it with **×**. Select a passage and choose **Ask Codex**, use **+ → Add pages…** for ranges like `12–14`, or press **⇧⌘X** to [select a diagram](select-area.webp). Use an image-capable model for figures.
 - **Compare sources.** Paste screenshots, drop files or choose **+ → Connect folder…** for course material. Attach a sketch or note with **+ → Notes & bookmarks**.
 - **Check a reply.** Follow its page links to the book. Select reply text and press **⌘Return** to quote it. The copy button preserves Markdown and LaTeX.

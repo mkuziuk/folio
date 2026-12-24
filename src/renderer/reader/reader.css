@@ -354,6 +354,10 @@
 :is(.fixed-reader, .scroll-reader) .reader-bottom {
   border-top: 1px solid var(--ink-line);
 }
+.chat-pane,
+.chat-loading {
+  background: var(--surface);
+}
 .chat-loading {
   flex: none;
   display: grid;
@@ -369,7 +373,6 @@
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 21;
-  background: var(--surface);
 }
 @container (max-width:700px) {
   .reader-history button span {

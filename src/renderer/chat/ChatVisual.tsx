@@ -86,7 +86,7 @@ export const ChatVisual = memo(function ChatVisual({ visual }: { visual: Visual 
     if (!url) return
     appearance()
     const theme = new MutationObserver(appearance)
-    theme.observe(document.documentElement, { attributeFilter: ['data-dark', 'data-paper'] })
+    theme.observe(document.documentElement, { attributeFilter: ['data-dark'] })
     return () => theme.disconnect()
   }, [url, appearance])
 
