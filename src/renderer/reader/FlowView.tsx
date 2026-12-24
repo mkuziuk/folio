@@ -561,6 +561,25 @@ class FlowLayout implements ViewPort {
         ),
     }
   }
+  async preview(page: number) {
+    // Use the live page boundaries, but never scroll the book or load deferred illustrations.
+    const start = this.offset(page)
+    const end = Math.min(this.offset(page + 1), start + 500)
+    const opening = document.createElement('div')
+    const { font, fontSize } = this.props().settings
+    opening.style.fontFamily = fontStack(font)
+    opening.style.fontSize = fontSize + 'px'
+    opening.lang = this.source.content.lang
+    if (end > start) opening.append(this.index.range({ start, end }).cloneContents())
+    for (const image of opening.querySelectorAll('img')) image.replaceWith(image.alt)
+    for (const link of opening.querySelectorAll('a')) link.replaceWith(...link.childNodes)
+    for (const el of opening.querySelectorAll('[data-pan]')) {
+      for (const attr of ['tabindex', 'role', 'aria-label', 'title']) el.removeAttribute(attr)
+    }
+    if (!opening.textContent?.trim() && !opening.querySelector('math'))
+      opening.textContent = 'No text on this page'
+    return opening
+  }
   getPage(page: number, withImage = false) {
     return this.excerpt(
       page,

@@ -1,0 +1,126 @@
+import { comicBooks, makePdf } from '../fixtures/books'
+import { test, expect } from './app'
+
+test('skims labeled, rotated PDF pages without moving or saving a new position', async ({
+  reader: r,
+}) => {
+  await r.size(800, 540)
+  await r.finder(await makePdf(r.path('Labeled.pdf'), false, true))
+  const p = r.page
+  const host = p.locator('.fixed-host')
+  await r.sheet(1).waitFor()
+  await r.button('Page zoom').click()
+  await r.menu('Rotate page right').click()
+  await r.button('Zoom in').click()
+  await expect(r.sheet(1)).toHaveAttribute('data-rotation', '90')
+  const open = r.button('Go to page')
+  const back = r.button('Return to previous location')
+  const preview = p.locator('.page-preview canvas')
+  const slider = p.getByRole('slider', { name: 'Page' })
+  await open.click()
+  await expect(preview).toHaveAttribute('aria-label', 'Page 1 · i')
+  expect(await preview.evaluate((c: HTMLCanvasElement) => c.width > c.height)).toBe(true)
+  await r.button('Page labels').click()
+  const label = r.label('Page label')
+  await label.fill('xi')
+  await expect(preview).toHaveCount(0)
+  await label.fill('II')
+  await expect(preview).toHaveAttribute('aria-label', 'Page 2 · ii')
+  expect(await preview.evaluate((c: HTMLCanvasElement) => c.width < c.height)).toBe(true)
+  await slider.press('ArrowRight')
+  await expect(preview).toHaveAttribute('aria-label', 'Page 3 · 1')
+  await expect(label).toHaveValue('1')
+  await expect(open).toContainText('1 of 5 · i')
+  await expect(back).toHaveCount(0)
+  await slider.press('Escape')
+  await expect(preview).toHaveCount(0)
+  await expect(back).toHaveCount(0)
+  await r.button('Next page').click()
+  await r.sheet(2).waitFor()
+  await host.evaluate((el) => (el.scrollTop = 62))
+  const position = async () =>
+    (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')?.position
+  await expect.poll(async () => (await position())?.scroll).toBeGreaterThan(0)
+  const saved = await position()
+  await open.click()
+  await expect(preview).toHaveAttribute('aria-label', 'Page 2 · ii')
+  await slider.hover()
+  await expect(r.button('Next chapter')).toBeInViewport()
+  const rect = (await slider.boundingBox())!
+  await p.mouse.move(rect.x + rect.width / 4, rect.y + rect.height / 2)
+  await p.mouse.down()
+  await p.mouse.move(rect.x + rect.width - 3, rect.y + rect.height / 2, { steps: 20 })
+  await expect(preview).toHaveAttribute('aria-label', 'Page 5 · 3')
+  await p.mouse.up()
+  await expect(open).toContainText('2 of 5 · ii')
+  await expect(back).toHaveCount(0)
+  expect(await position()).toEqual(saved)
+  await slider.press('ArrowLeft')
+  await slider.press('Enter')
+  await r.sheet(4).waitFor()
+  await back.click()
+  await r.sheet(2).waitFor()
+  await expect.poll(() => host.evaluate((el) => el.scrollTop)).toBe(62)
+  await expect(back).toHaveCount(0)
+})
+
+test('ignores a late image decode after selecting a different page', async ({ reader: r }) => {
+  const { zip } = await comicBooks(r.folder)
+  await r.finder(zip)
+  await r.sheet(1).waitFor()
+  await r.button('Go to page').click()
+  const preview = r.page.locator('.page-preview canvas')
+  await expect(preview).toHaveAttribute('aria-label', 'Page 1')
+  const delay = await r.page.evaluateHandle(() => {
+    const started = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const decode = HTMLImageElement.prototype.decode
+    HTMLImageElement.prototype.decode = async function () {
+      HTMLImageElement.prototype.decode = decode
+      await decode.call(this)
+      started.resolve()
+      await release.promise
+    }
+    return { started, release }
+  })
+  const field = r.label('Page number')
+  await field.fill('2')
+  await delay.evaluate((d) => d.started.promise)
+  await field.fill('1')
+  await expect(preview).toHaveAttribute('aria-label', 'Page 1')
+  await delay.evaluate((d) => {
+    d.release.resolve()
+    return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  })
+  await expect(preview).toHaveAttribute('aria-label', 'Page 1')
+})
+
+test('uses the opening lines and math of the chosen page after reflow', async ({ reader: r }) => {
+  const passages = Array.from({ length: 250 }, (_, i) => 'Passage ' + i + ' with $x^2$.')
+  await r.finder(await r.newDocument(passages.join('\n\n'), 'Passages.md'))
+  const p = r.page
+  await r.button('Reading settings').click()
+  await r.button('Increase text size').click()
+  await r.button('Two pages').click()
+  await p.keyboard.press('Escape')
+  const open = r.button('Go to page')
+  await expect(open).toHaveText(/^1–2 of /)
+  await open.click()
+  await r.label('Page number').fill('5')
+  const preview = p.locator('.page-preview > div')
+  await expect(preview).toHaveCSS('font-size', '22px')
+  await expect(preview.locator('math').first()).toBeVisible()
+  const opening = async () => (await preview.innerText()).match(/^Passage \d+ /)![0]
+  const before = await opening()
+  await r.size(900, 600)
+  await expect(preview).not.toContainText(before)
+  const first = await opening()
+  await expect(open).toHaveText(/^1–2 of /)
+  await r.button('Go').click()
+  await expect(open).toHaveText(/^5–6 of /)
+  const passage = p.locator('.flow-book p').filter({ hasText: first })
+  await expect(passage).toBeInViewport()
+  await expect(passage.locator('xpath=preceding-sibling::p[1]')).not.toBeInViewport()
+  await r.button('Return to previous location').click()
+  await expect(p.locator('.flow-book p').first()).toBeInViewport()
+})

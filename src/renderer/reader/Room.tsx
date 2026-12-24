@@ -20,9 +20,9 @@ import type {
   Citation,
   Clip,
   DocumentView,
-  Location,
   Mark,
   Message,
+  Position,
   ReaderSettings,
 } from '../../shared/model'
 import { clamp, defaultReader, isBookClip } from '../../shared/model'
@@ -193,7 +193,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const [attachments, setAttachments] = useState<Clip[]>([])
   const [focusRequest, setFocusRequest] = useState(0)
   const [hideUI, setHideUI] = useState(false)
-  const [back, setBack] = useState<Location[]>([])
+  const [back, setBack] = useState<Position[]>([])
   const [finished, setFinished] = useState(book.finished)
   const paper = papers[settings.theme]
   const hidden = hideUI && !panel && !chat && !picking && !selection && !appearance && !pager
@@ -233,7 +233,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       (!hit || find.index === undefined) &&
       port.current?.pageFor(location) !== position.page
     )
-      setBack((prev) => [...prev.slice(-9), { page: position.page, offset: position.offset }])
+      setBack((prev) => [...prev.slice(-9), position])
     port.current?.go(location, hit?.span ?? location.span, q ?? location.query)
   }
   const pick = (index: number) => {
@@ -926,6 +926,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             )}
           </div>
           <PageNav
+            port={port.current}
+            fixed={fixed}
             reading={reading}
             paginating={paginating}
             open={pager}

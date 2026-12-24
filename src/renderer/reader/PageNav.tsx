@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronLeft, ChevronRight, MoveLeft, MoveRight } from 'lucide-react'
 import { clamp } from '../../shared/model'
 import { formatLabelRange, lookupLabel } from '../../shared/pageLabels'
@@ -6,10 +6,45 @@ import type { Location } from '../../shared/model'
 import { IconButton, Pop } from '../components/UI'
 import { RangeControl } from './Appearance'
 import { PageNumbering } from './PageNumbering'
-import type { ReadingState } from './viewer'
+import type { ReadingState, ViewPort } from './viewer'
 import { chapterAt } from './viewer'
 
+function PagePreview({
+  port,
+  fixed,
+  reading,
+  page,
+}: {
+  port: ViewPort
+  fixed: boolean
+  reading: ReadingState
+  page: number
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  // A reflow can change the excerpt without changing the selected page number.
+  useLayoutEffect(() => {
+    const host = box.current!
+    const controller = new AbortController()
+    const { signal } = controller
+    void port.preview(page, signal).then(
+      (content) => {
+        if (!signal.aborted) host.replaceChildren(content)
+      },
+      () => {
+        if (!signal.aborted) host.textContent = 'Preview unavailable'
+      },
+    )
+    return () => {
+      controller.abort()
+      host.replaceChildren()
+    }
+  }, [port, page, reading])
+  return <div ref={box} className={'page-preview ' + (fixed ? 'fixed' : 'flow')} />
+}
+
 export function PageNav({
+  port,
+  fixed,
   reading,
   paginating,
   open,
@@ -17,6 +52,8 @@ export function PageNav({
   turn,
   jump,
 }: {
+  port: ViewPort | null
+  fixed: boolean
   reading?: ReadingState
   paginating: boolean
   open: boolean
@@ -26,7 +63,10 @@ export function PageNav({
 }) {
   const { page = 1, pages = 1 } = reading?.position ?? {}
   const chapters = reading?.chapters ?? []
-  const [input, setInput] = useState('')
+  // A slider selection is always a file position, even for blank or repeated PDF labels.
+  const [input, setInput] = useState<string | number>(page)
+  const [pending, setPending] = useState<number>()
+  const lastSample = useRef(0)
   const [useLabels, setUseLabels] = useState(false)
   const labels = reading?.pageLabels
   const field = useRef<HTMLInputElement>(null)
@@ -34,13 +74,17 @@ export function PageNav({
   const label = spread === 2 && page < pages ? page + '–' + (page + 1) : page
   const next = chapters.find((c) => c.page > page)
   const previous = chapters.findLast((c) => c.page < page)
-  const named = useLabels && labels ? lookupLabel(input, labels) : undefined
-  const target = named ? (named.page ?? page) : clamp(parseInt(input) || page, 1, pages)
+  const named =
+    typeof input === 'string' && useLabels && labels ? lookupLabel(input, labels) : undefined
+  const numeric = typeof input === 'number' ? input : parseInt(input)
+  const target = named ? (named.page ?? page) : clamp(numeric || page, 1, pages)
+  const value = typeof input === 'number' && useLabels && labels ? labels[target - 1] : input
   const printed = labels ? formatLabelRange(page, Math.min(pages, page + spread - 1), labels) : ''
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return
+    setPending(undefined)
     setUseLabels(false)
-    setInput(String(page))
+    setInput(page)
   }, [open, page])
   useEffect(() => {
     if (!open) return
@@ -50,6 +94,20 @@ export function PageNav({
     })
     return () => cancelAnimationFrame(id)
   }, [open, page, useLabels])
+  // Follow every thumb movement, but sample the number and preview together
+  // so a continuous drag gives the renderer time to finish intermediate pages.
+  useEffect(() => {
+    if (!open || pending === undefined) return
+    const timer = window.setTimeout(
+      () => {
+        lastSample.current = performance.now()
+        setInput(pending)
+        setPending(undefined)
+      },
+      Math.max(0, lastSample.current + 85 - performance.now()),
+    )
+    return () => clearTimeout(timer)
+  }, [pending, open])
   const go = (dest: Location) => {
     jump(dest)
     setOpen(false)
@@ -90,17 +148,33 @@ export function PageNav({
         label="Go to page"
       >
         <form
+          onPointerUp={() => {
+            if (pending === undefined) return
+            setInput(pending)
+            setPending(undefined)
+          }}
           onSubmit={(e) => {
             e.preventDefault()
-            if (!named?.problem) go({ page: target })
+            if (!named?.problem || pending !== undefined) go({ page: pending ?? target })
           }}
         >
+          {named?.problem ? (
+            <div className="page-preview">
+              <p role="status" className="number-error">
+                {named.problem}
+              </p>
+            </div>
+          ) : (
+            port &&
+            reading && <PagePreview port={port} fixed={fixed} reading={reading} page={target} />
+          )}
           {labels && (
             <PageNumbering
               labels={useLabels}
               change={(mode) => {
                 if (mode === useLabels) return
-                setInput(mode ? labels[target - 1] : String(target))
+                setInput(pending ?? target)
+                setPending(undefined)
                 setUseLabels(mode)
               }}
             />
@@ -110,33 +184,29 @@ export function PageNav({
             <input
               aria-label={useLabels ? 'Page label' : 'Page number'}
               ref={field}
-              value={input}
+              value={value}
               inputMode={useLabels ? 'text' : 'numeric'}
-              onChange={(e) =>
+              onChange={(e) => {
+                setPending(undefined)
                 setInput(
                   useLabels
                     ? e.target.value.slice(0, 64)
                     : e.target.value.replace(/\D/g, '').slice(0, 7),
                 )
-              }
+              }}
             />
-            <span>{useLabels ? (named?.page ? 'PDF ' + target : 'PDF —') : 'of ' + pages}</span>
+            <span>{useLabels ? (named?.problem ? 'PDF —' : 'PDF ' + target) : 'of ' + pages}</span>
             <button className="go-page" aria-label="Go" type="submit" disabled={!!named?.problem}>
               <ArrowRight size={16} />
             </button>
           </div>
-          {named?.problem && (
-            <p role="status" className="number-error">
-              {named.problem}
-            </p>
-          )}
           <RangeControl
             label="Page"
             min={1}
             max={pages}
             step={1}
-            value={target}
-            change={(n) => setInput(useLabels && labels ? labels[n - 1] : String(n))}
+            value={pending ?? target}
+            change={setPending}
           />
           <div className="chapter-preview">
             <span className="ellipsis">

@@ -104,11 +104,12 @@ export interface ViewPort {
   finishNavigation?(): void
   snapshot?(signal: AbortSignal, last: number): BookPages
   turn(direction: number, byPage?: boolean): void
-  go(location: Citation, hit?: TextSpan, query?: string): void
+  go(location: Citation & { scroll?: number }, hit?: TextSpan, query?: string): void
   keep?(location: Location): void
   pageFor(location: Location): number
   locationFor(page: number): Location
   pageAt(x: number, y: number): Location
+  preview(page: number, signal: AbortSignal): Promise<HTMLElement>
   getPage(page: number, withImage?: boolean): Promise<Clip>
   passage(hit: Hit, lastPage: number): Promise<Clip | undefined>
   pageRotation?(page: number): number

@@ -12,7 +12,7 @@ import type {
   TextSpan,
 } from '../../shared/model'
 import { rotateBox, rotatedSize } from '../../shared/geometry'
-import { fixedImage, paintTextLines, rotationStyle } from '../books/media'
+import { fixedCanvas, fixedImage, paintTextLines, rotationStyle } from '../books/media'
 import type { FixedSource, PageSize } from '../books/types'
 import { useCurrent } from '../components/UI'
 import { addHighlight, findInText, noteMatch, passageExcerpt, TextIndex } from './text'
@@ -471,14 +471,14 @@ class FixedLayout implements ViewPort {
     }
     return { page: this.page }
   }
-  go(location: Citation, span?: TextSpan, query?: string) {
+  go(location: Citation & { scroll?: number }, span?: TextSpan, query?: string) {
     emptySelection()
     this.clearFind()
     const next = this.pageFor(location)
     if (span || query || location.boxes?.length)
       this.find = { page: next, span, query, boxes: location.boxes }
     this.page = next
-    this.anchor = 0
+    this.anchor = location.scroll ?? 0
     this.layout(true)
     const sheet = this.sheets.get(this.page)
     if (sheet?.loaded) this.drawFind(sheet)
@@ -506,6 +506,12 @@ class FixedLayout implements ViewPort {
   }
   pageRotation(page: number) {
     return this.props().rotations[page] ?? 0
+  }
+  async preview(page: number, signal: AbortSignal) {
+    const canvas = await fixedCanvas(this.source, page, 560, this.pageRotation(page), { signal })
+    canvas.setAttribute('role', 'img')
+    canvas.setAttribute('aria-label', labeledPage(page, this.source.pageLabels))
+    return canvas
   }
   async captureArea(rect: DOMRect) {
     for (const [page, sheet] of this.sheets) {

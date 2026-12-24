@@ -93,6 +93,27 @@ function orientCanvas(source: HTMLCanvasElement, rotation: number, crop?: Box) {
   source.width = 0
   return result
 }
+export async function fixedCanvas(
+  source: FixedSource,
+  page: number,
+  edge = 1600,
+  rotation = 0,
+  { crop, signal }: { crop?: Box; signal?: AbortSignal } = {},
+) {
+  const canvas = document.createElement('canvas')
+  const size = await source.size(page)
+  signal?.throwIfAborted()
+  const density = crop
+    ? Math.min(
+        edge / Math.max(size.width * crop.w, size.height * crop.h),
+        6000 / Math.max(size.width, size.height),
+      )
+    : edge / Math.max(size.width, size.height)
+  await source.draw(page, { canvas, width: size.width * density, dpr: 1, signal })
+  signal?.throwIfAborted()
+  return orientCanvas(canvas, rotation, crop)
+}
+
 export async function fixedImage(
   source: FixedSource,
   page: number,
@@ -100,16 +121,7 @@ export async function fixedImage(
   rotation = 0,
   crop?: Box,
 ) {
-  const canvas = document.createElement('canvas')
-  const size = await source.size(page)
-  const density = crop
-    ? Math.min(
-        edge / Math.max(size.width * crop.w, size.height * crop.h),
-        6000 / Math.max(size.width, size.height),
-      )
-    : edge / Math.max(size.width, size.height)
-  await source.draw(page, { canvas, width: size.width * density, dpr: 1 })
-  const result = orientCanvas(canvas, rotation, crop)
+  const result = await fixedCanvas(source, page, edge, rotation, { crop })
   const data = result.toDataURL('image/jpeg', crop ? 0.95 : 0.9)
   result.width = 0
   return data
