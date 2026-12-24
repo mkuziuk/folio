@@ -140,8 +140,7 @@ export class TextIndex {
       end: this.at(range.endContainer, range.endOffset, true),
     }
   }
-  private locate(key: number, end = false): DomPoint {
-    const target = end ? key - 1 : key
+  private runAt(target: number) {
     let low = 0,
       high = this.runs.length
     while (low < high) {
@@ -149,6 +148,37 @@ export class TextIndex {
       if (this.runs[middle].end <= target) low = middle + 1
       else high = middle
     }
+    return low
+  }
+  // Keep the original typeset expressions, but never clone a page of links,
+  // duplicate its IDs or fetch a deferred illustration just to skim past it.
+  openingLines(start: number, end: number) {
+    const fragment = document.createDocumentFragment()
+    end = Math.min(end, start + 512)
+    let caption = ''
+    for (let i = this.runAt(start); i < this.runs.length; i++) {
+      const run = this.runs[i]
+      if (run.start >= end) break
+      if (run.node instanceof Text) continue
+      fragment.append(this.text.slice(start, run.start))
+      if (run.node instanceof MathMLElement) fragment.append(run.node.cloneNode(true))
+      else if (run.node instanceof HTMLImageElement)
+        caption ||= (run.node.alt || run.node.ariaLabel || 'Illustration').slice(0, 512)
+      start = run.end
+    }
+    fragment.append(this.text.slice(start, end))
+    for (const element of fragment.querySelectorAll('[id],[href],[tabindex]')) {
+      element.removeAttribute('id')
+      element.removeAttribute('href')
+      element.removeAttribute('tabindex')
+    }
+    if (!fragment.textContent?.trim() && !fragment.childElementCount)
+      fragment.replaceChildren(caption || 'No text on this page')
+    return fragment
+  }
+  private locate(key: number, end = false): DomPoint {
+    const target = end ? key - 1 : key
+    let low = this.runAt(target)
     if (end && low > 0 && (!this.runs[low] || this.runs[low].start > target)) low--
     const run = this.runs[clamp(low, 0, this.runs.length - 1)]
     if (!run) return { node: this.root, offset: 0 }
