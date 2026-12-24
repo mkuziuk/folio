@@ -4,6 +4,7 @@ import { clean, titleFromName } from '../../shared/model'
 import type { Book, FileInfo, Meta } from '../../shared/model'
 import type { Ebook, ESection, FlowChapter, FlowSource, NavNode } from './types'
 import type { ZipContents } from './archive'
+import { epubTypography } from './epubTypography'
 import { illustrations } from './illustrations'
 import { imageCover } from './media'
 import { decodeText } from './text'
@@ -165,8 +166,8 @@ async function readSection(book: Ebook, section: ESection) {
   if (book.loadText && typeof section.id === 'string') {
     const raw = await book.loadText(section.id)
     if (!raw) throw new Error('The chapter is missing from the archive.')
-    // HTML parsing is inert. Content is independently copied through an
-    // allowlist below, so attributes, styles, and scripts cannot enter the app.
+    // Match typography on the inert chapter. Only the allowlisted copy below
+    // enters the reader, without publisher stylesheets, scripts or handlers.
     return standaloneHtml(raw)
   }
   const path = await section.load()
@@ -188,6 +189,9 @@ export async function flowSource(
   if (markdown) content.dataset.markdown = 'true'
   const language = field(book.metadata?.language).split(',')[0]
   if (language) content.lang = language
+  const typography = epubTypography(book)
+  if (typography) content.dataset.epub = ''
+  let format: ((original: HTMLElement, copy: HTMLElement) => void) | undefined
   const figures = illustrations(book)
   const records: SectionInfo[] = []
   const links: Link[] = []
@@ -315,6 +319,7 @@ export async function flowSource(
         }
       }
       parent.append(el)
+      format?.(original, el)
     }
     for (const child of node.childNodes)
       copyNodes(child, el, section, inPre || tag === 'pre', level + 1)
@@ -331,6 +336,7 @@ export async function flowSource(
       }
       signal?.throwIfAborted()
       const doc = simple ? source : await readSection(book, raw)
+      if (typography) format = await typography(doc, raw)
       const section = document.createElement('section')
       section.className = 'flow-section'
       if (doc.body?.dir || book.dir === 'rtl') section.dir = doc.body?.dir || 'rtl'

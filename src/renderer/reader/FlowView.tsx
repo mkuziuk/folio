@@ -237,7 +237,8 @@ class FlowLayout implements ViewPort {
     ) {
       const { book } = this.props()
       const sections = new SectionPages(this.index, {
-        key: [book.contentHash ?? book.id, geometry, devicePixelRatio].join('/'),
+        // Earlier measurements did not account for the publisher’s indents.
+        key: ['v2', book.contentHash ?? book.id, geometry, devicePixelRatio].join('/'),
         stride: this.stride,
         gap,
         height: this.height,

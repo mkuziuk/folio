@@ -116,6 +116,8 @@ Click **Full access** again to stop the reply and forget permission. Completed e
 | Other books       | PalmDOC PDB, TCR, HTMLZ, TXTZ, ZHTML and ZIP collections                                                               |
 | Pictures          | JPEG, PNG, GIF, WebP, BMP, AVIF, HEIC, HEIF and TIFF                                                                   |
 
+**EPUB typography.** In the starter edition of *Alice’s Adventures in Wonderland*, search for “Fury said to” in Chapter III. The [Mouse’s Tale](epub/mouse-tale.png) winds like a tail, even in [larger type](epub/mouse-tale-large.png). You can still select and highlight the words across lines.
+
 **PDFs and scans.** Open protected PDFs with the password each time. Use **Page labels** to jump to a printed number like `iv`. Citations use file positions. Choose **Recognize text** for a page or **Search → Recognize scanned pages** for the document. Rillo caches results from Apple Vision on macOS and English or Russian Tesseract on Windows and Linux. Check the original before relying on recognized text.
 
 **Markdown.** Headings become chapters. Include the parent folder or a ZIP for local illustrations. Rillo skips remote images, absolute paths and symlinks. Reimport a changed file to keep a separate version.
