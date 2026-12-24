@@ -12,11 +12,11 @@ import type {
   TextSpan,
 } from '../../shared/model'
 import { rotateBox, rotatedSize } from '../../shared/geometry'
-import { fixedImage, paintTextLines, rotationStyle } from '../books/media'
+import { fixedCanvas, fixedImage, paintTextLines, rotationStyle } from '../books/media'
 import type { FixedSource, PageSize } from '../books/types'
 import { useCurrent } from '../components/UI'
 import { addHighlight, findInText, noteMatch, passageExcerpt, TextIndex } from './text'
-import type { FindOptions, Hit, ScanProgress, ViewPort, ViewProps } from './viewer'
+import type { FindOptions, Hit, ReturnLocation, ScanProgress, ViewPort, ViewProps } from './viewer'
 import {
   scrollEdges,
   scrollMotion,
@@ -203,7 +203,7 @@ class FixedLayout implements ViewPort {
     cancelAnimationFrame(this.frame)
     this.frame = requestAnimationFrame(() => this.layout())
   }
-  layout(force = false) {
+  layout(force = false, horizontal?: number) {
     if (!this.initialSize || !this.host.clientWidth || !this.host.clientHeight) return
     const { settings, zoom, rotations, horizontalLock } = this.props()
     const cw = this.host.clientWidth,
@@ -216,7 +216,10 @@ class FixedLayout implements ViewPort {
     // A horizontal scrollbar can change the height a frame after zoom or
     // unlock. Keep a pan already in progress through that second fit.
     const alignment =
-      horizontalLock ?? previous?.lock ?? (refit ? horizontalPosition(this.host) : 0.5)
+      horizontalLock ??
+      horizontal ??
+      previous?.lock ??
+      (refit ? horizontalPosition(this.host) : 0.5)
     // Loading a landscape page can introduce a horizontal scrollbar after a
     // jump to the end. Preserve the bottom edge across that change in height.
     const atEnd =
@@ -471,15 +474,18 @@ class FixedLayout implements ViewPort {
     }
     return { page: this.page }
   }
-  go(location: Citation, span?: TextSpan, query?: string) {
+  returnLocation() {
+    return { page: this.page, scroll: this.anchor, horizontal: horizontalPosition(this.host) }
+  }
+  go(location: Citation & ReturnLocation, span?: TextSpan, query?: string) {
     emptySelection()
     this.clearFind()
     const next = this.pageFor(location)
     if (span || query || location.boxes?.length)
       this.find = { page: next, span, query, boxes: location.boxes }
     this.page = next
-    this.anchor = 0
-    this.layout(true)
+    this.anchor = location.scroll ?? 0
+    this.layout(true, location.horizontal)
     const sheet = this.sheets.get(this.page)
     if (sheet?.loaded) this.drawFind(sheet)
   }
@@ -506,6 +512,10 @@ class FixedLayout implements ViewPort {
   }
   pageRotation(page: number) {
     return this.props().rotations[page] ?? 0
+  }
+  preview(page: number, signal: AbortSignal) {
+    // Draw off the reading surface, without a text layer, OCR or JPEG round trip.
+    return fixedCanvas(this.source, page, 560, this.pageRotation(page), { signal })
   }
   async captureArea(rect: DOMRect) {
     for (const [page, sheet] of this.sheets) {

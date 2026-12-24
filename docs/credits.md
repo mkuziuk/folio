@@ -10,6 +10,12 @@ The [demos](../README.md), [interactive graph](guide.md#explore-an-interactive-g
 
 The tablet recording adds a frame and pen pointer. Codex replies are scripted. The [comparison](compare-sources.png) measures the period increase over the small-angle prediction. At 60°, Lebl’s integral gives 7.32% and the first correction gives 6.85%.
 
+## Page previews
+
+The [PDF sequence](skim-pdf.webp) shows pages 298, 317, 331, 349, 355, 361 and 365–367 of [*Notes on Diffy Qs*, v6.12](https://github.com/jirilebl/diffyqs/releases/download/v6.12/diffyqs.pdf), © 2008–2026 Jiří Lebl. The pages are scaled and overlaid with Rillo’s controls. The adaptation is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+The [EPUB sequence](skim-epub.webp) shows Herman Melville’s *Moby Dick* in the [Standard Ebooks edition](#included-reading) included with Rillo.
+
 ## Rillo artwork
 
 The [Rest armadillo](../resources/icon/Rest.png) is an original AI-generated illustration with a [dark mask](../resources/icon/rest-mask.svg) and [custom wordmark](../resources/icon/wordmark.svg). Nine [shelf jackets](cover-art.md) are generated. *Pride and Prejudice* keeps its original cover.

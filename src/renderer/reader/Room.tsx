@@ -20,7 +20,6 @@ import type {
   Citation,
   Clip,
   DocumentView,
-  Location,
   Mark,
   Message,
   ReaderSettings,
@@ -47,7 +46,7 @@ import { Appearance, ZoomControls } from './Appearance'
 import { PageNav } from './PageNav'
 import { FindBar, useFind } from './Find'
 import { BookPanel, type Panel } from './BookPanel'
-import type { Hit, SelectionInfo, ViewPort, ViewProps } from './viewer'
+import type { Hit, ReturnLocation, SelectionInfo, ViewPort, ViewProps } from './viewer'
 import {
   chapterAt,
   chatPanelWidth,
@@ -193,7 +192,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const [attachments, setAttachments] = useState<Clip[]>([])
   const [focusRequest, setFocusRequest] = useState(0)
   const [hideUI, setHideUI] = useState(false)
-  const [back, setBack] = useState<Location[]>([])
+  const [back, setBack] = useState<ReturnLocation[]>([])
   const [finished, setFinished] = useState(book.finished)
   const paper = papers[settings.theme]
   const hidden = hideUI && !panel && !chat && !picking && !selection && !appearance && !pager
@@ -232,8 +231,10 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       position &&
       (!hit || find.index === undefined) &&
       port.current?.pageFor(location) !== position.page
-    )
-      setBack((prev) => [...prev.slice(-9), { page: position.page, offset: position.offset }])
+    ) {
+      const origin = port.current?.returnLocation?.() ?? position
+      setBack((prev) => [...prev.slice(-9), origin])
+    }
     port.current?.go(location, hit?.span ?? location.span, q ?? location.query)
   }
   const pick = (index: number) => {
@@ -928,6 +929,9 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             )}
           </div>
           <PageNav
+            port={port.current}
+            fixed={fixed}
+            settings={settings}
             reading={reading}
             chapter={book.starter ? chapter?.replace(/^[IVXLCDM]+:\s+/, '') : chapter}
             paginating={paginating}
