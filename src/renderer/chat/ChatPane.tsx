@@ -29,6 +29,7 @@ import type { Book, Chat, Clip, Location, Mark, Message } from '../../shared/mod
 import type { ReadingState, ViewPort } from '../reader/viewer'
 import { chatPanelWidth, minimumChatWidth } from '../reader/viewer'
 import { Busy, Confirm, IconButton, Logo, Modal, Pop, cx, useCurrent } from '../components/UI'
+import { newChatShortcut } from '../platform'
 import { useApp } from '../state'
 import { conversationMarkdown } from '../notes'
 import { Composer } from './Composer'
@@ -50,6 +51,8 @@ export interface ChatProps {
   reading: ReadingState
   port: ViewPort
   focusRequest: number
+  newChatRequested: boolean
+  onNewChatHandled: () => void
   clips: Clip[]
   setClips: Dispatch<SetStateAction<Clip[]>>
   go: (target: Location) => void
@@ -579,6 +582,13 @@ export default function ChatPane(props: ChatProps) {
     }
     input.current?.focus()
   }
+  // When opened from the book, restore the previous draft before switching
+  // so an unsent first question remains available in chat history.
+  useLayoutEffect(() => {
+    if (!props.newChatRequested || switching) return
+    props.onNewChatHandled()
+    if (open) choose()
+  }, [props.newChatRequested, switching, open])
   const submit = (text: string) => {
     if (pendingReference) return
     const draft = value
@@ -655,6 +665,8 @@ export default function ChatPane(props: ChatProps) {
         <span className="grow" />
         <IconButton
           label="New chat"
+          shortcut={newChatShortcut.label}
+          aria-keyshortcuts={newChatShortcut.keys}
           side="bottom"
           disabled={!!working || switching}
           onClick={() => choose()}

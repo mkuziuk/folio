@@ -68,7 +68,9 @@ Use trusted private Wi-Fi. The tablet page loads over local HTTP, so someone con
   <img src="reading.png" alt="Moby Dick beside an empty Codex conversation with Rillo curled up above the question field.">
 </picture>
 
-Press **⌘J**. Choose a model, reasoning effort and speed below your question. Faster tiers may use more of your allowance. If disconnected, run `codex login status` or `codex login`, then choose **Reconnect**. See [Codex CLI](https://developers.openai.com/codex/cli/).
+Press **⌘J** to open Codex. To start a new chat from the book or the question field, press [**Control+N** on Mac](new-chat-mac.png) or [**Ctrl+Shift+J** on Windows and Linux](new-chat-windows-linux.png). Find earlier conversations and drafts in **Chat history**.
+
+Choose a model, reasoning effort and speed below your question. Faster tiers may use more of your allowance. If disconnected, run `codex login status` or `codex login`, then choose **Reconnect**. See [Codex CLI](https://developers.openai.com/codex/cli/).
 
 Drag the divider left to widen chat, up to the whole window. Double-click it to restore the usual width. With the divider focused, use **←** and **→** to resize, **End** to fill the window or **Home** to narrow it. **Settings → Reading companion → Chat font size** changes chat text across books.
 
@@ -154,6 +156,8 @@ Click **Full access** again to stop the reply and forget permission. Completed e
 | Notes and highlights                   | ⇧⌘H                   |
 | Select an area                         | ⇧⌘X                   |
 | Ask Codex                              | ⌘J                    |
+| New Codex chat on Mac                  | Control+N             |
+| New Codex chat on Windows and Linux    | Ctrl+Shift+J          |
 | Quote selected reply text              | ⌘Return               |
 | Send a question or insert a line break | Return / Shift Return |
 | Back to library                        | ⌘L                    |

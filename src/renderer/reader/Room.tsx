@@ -27,6 +27,7 @@ import type {
 import { clamp, defaultReader, isBookClip } from '../../shared/model'
 import { quarterTurn } from '../../shared/geometry'
 import type { BookSource } from '../books/types'
+import { isNewChatShortcut } from '../platform'
 import { useApp } from '../state'
 import { UpdateButton } from '../components/UpdateCenter'
 import {
@@ -192,6 +193,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const [attachments, setAttachments] = useState<Clip[]>([])
   const [focusRequest, setFocusRequest] = useState(0)
+  const [newChatRequested, setNewChatRequested] = useState(false)
   const [hideUI, setHideUI] = useState(false)
   const [back, setBack] = useState<ReturnLocation[]>([])
   const [finished, setFinished] = useState(book.finished)
@@ -280,18 +282,21 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     setHideUI(false)
     setPicking((on) => !on)
   }
-  const ask = (clip?: Clip) => {
-    if ((clip || selection) && attachments.length >= 8) {
-      alert({ message: 'You can attach up to eight references at once.', error: true })
-      return
-    }
-    const selected = clip ?? selection?.clip
+  const openChat = () => {
     closeSelection()
     setPanel(undefined)
     setPicking(false)
     setChatAwake(true)
     setChat(true)
     setHideUI(false)
+  }
+  const ask = (clip?: Clip) => {
+    if ((clip || selection) && attachments.length >= 8) {
+      alert({ message: 'You can attach up to eight references at once.', error: true })
+      return
+    }
+    const selected = clip ?? selection?.clip
+    openChat()
     if (selected) {
       const same = (it: Clip) =>
         it.kind === selected.kind &&
@@ -422,6 +427,17 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   })
   const key = useCurrent((e: KeyboardEvent) => {
     if (e.defaultPrevented || overlayOpen() || editor || lightbox) return
+    if (isNewChatShortcut(e)) {
+      // Keep native text navigation in search fields and other editors.
+      if (isTyping(e.target) && !(e.target instanceof Element && e.target.closest('.composer')))
+        return
+      e.preventDefault()
+      if (!e.repeat) {
+        openChat()
+        setNewChatRequested(true)
+      }
+      return
+    }
     if (e.key === 'Escape') {
       if (chatOverlay) setChat(false)
       else if (picking) setPicking(false)
@@ -1018,6 +1034,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             overlay={chatOverlay}
             close={() => setChat(false)}
             focusRequest={focusRequest}
+            newChatRequested={newChatRequested}
+            onNewChatHandled={() => setNewChatRequested(false)}
             book={book}
             port={port.current}
             reading={reading}
