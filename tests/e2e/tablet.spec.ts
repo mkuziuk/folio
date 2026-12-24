@@ -471,6 +471,62 @@ async function tabletInput(pad: Page) {
   return { input, touch }
 }
 
+test('a distant highlight paints only its own strip until the finger crosses earlier ink', async ({
+  reader: r,
+}) => {
+  const id = await enable(r)
+  const pad = await tablet(r)
+  await pair(r, pad)
+  await tool(pad, 'Draw with finger').click()
+  await tool(pad, 'Highlighter').click()
+  const { input, touch } = await tabletInput(pad)
+  const canvas = pad.locator('.drawing-board')
+  const b = (await canvas.boundingBox())!
+  const point = (x: number, y: number): [number, number] => [b.x + b.width * x, b.y + b.height * y]
+  const samples = () =>
+    canvas.evaluate((node: HTMLCanvasElement) => {
+      const ctx = node.getContext('2d')!
+      const alpha = (x: number, y: number) =>
+        ctx.getImageData(node.width * x, node.height * y, 1, 1).data[3]
+      return [alpha(0.3, 0.2), alpha(0.8, 0.2), alpha(0.3, 0.8), alpha(0.8, 0.5)]
+    })
+  await touch('touchStart', point(0.05, 0.2))
+  await touch('touchMove', point(0.95, 0.2))
+  await touch('touchEnd')
+  await saved(pad)
+  const [single] = await samples()
+  expect(single).toBeGreaterThan(90)
+  expect(single).toBeLessThan(128)
+
+  // Measure the area blended into the board instead of timing a CI machine.
+  const masks = await canvas.evaluateHandle((node: HTMLCanvasElement) => {
+    const ctx = node.getContext('2d')!
+    const heights: number[] = []
+    ctx.drawImage = new Proxy(ctx.drawImage, {
+      apply(draw, target, args) {
+        if (target.globalAlpha < 1) heights.push(args[8] / node.height)
+        return Reflect.apply(draw, target, args)
+      },
+    })
+    return heights
+  })
+  await touch('touchStart', point(0.05, 0.8))
+  await touch('touchMove', point(0.4, 0.8))
+  await touch('touchMove', point(0.8, 0.8))
+  await expect.poll(samples).toEqual([single, single, single, 0])
+  const heights = await masks.jsonValue()
+  expect(heights.length).toBeGreaterThan(0)
+  expect(Math.max(...heights)).toBeLessThan(0.1)
+
+  await touch('touchMove', point(0.8, 0.1))
+  await expect.poll(samples).toEqual([single, single, single, single])
+  await touch('touchEnd')
+  await input.detach()
+  await saved(pad)
+  expect(await samples()).toEqual([single, single, single, single])
+  await expect.poll(() => itemsFor(r, id)).toHaveLength(2)
+})
+
 test('the tablet locks horizontal motion and zoom without moving the canvas on toggle', async ({
   reader: r,
 }) => {

@@ -471,8 +471,25 @@ export function paintBoard(
       layers.set(canvas, layer)
     }
     const { bitmap } = layer
-    const next = last.type === 'highlighter' ? last.color : undefined
-    const photo = base.some((item) => item.type === 'image' && overlaps(item, boxFor(last)))
+    // Keep distant highlights in the cached scene. Only rebuild with a shared
+    // mask when the live stroke can touch an earlier pass, including the
+    // antialiased edge of a device pixel at fractional zoom.
+    const highlighting = last.type === 'highlighter'
+    const pixel = 1 / (dpr * view.zoom)
+    let next: Ink | undefined
+    let photo = false
+    for (const item of base) {
+      if (item.type === 'image') photo ||= overlaps(item, boxFor(last))
+      else if (
+        highlighting &&
+        !next &&
+        item.type === 'highlighter' &&
+        item.color === last.color &&
+        overlaps(boxFor(item), boxFor(last), pixel)
+      )
+        next = last.color
+      if (photo && (!highlighting || next)) break
+    }
     if (
       layer.scene !== base ||
       layer.view !== view ||
@@ -497,7 +514,7 @@ export function paintBoard(
     }
     ctx.drawImage(bitmap, 0, 0)
     transform(ctx)
-    if (layer.pending) {
+    if (highlighting) {
       blend(ctx, coverage(ctx, [last], layer.pending), dark, photo)
     } else drawInk(ctx, last, dark, photo)
   } else {
