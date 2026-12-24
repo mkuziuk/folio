@@ -50,7 +50,7 @@
 
 ## Install
 
-[macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.12.0](https://github.com/mkuziuk/rillo/releases/tag/v1.12.0) · [Build from source](docs/distribution.md#build-from-source)
+[macOS · Apple silicon](docs/install.md#build-on-your-mac) · [Windows](docs/install.md#windows) · [Linux](docs/install.md#linux) · [Rillo 1.13.0](https://github.com/mkuziuk/rillo/releases/tag/v1.13.0) · [Build from source](docs/distribution.md#build-from-source)
 
 To try this checkout with Node.js 26, run `npm ci` and then `npm start`.
 
@@ -58,4 +58,6 @@ Reading, highlighting and notes work offline. For chat, install [Codex CLI](http
 
 **[Full access](docs/guide.md#what-gets-shared) starts off for each book.** Enabling it lets Codex edit notes and books, run commands, use the network and read, change or delete files on your computer.
 
-[Sync across computers](docs/guide.md#sync-across-computers) · [Updates](docs/install.md#update-rillo) · [Back up your library](docs/guide.md#keep-your-library) · [Demo sources and credits](docs/credits.md#readme-demos) · [Cover artwork](docs/cover-art.md)
+[Sync across computers](docs/guide.md#sync-across-computers) · [Updates](docs/install.md#update-rillo) · [Back up your library](docs/guide.md#keep-your-library)
+
+Rillo’s code is available under the [MIT License](LICENSE). See [credits](docs/credits.md) for the books, demos and third-party software, and [cover artwork](docs/cover-art.md) for the jackets.

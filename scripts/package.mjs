@@ -19,7 +19,7 @@ const root = resolve('dist/package')
 const out = resolve(mac ? 'dist/.packaged.noindex' : 'dist/packaged')
 const release = resolve('release', mac ? '.mac.noindex/Rillo.app' : 'Rillo')
 const pkg = JSON.parse(await readFile('package.json', 'utf8'))
-const { name, version, productName, main, author, description } = pkg
+const { name, version, productName, main, author, description, license } = pkg
 const id = 'app.rillo.reader'
 const run = (program, ...args) => execFileSync(program, args, { encoding: 'utf8' }).trim()
 
@@ -29,7 +29,7 @@ for (const folder of ['main', 'preload', 'renderer'])
   await cp(join('dist', folder), join(root, 'dist', folder), { recursive: true })
 await writeFile(
   join(root, 'package.json'),
-  JSON.stringify({ name, version, productName, main, author, description }),
+  JSON.stringify({ name, version, productName, main, author, description, license }),
 )
 const types = [
   [
