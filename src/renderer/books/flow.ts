@@ -191,7 +191,7 @@ export async function flowSource(
   if (language) content.lang = language
   const typography = epubTypography(book)
   if (typography) content.dataset.epub = ''
-  let format: ((original: HTMLElement, copy: HTMLElement) => void) | undefined
+  let format: ((original: HTMLElement, copy: HTMLElement, remaining: number) => number) | undefined
   const figures = illustrations(book)
   const records: SectionInfo[] = []
   const links: Link[] = []
@@ -207,6 +207,7 @@ export async function flowSource(
     section: SectionInfo,
     inPre = false,
     level = 0,
+    remainingIndent = 8,
   ) {
     if (level > 150) return
     if (node.nodeType === Node.TEXT_NODE) {
@@ -319,10 +320,10 @@ export async function flowSource(
         }
       }
       parent.append(el)
-      format?.(original, el)
+      if (format) remainingIndent -= format(original, el, remainingIndent)
     }
     for (const child of node.childNodes)
-      copyNodes(child, el, section, inPre || tag === 'pre', level + 1)
+      copyNodes(child, el, section, inPre || tag === 'pre', level + 1, remainingIndent)
   }
 
   try {

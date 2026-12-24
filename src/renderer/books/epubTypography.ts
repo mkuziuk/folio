@@ -123,12 +123,13 @@ function parseSheet(css: string) {
 // Scale the whole indent ladder together on narrow pages. A hanging first
 // line always has enough padding to bring it back inside the text column.
 function offset(n: number) {
+  if (!n) return '0'
   const size = Math.abs(n)
   const distance = `min(${size}em, calc(var(--page-w) * ${size} / 18))`
   return n < 0 ? `calc(-1 * ${distance})` : distance
 }
 
-function apply(el: HTMLElement, format: Format) {
+function apply(el: HTMLElement, format: Format, remaining: number) {
   const { style, localName: tag } = el
   if (format.caps) {
     style.fontVariantCaps = format.caps
@@ -141,16 +142,19 @@ function apply(el: HTMLElement, format: Format) {
   if (format.align === 'center' || format.align === 'right' || format.align === 'end')
     style.textAlign = format.align
   else if (format.align && el.parentElement?.style.textAlign) style.textAlign = 'start'
-  if (!line && tag !== 'p' && tag !== 'div') return
+  if (!line && tag !== 'p' && tag !== 'div') return 0
   if (format.display === 'inline-block' && el.parentElement?.style.textAlign === 'center')
     el.dataset.stanza = ''
-  const indent = format.indent ?? 0
-  const inset = Math.min(8, Math.max(-indent, (format.padding ?? 0) + (format.margin ?? 0)))
+  // Nested blocks share the same eight-em limit. Otherwise a few legal
+  // insets can add up to more than a whole column at large text sizes.
+  const indent = Math.max(-remaining, format.indent ?? 0)
+  const inset = Math.min(remaining, Math.max(-indent, (format.padding ?? 0) + (format.margin ?? 0)))
   if (inset) style.paddingInlineStart = offset(inset)
-  if (format.indent !== undefined) style.textIndent = indent ? offset(indent) : '0'
+  if (format.indent !== undefined) style.textIndent = offset(Math.min(remaining - inset, indent))
   if (format.before) style.marginBlockStart = Math.min(3, format.before) + 'em'
   if (format.after)
     style.marginBlockEnd = `max(var(--book-paragraph), ${Math.min(3, format.after)}em)`
+  return inset
 }
 
 export function epubTypography(book: Ebook) {
@@ -227,18 +231,22 @@ export function epubTypography(book: Ebook) {
         )
       }
     }
-    return (original: HTMLElement, copy: HTMLElement) => {
+    return (original: HTMLElement, copy: HTMLElement, remaining: number) => {
       const match = matches.get(original)
       if (original.hasAttribute('style')) {
         const inline = declarations(original.style)
-        apply(copy, {
-          ...match?.normal,
-          ...inline.normal,
-          ...match?.important,
-          ...inline.important,
-        })
-      } else if (match)
-        apply(copy, match.important ? { ...match.normal, ...match.important } : match.normal)
+        return apply(
+          copy,
+          { ...match?.normal, ...inline.normal, ...match?.important, ...inline.important },
+          remaining,
+        )
+      }
+      if (!match) return 0
+      return apply(
+        copy,
+        match.important ? { ...match.normal, ...match.important } : match.normal,
+        remaining,
+      )
     }
   }
 }

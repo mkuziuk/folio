@@ -218,7 +218,7 @@ function PageForm({
       />
       <div className="chapter-preview">
         <span className="ellipsis">
-          {chapterAt(chapters, { page: target }) || 'Page ' + target}
+          {chapterAt(chapters, port.locationFor(target)) || 'Page ' + target}
         </span>
         <span>{Math.round((target / pages) * 100)}%</span>
       </div>

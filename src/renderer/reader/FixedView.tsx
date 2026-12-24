@@ -85,8 +85,13 @@ const setBox = (el: HTMLElement, box: Box) =>
 function rectsForRange(range: Range, host: HTMLElement) {
   const boxes: Box[] = []
   for (const sheet of host.querySelectorAll<HTMLElement>('.fixed-sheet')) {
-    const frame = sheet.getBoundingClientRect()
-    const bounds = sheet.querySelector('.sheet-page')?.getBoundingClientRect() ?? frame
+    if (!range.intersectsNode(sheet)) continue
+    const bounds = (sheet.querySelector('.sheet-page') ?? sheet).getBoundingClientRect()
+    // A range inside one page has an unambiguous owner, even if its text
+    // is outside the visible trim. Only cross-page selections need clipping.
+    const frame = sheet.contains(range.commonAncestorContainer)
+      ? bounds
+      : sheet.getBoundingClientRect()
     const page = Number(sheet.dataset.page)
     // The text layer can report both a parent and its text node. Deduplicate
     // overlapping rectangles to avoid double-darkening the same line.
@@ -151,7 +156,7 @@ class FixedLayout implements ViewPort {
   private scrollFrame = 0
   private listeners = new AbortController()
   private marks: Mark[] = []
-  private find?: Citation
+  private find?: Citation & { textBoxes?: Box[] }
   private initialSize?: PageSize
   private previousLayout?: { key: string; height: number; lock?: number }
   private anchor = 0
@@ -239,12 +244,8 @@ class FixedLayout implements ViewPort {
     const crop = this.margins.get(page)
     if (!crop || crop === fullImage) return fullImage
     if (protectMargins(crop, this.markBoxes.get(page) ?? []) === fullImage) return fullImage
-    if (
-      this.find?.page === page &&
-      this.find.boxes &&
-      protectMargins(crop, this.find.boxes) === fullImage
-    )
-      return fullImage
+    const found = this.find?.page === page && (this.find.boxes ?? this.find.textBoxes)
+    if (found && protectMargins(crop, found) === fullImage) return fullImage
     return rotateBox(crop, rotation)
   }
   layout(force = false, horizontal?: number) {
@@ -871,6 +872,12 @@ class FixedLayout implements ViewPort {
     }
     if (!target || target.end > index.text.length) return
     const range = index.range(target)
+    // A faint PDF label or OCR match can lie outside the sampled ink.
+    // Reveal it before scrolling and keep it visible through later refits.
+    this.find.textBoxes = rectsForRange(range, this.host)
+    const { page, rotation, crop } = sheet.geometry
+    if (crop !== fullImage && this.pageCrop(page, rotation) === fullImage)
+      this.layout(true, horizontalPosition(this.host))
     addHighlight('rillo-find', [range])
     if (
       this.scroll ||
@@ -886,11 +893,12 @@ class FixedLayout implements ViewPort {
     }
   }
   clearFind() {
-    const boxes = this.find?.boxes
+    const found = this.find
     this.find = undefined
-    if (boxes) {
-      for (const sheet of this.sheets.values()) this.drawMarks(sheet)
-      const crop = this.margins.get(this.page)
+    if (found?.boxes) for (const sheet of this.sheets.values()) this.drawMarks(sheet)
+    const boxes = found?.boxes ?? found?.textBoxes
+    if (found && boxes) {
+      const crop = this.margins.get(found.page)
       if (
         this.props().trimMargins &&
         this.sheets.size &&

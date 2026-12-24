@@ -358,6 +358,30 @@ test('keeps the Mouse’s Tale shaped, searchable and anchored across reflow', a
   await expect(restored).toBeInViewport()
 })
 
+test('keeps nested EPUB indents inside narrow columns', async ({ reader: r }) => {
+  const files = unzipSync(longEpub('Nested indents', 1, 0))
+  files['Book/pages/1.xhtml'] = strToU8(`<html><head>
+    <style>div, p { padding-left: 8em }</style>
+    </head><body><div><div><p>Inside</p></div></div></body></html>`)
+  const file = r.path('Nested.epub')
+  await writeFile(file, zipSync(files))
+  await r.size(760, 540)
+  await r.finder(file)
+  await r.button('Reading settings').click()
+  await r.button('Two pages').click()
+  await r.page.keyboard.press('Escape')
+  await expect(r.page.locator('.flow-host')).toHaveAttribute('data-mode', 'spread')
+  const text = r.page.locator('.flow-book').getByText('Inside')
+  const right = await text.evaluate((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    return (
+      range.getBoundingClientRect().right - el.closest('.flow-book')!.getBoundingClientRect().right
+    )
+  })
+  expect(right).toBeLessThanOrEqual(1)
+})
+
 test('limits chapter CSS to local typography and keeps reader settings in control', async ({
   reader: r,
 }) => {
