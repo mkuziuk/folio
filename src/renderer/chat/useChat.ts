@@ -132,7 +132,11 @@ export function useChat(
   const folder = grant && !('full' in grant) ? grant : undefined
   const fullAccess = grant && 'full' in grant ? grant : undefined
   const [messages, setMessages] = useState<Message[]>([])
-  const [switching, setSwitching] = useState(true)
+  const [opening, setOpening] = useState<'loading' | 'ready' | 'failed'>('loading')
+  const [loadAttempt, setLoadAttempt] = useState(0)
+  // An unread draft may still be the only copy of an unsent first question.
+  // Keep the composer and chat switching locked until it has been restored.
+  const switching = opening !== 'ready'
   const [working, setWorking] = useState<Working>()
   const [problem, setProblem] = useState('')
   const active = useRef<ActiveTurn | undefined>(undefined)
@@ -208,7 +212,7 @@ export function useChat(
       const version = ++openVersion.current
       liveReply.current = ''
       setGrant(undefined)
-      setSwitching(true)
+      setOpening('loading')
       try {
         if (selected.current !== id) {
           // A first question can have a draft before there are any messages.
@@ -242,10 +246,11 @@ export function useChat(
         setMessages(history)
         const last = history.at(-1)
         setProblem(last?.role === 'user' || last?.interrupted ? 'Reply stopped.' : '')
+        setOpening('ready')
       } catch (e) {
+        if (version !== openVersion.current) return
+        setOpening('failed')
         error(e)
-      } finally {
-        if (version === openVersion.current) setSwitching(false)
       }
     },
     [error, bookId, update, flush, restore, pending],
@@ -265,14 +270,14 @@ export function useChat(
       .catch((e) => {
         if (live) {
           error(e)
-          setSwitching(false)
+          setOpening('failed')
         }
       })
     return () => {
       live = false
       openVersion.current++
     }
-  }, [bookId, changeChat, error])
+  }, [bookId, changeChat, error, loadAttempt])
 
   async function renameChat(target: Chat, title: string) {
     const value = clean(title).slice(0, 100)
@@ -674,6 +679,11 @@ export function useChat(
     removeChat,
     renameChat,
     switching,
+    loadFailed: opening === 'failed',
+    retryLoad: () => {
+      setOpening('loading')
+      setLoadAttempt((n) => n + 1)
+    },
     working,
     problem,
     service,

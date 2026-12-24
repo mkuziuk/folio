@@ -443,7 +443,7 @@ export default function ChatPane(props: ChatProps) {
     setClips([])
   }
   const session = useChat(book.id, reading, port, resetDraft, props.saveNote, props.marks)
-  const { chat, messages, working, switching, connected, problem, ask } = session
+  const { chat, messages, working, switching, loadFailed, connected, problem, ask } = session
   const { value, setValue, sharePage, setSharePage } = session.draft
   const [unpinned, setUnpinned] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -585,10 +585,10 @@ export default function ChatPane(props: ChatProps) {
   // When opened from the book, restore the previous draft before switching
   // so an unsent first question remains available in chat history.
   useLayoutEffect(() => {
-    if (!props.newChatRequested || switching) return
+    if (!props.newChatRequested || (switching && !loadFailed)) return
     props.onNewChatHandled()
-    if (open) choose()
-  }, [props.newChatRequested, switching, open])
+    if (open && !loadFailed) choose()
+  }, [props.newChatRequested, switching, loadFailed, open])
   const submit = (text: string) => {
     if (pendingReference) return
     const draft = value
@@ -694,7 +694,15 @@ export default function ChatPane(props: ChatProps) {
         }}
       >
         <div className="chat-messages" role="log" aria-label="Conversation" aria-live="polite">
-          {switching ? (
+          {loadFailed ? (
+            <div className="chat-problem">
+              <span>Couldn’t open this chat.</span>
+              <button type="button" className="text-btn" onClick={session.retryLoad}>
+                <RefreshCcw size={14} />
+                Try again
+              </button>
+            </div>
+          ) : switching ? (
             <div className="chat-spinner">
               <Busy />
             </div>
@@ -759,7 +767,7 @@ export default function ChatPane(props: ChatProps) {
               )
             })
           )}
-          {problem && (
+          {!switching && problem && (
             <div className="chat-problem">
               <span>{problem}</span>
               {lastQuestion && (
