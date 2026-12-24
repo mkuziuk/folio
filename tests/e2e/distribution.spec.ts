@@ -1,6 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdtempDisposableSync, readdirSync } from 'node:fs'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { testExecutable } from '../fixtures/runtime'
 import { expect, test } from './app'
@@ -8,6 +10,8 @@ import { expect, test } from './app'
 function expectLibraryError(root: string, library: string) {
   const packaged = process.env.RILLO_TEST_APP
   const executable = testExecutable(packaged) ?? createRequire(import.meta.url)('electron')
+  // Playwright's output path can exceed the Unix socket limit for Chromium's lock.
+  using temp = mkdtempDisposableSync(join(tmpdir(), 'rillo-'))
   const run = spawnSync(executable, packaged ? [] : ['.'], {
     env: {
       ...process.env,
@@ -17,7 +21,9 @@ function expectLibraryError(root: string, library: string) {
       // Exercise the same parent for Electron's default profile and Rillo.
       // A writable XDG_CONFIG_HOME would mask a crash before app readiness.
       XDG_CONFIG_HOME: dirname(library),
-      TMPDIR: root,
+      TMPDIR: temp.path,
+      TMP: temp.path,
+      TEMP: temp.path,
       RILLO_TEST_HIDDEN: '1',
       RILLO_USER_DATA: library,
     },
@@ -29,6 +35,7 @@ function expectLibraryError(root: string, library: string) {
   expect(run.status, run.stderr).toBe(1)
   expect(run.stderr).toContain('open your library')
   expect(run.stderr).toContain(library)
+  expect(readdirSync(temp.path).filter((name) => name.startsWith('rillo-error-'))).toEqual([])
 }
 
 test('exits cleanly when the library or its books folder cannot be opened', async ({}, info) => {
@@ -53,8 +60,7 @@ test('reports a read-only library or parent before the instance lock', async ({}
     await chmod(folder, 0o500)
     try {
       expectLibraryError(root, library)
-      expect(await readdir(folder)).toEqual([])
-      expect((await readdir(root)).filter((name) => name.startsWith('rillo-error-'))).toEqual([])
+      expect(readdirSync(folder)).toEqual([])
     } finally {
       await chmod(folder, 0o700)
     }
