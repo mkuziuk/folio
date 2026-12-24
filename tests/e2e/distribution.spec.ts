@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { testExecutable } from '../fixtures/runtime'
 import { expect, test } from './app'
 
@@ -14,7 +14,10 @@ function expectLibraryError(root: string, library: string) {
       HOME: root,
       CFFIXED_USER_HOME: root,
       APPDATA: root,
-      XDG_CONFIG_HOME: root,
+      // Exercise the same parent for Electron's default profile and Rillo.
+      // A writable XDG_CONFIG_HOME would mask a crash before app readiness.
+      XDG_CONFIG_HOME: dirname(library),
+      TMPDIR: root,
       RILLO_TEST_HIDDEN: '1',
       RILLO_USER_DATA: library,
     },
@@ -50,6 +53,8 @@ test('reports a read-only library or parent before the instance lock', async ({}
     await chmod(folder, 0o500)
     try {
       expectLibraryError(root, library)
+      expect(await readdir(folder)).toEqual([])
+      expect((await readdir(root)).filter((name) => name.startsWith('rillo-error-'))).toEqual([])
     } finally {
       await chmod(folder, 0o700)
     }

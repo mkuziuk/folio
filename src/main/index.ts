@@ -23,7 +23,9 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { Updates } from './updates/controller'
@@ -825,16 +827,32 @@ function installHandlers() {
   })
 }
 
-function libraryUnavailable(error: unknown) {
+async function libraryUnavailable(error: unknown) {
   const message = 'Rillo couldn’t open your library.'
+  const detail = 'Check that you can read and write this folder, then reopen Rillo.\n\n' + home
   console.error(message, home, errorMessage(error))
-  if (!hiddenTest)
-    dialog.showMessageBoxSync({
-      type: 'error',
-      message,
-      detail: 'Check that you can read and write this folder, then reopen Rillo.\n\n' + home,
-      buttons: ['Quit'],
-    })
+  let scratch: string | undefined
+  try {
+    if (!app.isReady()) {
+      // If the whole config directory is read-only, Chromium aborts before
+      // Linux can show a dialog. Give only the dialog a private profile.
+      scratch = mkdtempSync(join(app.getPath('temp'), 'rillo-error-'))
+      app.setPath('userData', scratch)
+      await app.whenReady()
+    }
+    if (!hiddenTest)
+      dialog.showMessageBoxSync({ type: 'error', message, detail, buttons: ['Quit'] })
+  } catch {
+    if (!hiddenTest) dialog.showErrorBox(message, detail)
+  }
+  if (scratch) {
+    try {
+      rmSync(scratch, { recursive: true, force: true })
+    } catch (cleanupError) {
+      console.error(errorMessage(cleanupError))
+    }
+  }
+  if (!app.isReady()) process.exit(1)
   app.exit(1)
 }
 
@@ -846,8 +864,7 @@ function claimLibrary() {
     accessSync(home, constants.R_OK | constants.W_OK | constants.X_OK)
     app.setPath('userData', home)
   } catch (error) {
-    // Wait for native dialogs on Linux. Never open a different, empty library.
-    void app.whenReady().then(() => libraryUnavailable(error))
+    void libraryUnavailable(error)
     return false
   }
   if (app.requestSingleInstanceLock()) return true
