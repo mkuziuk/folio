@@ -35,7 +35,8 @@ function expectLibraryError(root: string, library: string) {
   expect(run.status, run.stderr).toBe(1)
   expect(run.stderr).toContain('open your library')
   expect(run.stderr).toContain(library)
-  expect(run.stderr).not.toContain('Library warning failed')
+  expect(run.stderr).toContain('Check that you can read and write this folder')
+  expect(run.stderr).not.toMatch(/Uncaught Exception|A JavaScript error occurred/)
   expect(readdirSync(temp.path).filter((name) => name.startsWith('rillo-error-'))).toEqual([])
 }
 

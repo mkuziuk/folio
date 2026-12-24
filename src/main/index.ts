@@ -13,7 +13,7 @@ import {
   systemPreferences,
 } from 'electron'
 import type { MenuItemConstructorOptions as MenuItem } from 'electron'
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { copyFile, readFile, realpath, writeFile, stat } from 'node:fs/promises'
@@ -24,7 +24,6 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempDisposableSync,
   readFileSync,
   writeFileSync,
 } from 'node:fs'
@@ -33,7 +32,7 @@ import { CodexUpdates } from './updates/codex'
 import { updateKind } from './updates/release'
 import { relaunchLinux } from './updates/linux'
 import { installedMac } from './updates/mac'
-import { launchDocuments } from './platform'
+import { launchDocuments, linuxErrorCommand } from './platform'
 import { Recognition } from './recognition'
 import { Storage } from './storage'
 import { TabletNotes } from './tabletNotes'
@@ -827,47 +826,24 @@ function installHandlers() {
   })
 }
 
-const libraryError = 'Rillo couldn’t open your library.'
-
-function showLibraryError() {
-  if (hiddenTest) return
-  const detail = 'Check that you can read and write this folder, then reopen Rillo.\n\n' + home
-  if (app.isReady())
-    dialog.showMessageBoxSync({ type: 'error', message: libraryError, detail, buttons: ['Quit'] })
-  else dialog.showErrorBox(libraryError, detail)
-}
-
 function libraryUnavailable(error: unknown) {
-  console.error(libraryError, home, errorMessage(error))
-  if (process.platform === 'linux' && !app.isReady()) {
-    // Linux needs a running event loop for native dialogs. Chromium can write
-    // through shutdown, so remove the private profile only after it exits.
-    try {
-      using config = mkdtempDisposableSync(join(app.getPath('temp'), 'rillo-error-'))
-      execFileSync(process.execPath, app.isPackaged ? [] : [app.getAppPath()], {
-        env: {
-          ...process.env,
-          XDG_CONFIG_HOME: config.path,
-          RILLO_USER_DATA: home,
-          RILLO_LIBRARY_WARNING: '1',
-        },
-        stdio: 'inherit',
-      })
-    } catch (warningError) {
-      console.error('Library warning failed', errorMessage(warningError))
-    }
-  } else showLibraryError()
+  const message = 'Rillo couldn’t open your library.'
+  const detail = 'Check that you can read and write this folder, then reopen Rillo.\n\n' + home
+  console.error(message, detail, errorMessage(error))
+  if (!hiddenTest) {
+    if (app.isReady()) {
+      dialog.showMessageBoxSync({ type: 'error', message, detail, buttons: ['Quit'] })
+    } else if (process.platform === 'linux') {
+      // Linux needs a writable Chromium profile before Electron can show a dialog.
+      // Ask the desktop directly so we can exit before Chromium starts.
+      const command = linuxErrorCommand(message + '\n\n' + detail)
+      if (command) spawnSync(command.file, command.args, { stdio: 'ignore' })
+    } else dialog.showErrorBox(message, detail)
+  }
   app.exit(1)
 }
 
 function claimLibrary() {
-  if (process.platform === 'linux' && process.env.RILLO_LIBRARY_WARNING === '1') {
-    void app.whenReady().then(() => {
-      showLibraryError()
-      app.exit(0)
-    })
-    return false
-  }
   try {
     mkdirSync(home, { recursive: true, mode: 0o700 })
     // An unwritable profile also prevents the instance lock. Distinguish it

@@ -12,10 +12,14 @@ const resources = resolve(
 )
 const notices = readFileSync(resolve(resources, 'Notices.txt'), 'utf8')
 assert(notices.includes(readFileSync('LICENSE', 'utf8').trim()), 'Missing Rillo license')
-// Concurrent hidden readers can lose canvas contents on the disposable Mac's
-// virtual GPU. Keep normal rendering and run one reader at a time there.
-const localMac = process.platform === 'darwin' && process.env.RILLO_RELEASE_VM
-const workers = localMac ? 1 : process.platform === 'linux' && process.arch === 'arm64' ? 3 : 2
+// Concurrent hidden readers can lose canvas contents on virtual Mac GPUs,
+// both hosted and local. Keep normal rendering and run one reader at a time.
+const workers =
+  process.platform === 'darwin'
+    ? 1
+    : process.platform === 'linux' && process.arch === 'arm64'
+      ? 3
+      : 2
 execFileSync(
   process.execPath,
   [

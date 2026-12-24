@@ -121,6 +121,22 @@ export function calibreCommand(host = system()) {
     .find(host.available)
 }
 
+// The library path can contain markup. Keep it literal in both desktop dialogs.
+export function linuxErrorCommand(text: string, available = executable) {
+  if (available('/usr/bin/zenity'))
+    return {
+      file: '/usr/bin/zenity',
+      args: ['--error', '--title=Rillo', '--ok-label=Quit', '--no-markup', '--text=' + text],
+    }
+  if (available('/usr/bin/kdialog')) {
+    const plain = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+    return {
+      file: '/usr/bin/kdialog',
+      args: ['--title', 'Rillo', '--error', '<qt>' + plain.replaceAll('\n', '<br>') + '</qt>'],
+    }
+  }
+}
+
 // Only accept document arguments here. Chromium also passes internal flags
 // and helper paths to a second instance.
 export function launchDocuments(args: string[], cwd: string) {

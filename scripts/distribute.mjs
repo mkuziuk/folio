@@ -113,7 +113,7 @@ async function linux() {
       'Maintainer: Rillo <33465753+mkuziuk@users.noreply.github.com>',
       'Homepage: ' + homepage,
       'Installed-Size: ' + size,
-      'Recommends: pkexec | policykit-1',
+      'Recommends: pkexec | policykit-1, zenity | kdialog',
       'Depends: libasound2, libatk-bridge2.0-0, libatk1.0-0, libc6, libcairo2, libcups2, libdbus-1-3, libdrm2, libexpat1, libgbm1, libglib2.0-0, libgtk-3-0, libnspr4, libnss3, libpango-1.0-0, libx11-6, libxcb1, libxcomposite1, libxdamage1, libxext6, libxfixes3, libxkbcommon0, libxrandr2, xdg-utils',
       'Description: Rillo desktop book reader',
       ' Read and organize books, PDFs and Markdown, annotate passages and',
