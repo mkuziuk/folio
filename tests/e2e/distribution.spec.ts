@@ -35,6 +35,7 @@ function expectLibraryError(root: string, library: string) {
   expect(run.status, run.stderr).toBe(1)
   expect(run.stderr).toContain('open your library')
   expect(run.stderr).toContain(library)
+  expect(run.stderr).not.toContain('Library warning failed')
   expect(readdirSync(temp.path).filter((name) => name.startsWith('rillo-error-'))).toEqual([])
 }
 
@@ -61,6 +62,7 @@ test('reports a read-only library or parent before the instance lock', async ({}
     try {
       expectLibraryError(root, library)
       expect(readdirSync(folder)).toEqual([])
+      if (folder === library) expect(readdirSync(config)).toEqual(['Rillo Reader'])
     } finally {
       await chmod(folder, 0o700)
     }

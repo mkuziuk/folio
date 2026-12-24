@@ -13,6 +13,7 @@ import {
   systemPreferences,
 } from 'electron'
 import type { MenuItemConstructorOptions as MenuItem } from 'electron'
+import { execFileSync } from 'node:child_process'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { copyFile, readFile, realpath, writeFile, stat } from 'node:fs/promises'
@@ -23,9 +24,8 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
-  mkdtempSync,
+  mkdtempDisposableSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { Updates } from './updates/controller'
@@ -827,36 +827,47 @@ function installHandlers() {
   })
 }
 
-async function libraryUnavailable(error: unknown) {
-  const message = 'Rillo couldn’t open your library.'
+const libraryError = 'Rillo couldn’t open your library.'
+
+function showLibraryError() {
+  if (hiddenTest) return
   const detail = 'Check that you can read and write this folder, then reopen Rillo.\n\n' + home
-  console.error(message, home, errorMessage(error))
-  let scratch: string | undefined
-  try {
-    if (!app.isReady()) {
-      // If the whole config directory is read-only, Chromium aborts before
-      // Linux can show a dialog. Give only the dialog a private profile.
-      scratch = mkdtempSync(join(app.getPath('temp'), 'rillo-error-'))
-      app.setPath('userData', scratch)
-      await app.whenReady()
-    }
-    if (!hiddenTest)
-      dialog.showMessageBoxSync({ type: 'error', message, detail, buttons: ['Quit'] })
-  } catch {
-    if (!hiddenTest) dialog.showErrorBox(message, detail)
-  }
-  if (scratch) {
+  if (app.isReady())
+    dialog.showMessageBoxSync({ type: 'error', message: libraryError, detail, buttons: ['Quit'] })
+  else dialog.showErrorBox(libraryError, detail)
+}
+
+function libraryUnavailable(error: unknown) {
+  console.error(libraryError, home, errorMessage(error))
+  if (process.platform === 'linux' && !app.isReady()) {
+    // Linux needs a running event loop for native dialogs. Chromium can write
+    // through shutdown, so remove the private profile only after it exits.
     try {
-      rmSync(scratch, { recursive: true, force: true })
-    } catch (cleanupError) {
-      console.error(errorMessage(cleanupError))
+      using config = mkdtempDisposableSync(join(app.getPath('temp'), 'rillo-error-'))
+      execFileSync(process.execPath, app.isPackaged ? [] : [app.getAppPath()], {
+        env: {
+          ...process.env,
+          XDG_CONFIG_HOME: config.path,
+          RILLO_USER_DATA: home,
+          RILLO_LIBRARY_WARNING: '1',
+        },
+        stdio: 'inherit',
+      })
+    } catch (warningError) {
+      console.error('Library warning failed', errorMessage(warningError))
     }
-  }
-  if (!app.isReady()) process.exit(1)
+  } else showLibraryError()
   app.exit(1)
 }
 
 function claimLibrary() {
+  if (process.platform === 'linux' && process.env.RILLO_LIBRARY_WARNING === '1') {
+    void app.whenReady().then(() => {
+      showLibraryError()
+      app.exit(0)
+    })
+    return false
+  }
   try {
     mkdirSync(home, { recursive: true, mode: 0o700 })
     // An unwritable profile also prevents the instance lock. Distinguish it
@@ -864,7 +875,7 @@ function claimLibrary() {
     accessSync(home, constants.R_OK | constants.W_OK | constants.X_OK)
     app.setPath('userData', home)
   } catch (error) {
-    void libraryUnavailable(error)
+    libraryUnavailable(error)
     return false
   }
   if (app.requestSingleInstanceLock()) return true
