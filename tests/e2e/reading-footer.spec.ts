@@ -141,3 +141,13 @@ test('follows headings on the same page and preserves an imported title', async 
   await r.page.locator('.chapter-row').filter({ hasText: 'A change of course' }).click()
   await expect(jump).toHaveText('II: A change of course · 1 of 1')
 })
+
+test('previews the same title as the footer after a short chapter number', async ({
+  reader: r,
+}) => {
+  await r.finder(await r.newDocument('# II\n\n## The river\n\nWe set sail.', 'crossing.md'))
+  const jump = r.button('Go to page')
+  await expect(jump).toHaveText('The river · 1 of 1')
+  await jump.click()
+  await expect(r.page.locator('.chapter-preview .ellipsis')).toHaveText('The river')
+})

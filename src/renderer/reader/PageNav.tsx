@@ -9,7 +9,7 @@ import { fontStack } from './FlowView'
 import { papers } from './Paper'
 import { PageNumbering } from './PageNumbering'
 import type { ReadingState, ViewPort } from './viewer'
-import { chapterAt } from './viewer'
+import { pageChapter } from './viewer'
 
 type PreviewProps = {
   port: ViewPort
@@ -218,7 +218,7 @@ function PageForm({
       />
       <div className="chapter-preview">
         <span className="ellipsis">
-          {chapterAt(chapters, port.locationFor(target)) || 'Page ' + target}
+          {pageChapter(chapters, port.locationFor(target)) || 'Page ' + target}
         </span>
         <span>{Math.round((target / pages) * 100)}%</span>
       </div>

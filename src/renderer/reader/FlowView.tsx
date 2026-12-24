@@ -21,6 +21,7 @@ import {
   chapterAt,
   displayRect,
   emptySelection,
+  pageChapter,
   pageLabel,
   selectedRange,
   wheelZoom,
@@ -360,11 +361,9 @@ class FlowLayout implements ViewPort {
     return this.locationFor(Math.min(page, this.pages))
   }
   private report() {
-    const offset = this.anchor ?? this.offset(this.page)
-    const chapter = chapterAt(this.chapters, {
-      page: this.page,
-      offset: Math.max(offset, this.offset(this.page) + 2),
-    })
+    const start = this.locationFor(this.page)
+    const offset = this.anchor ?? start.offset
+    const chapter = pageChapter(this.chapters, start, offset)
     const progress = this.index.text.length ? offset / this.index.text.length : 0
     const fraction = clamp(this.page > 1 ? Math.max(progress, 0.001) : 0, 0, 1)
     const position: Position = { page: this.page, pages: this.pages, offset, chapter, fraction }
@@ -603,7 +602,7 @@ class FlowLayout implements ViewPort {
       page,
       offset: start,
       endOffset: end,
-      chapter: chapterAt(chapters, { page, offset: start + 2 }),
+      chapter: pageChapter(chapters, { page, offset: start }),
     }
     // A Codex reference can request a page that has never been on screen.
     if (withImage || !text)

@@ -152,6 +152,12 @@ export function chapterAt(chapters: Chapter[], location: Location) {
   }
   return ''
 }
+export function pageChapter(chapters: Chapter[], start: Location, anchor = 0) {
+  if (start.offset === undefined) return chapterAt(chapters, start)
+  // A reflowed page can start just before its heading. Keep explicit jumps
+  // to a later heading on the same page anchored to that heading.
+  return chapterAt(chapters, { page: start.page, offset: Math.max(anchor, start.offset + 2) })
+}
 export function selectedRange(root: Node) {
   const selection = window.getSelection()
   if (!selection || !selection.rangeCount || selection.isCollapsed) return
