@@ -128,9 +128,11 @@
   overflow: hidden;
 }
 .reader-bottom {
-  display: flex;
+  display: grid;
+  /* Center the arrows and page button, reserving room for history and zoom. */
+  grid-template-columns: 1fr auto minmax(0, max-content) auto 1fr;
   align-items: center;
-  justify-content: center;
+  padding-inline: 22px;
   flex: none;
   gap: 3px;
   height: 36px;
@@ -145,9 +147,18 @@
   padding: 0 8px;
   gap: 5px;
 }
+.page-chapter {
+  max-width: min(35cqi, 24em);
+}
+.page-separator {
+  white-space: pre;
+}
 @container (max-width:850px) {
   .reader-title {
     max-width: calc(100% - 630px);
+  }
+  .reader-history:has(button + button) span {
+    display: none;
   }
 }
 @container (max-width:740px) {
@@ -195,6 +206,7 @@
   padding: 17px;
 }
 .book-page-label {
+  flex: none;
   max-width: 76px;
 }
 .segments.numbering {
@@ -280,14 +292,10 @@
 .reader-bar .bookmarked:hover:not(:disabled) {
   color: var(--ink-accent);
 }
-.reader-bottom {
-  position: relative;
-}
 .reader-bottom .reader-history,
 .reader-bottom .finish-book {
-  position: absolute;
   font-size: 12px;
-  left: 22px;
+  justify-self: start;
   display: flex;
   gap: 7px;
   align-items: center;
@@ -301,8 +309,7 @@
   color: var(--ink-sub);
 }
 .reader-bottom .finish-book {
-  left: auto;
-  right: 24px;
+  justify-self: end;
   color: var(--ink-accent);
 }
 .reader-history button:hover,
@@ -375,11 +382,8 @@
   .reader-history button span {
     display: none;
   }
-  .reader-bottom .reader-history {
-    left: 10px;
-  }
-  .zoom-controls {
-    right: 10px;
+  .reader-bottom {
+    padding-inline: 10px;
   }
 }
 @container (max-width:545px) {
@@ -390,20 +394,19 @@
   .fixed-reader .book-page-label {
     display: none;
   }
-  /* Leave room for the zoom group, even beside a four-digit page count. */
-  .fixed-reader .reader-bottom {
-    padding-right: 60px;
-  }
 }
 @container (max-width:455px) {
+  .fixed-reader :is(.page-chapter, .page-separator) {
+    display: none;
+  }
   .reader-bottom {
+    padding-inline: 4px;
     gap: 0;
   }
   .reader-bottom .icon-btn {
     width: 26px;
   }
   .reader-bottom .zoom-controls {
-    right: 4px;
     gap: 0;
   }
   .zoom-label {

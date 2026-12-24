@@ -11,6 +11,7 @@ import { chapterAt } from './viewer'
 
 export function PageNav({
   reading,
+  showChapterTitle,
   paginating,
   open,
   setOpen,
@@ -18,6 +19,7 @@ export function PageNav({
   jump,
 }: {
   reading?: ReadingState
+  showChapterTitle: boolean
   paginating: boolean
   open: boolean
   setOpen: (v: boolean) => void
@@ -32,6 +34,11 @@ export function PageNav({
   const field = useRef<HTMLInputElement>(null)
   const spread = reading?.spread ?? 1
   const label = spread === 2 && page < pages ? page + '–' + (page + 1) : page
+  // Standard Ebooks prefixes named chapters with a Roman numeral, e.g. “I: Loomings”.
+  const title = showChapterTitle
+    ? reading?.position.chapter.trim().replace(/^[IVXLCDM]+:\s+/, '')
+    : ''
+  const count = reading && label + ' of ' + pages
   const next = chapters.find((c) => c.page > page)
   const previous = chapters.findLast((c) => c.page < page)
   const named = useLabels && labels ? lookupLabel(input, labels) : undefined
@@ -69,11 +76,20 @@ export function PageNav({
           <button
             className="page-number"
             aria-label="Go to page"
+            aria-description={title ? title + ' · ' + count : count}
             disabled={paginating}
             aria-busy={paginating}
           >
             {paginating && '…'}
-            {reading && label + ' of ' + pages}
+            {title && (
+              <>
+                <bdi className="page-chapter ellipsis" title={title}>
+                  {title}
+                </bdi>
+                <span className="page-separator"> · </span>
+              </>
+            )}
+            {count && <span>{count}</span>}
             {printed && printed !== String(label) && (
               <span className="book-page-label ellipsis" title={'Page label ' + printed}>
                 {' '}

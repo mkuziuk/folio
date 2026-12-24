@@ -927,6 +927,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
           </div>
           <PageNav
             reading={reading}
+            showChapterTitle={settings.showChapterTitle}
             paginating={paginating}
             open={pager}
             setOpen={setPager}
