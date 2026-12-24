@@ -11,7 +11,7 @@ import type {
   OCRLine,
   TextSpan,
 } from '../../shared/model'
-import { rotateBox, rotatedSize } from '../../shared/geometry'
+import { fullImage, rotateBox, rotatedSize } from '../../shared/geometry'
 import { fixedImage, paintTextLines, rotationStyle } from '../books/media'
 import type { FixedSource, PageSize } from '../books/types'
 import { useCurrent } from '../components/UI'
@@ -30,17 +30,29 @@ import {
   validRect,
 } from './viewer'
 import { paragraphRange } from './paragraph'
+import { pdfMargins } from './pdfMargins'
 import './fixed.css'
 
 type Props = ViewProps & {
   source: FixedSource
   zoom: FixedZoom
   rotations: Record<number, number>
+  trimMargins?: boolean
   horizontalLock?: number
 }
-type Geometry = PageSize & { page: number; left: number; top: number; rotation: number }
+type Geometry = PageSize & {
+  page: number
+  left: number
+  top: number
+  rotation: number
+  crop: Box
+  paper: PageSize
+}
 type Sheet = {
   el: HTMLElement
+  paper: HTMLElement
+  canvas: HTMLCanvasElement
+  links: Box[]
   layer: HTMLElement
   marks: HTMLElement
   geometry: Geometry
@@ -64,11 +76,20 @@ const setBox = (el: HTMLElement, box: Box) =>
 function rectsForRange(range: Range, host: HTMLElement) {
   const boxes: Box[] = []
   for (const sheet of host.querySelectorAll<HTMLElement>('.fixed-sheet')) {
-    const bounds = sheet.getBoundingClientRect()
+    const visible = sheet.getBoundingClientRect()
+    const bounds = (sheet.querySelector('.sheet-page') ?? sheet).getBoundingClientRect()
     const page = Number(sheet.dataset.page)
     // The text layer can report both a parent and its text node. Deduplicate
     // overlapping rectangles to avoid double-darkening the same line.
     for (const rect of Array.from(range.getClientRects()).filter(validRect)) {
+      // The untrimmed paper can overlap an adjacent sheet in a spread.
+      if (
+        rect.right <= visible.left ||
+        rect.left >= visible.right ||
+        rect.bottom <= visible.top ||
+        rect.top >= visible.bottom
+      )
+        continue
       const box = localBox(rect, bounds, page)
       if (box.w < 0.0002 || box.h < 0.0002 || (box.h > 0.25 && box.w > 0.7)) continue
       const previous = boxes.at(-1)
@@ -89,10 +110,13 @@ function rectsForRange(range: Range, host: HTMLElement) {
     return rotateBox(box, -Number(sheet?.dataset.rotation || 0))
   })
 }
-function paintOCR(sheet: Pick<Sheet, 'layer' | 'geometry'>, lines: OCRLine[]) {
+function paintOCR(
+  sheet: { layer: HTMLElement; geometry: Pick<Geometry, 'paper' | 'rotation'> },
+  lines: OCRLine[],
+) {
   const { layer, geometry } = sheet
   const recognitionAngle = lines[0]?.rotation ?? 0
-  const { width, height } = rotatedSize(geometry, geometry.rotation - recognitionAngle)
+  const { width, height } = rotatedSize(geometry.paper, geometry.rotation - recognitionAngle)
   // Recognition coordinates refer to the bitmap sent to Vision. Keep that
   // orientation when the user turns this page again.
   Object.assign(layer.style, {
@@ -109,6 +133,7 @@ class FixedLayout implements ViewPort {
   private spread = 1
   private scroll = false
   private sizes = new Map<number, PageSize>()
+  private crops = new Map<number, Box>()
   private requesting = new Set<number>()
   private geometry: Geometry[] = []
   private sheets = new Map<number, Sheet>()
@@ -116,10 +141,11 @@ class FixedLayout implements ViewPort {
   private processed = new Set<number>()
   private pendingOCR = new Map<number, Promise<number>>()
   private observer: ResizeObserver
+  private dirty = false
   private frame = 0
   private scrollFrame = 0
   private listeners = new AbortController()
-  private marks: Mark[] = []
+  private marks = new Map<number, { mark: Mark; box: Box }[]>()
   private find?: Citation
   private initialSize?: PageSize
   private previousLayout?: { key: string; height: number; lock?: number }
@@ -199,22 +225,43 @@ class FixedLayout implements ViewPort {
       .finally(() => this.requesting.delete(n))
   }
   private schedule(refresh = false) {
-    if (refresh) this.previousLayout = undefined
+    this.dirty ||= refresh
     cancelAnimationFrame(this.frame)
     this.frame = requestAnimationFrame(() => this.layout())
   }
+  private pageCrop(page: number, rotation: number) {
+    const crop = this.crops.get(page)
+    if (!crop || crop === fullImage) return fullImage
+    const outside = (b: Box) =>
+      b.x < crop.x || b.y < crop.y || b.x + b.w > crop.x + crop.w || b.y + b.h > crop.y + crop.h
+    if (
+      this.marks.get(page)?.some(({ box }) => outside(box)) ||
+      this.find?.boxes?.some((b) => (b.page ?? this.find?.page) === page && outside(b))
+    )
+      return fullImage
+    return rotateBox(crop, rotation)
+  }
   layout(force = false) {
     if (!this.initialSize || !this.host.clientWidth || !this.host.clientHeight) return
-    const { settings, zoom, rotations, horizontalLock } = this.props()
+    const { settings, zoom, rotations, horizontalLock, trimMargins } = this.props()
     const cw = this.host.clientWidth,
       ch = this.host.clientHeight
-    const key = [cw, settings.mode, zoom, JSON.stringify(rotations)].join('-')
+    if (trimMargins) {
+      for (const { loaded, geometry, canvas, links } of this.sheets.values()) {
+        if (!loaded || this.crops.has(geometry.page)) continue
+        const crop = pdfMargins(canvas, links)
+        this.crops.set(geometry.page, crop)
+        this.dirty ||= crop !== fullImage
+      }
+    }
+    const key = [cw, settings.mode, zoom, trimMargins, JSON.stringify(rotations)].join('-')
     const previous = this.previousLayout
     this.previousLayout = { key, height: ch, lock: horizontalLock }
     const refit = !force && previous?.key === key
-    if (refit && previous.height === ch) return
-    // A horizontal scrollbar can change the height a frame after zoom or
-    // unlock. Keep a pan already in progress through that second fit.
+    if (refit && previous.height === ch && !this.dirty) return
+    this.dirty = false
+    // A scrollbar or newly measured page may change the fit a frame later.
+    // Keep an in-progress pan through that second layout.
     const alignment =
       horizontalLock ?? previous?.lock ?? (refit ? horizontalPosition(this.host) : 0.5)
     // Loading a landscape page can introduce a horizontal scrollbar after a
@@ -233,6 +280,13 @@ class FixedLayout implements ViewPort {
     const available = cw - 2 * margin
     const maxW = Math.max(80, (available - (this.spread - 1) * gap) / this.spread)
     const maxH = ch - 18
+    const fitSize = (ratio: number) => {
+      const fit = this.scroll
+        ? Math.min(maxW, Math.max(740, maxH * ratio))
+        : Math.min(maxW, maxH * ratio)
+      const width = Math.max(1, Math.round(zoom === 'width' ? maxW : fit * zoom))
+      return { width, height: Math.max(1, Math.round(width / ratio)) }
+    }
     const positions: Geometry[] = []
     const first = this.scroll ? 1 : this.page
     const last = this.scroll ? this.count : Math.min(this.page + this.spread - 1, this.count)
@@ -242,13 +296,11 @@ class FixedLayout implements ViewPort {
     for (let page = first; page <= last; page++) {
       const rotation = this.pageRotation(page)
       const size = rotatedSize(this.sizes.get(page) ?? this.initialSize, rotation)
-      const ratio = size.width / size.height
-      const fit = this.scroll
-        ? Math.min(maxW, Math.max(740, maxH * ratio))
-        : Math.min(maxW, maxH * ratio)
-      const width = Math.max(1, Math.round(zoom === 'width' ? maxW : fit * zoom))
-      const height = Math.max(1, Math.round(width / ratio))
-      positions.push({ width, height, left: 0, top, page, rotation })
+      const crop = trimMargins ? this.pageCrop(page, rotation) : fullImage
+      const paper = fitSize(size.width / size.height)
+      const { width, height } =
+        crop === fullImage ? paper : fitSize((size.width * crop.w) / (size.height * crop.h))
+      positions.push({ width, height, left: 0, top, page, rotation, crop, paper })
       if (this.scroll) {
         top += height + gap
         rowW = Math.max(width, rowW)
@@ -269,18 +321,24 @@ class FixedLayout implements ViewPort {
     this.track.style.width = trackWidth + 'px'
     this.track.style.height = trackHeight + 'px'
     const active = positions.find((g) => g.page === this.page)
-    this.host.scrollTop = active
-      ? this.scroll
-        ? active.top + this.anchor * active.height - 12
-        : this.anchor * active.height
+    // Keep saved positions in full-page coordinates as nearby pages finish
+    // loading, or the same passage would drift when trimming changes.
+    const offset = active
+      ? (Math.max(0, this.anchor - active.crop.y) * active.height) / active.crop.h
       : 0
+    this.host.scrollTop = active && this.scroll ? active.top + offset - 12 : offset
     this.host.scrollLeft = Math.round((trackWidth - cw) * alignment)
     this.renderVisible()
     if (atEnd && active) {
       this.host.scrollTop = this.host.scrollHeight
-      this.anchor = clamp((this.host.scrollTop - active.top + 12) / active.height, 0, 1)
+      this.anchor = this.scrollAnchor(active)
     }
     this.report()
+  }
+
+  private scrollAnchor(g: Geometry) {
+    const offset = this.host.scrollTop - (this.scroll ? g.top - 12 : 0)
+    return offset <= 0 ? 0 : clamp(g.crop.y + (offset * g.crop.h) / g.height, 0, 1)
   }
 
   private renderVisible() {
@@ -299,19 +357,15 @@ class FixedLayout implements ViewPort {
       let sheet = this.sheets.get(page)
       if (
         sheet &&
-        (sheet.geometry.width !== geometry.width ||
-          sheet.geometry.height !== geometry.height ||
+        (sheet.geometry.paper.width !== geometry.paper.width ||
+          sheet.geometry.paper.height !== geometry.paper.height ||
           sheet.geometry.rotation !== geometry.rotation)
       ) {
         this.remove(sheet)
         sheet = undefined
       }
       if (!sheet) this.create(geometry)
-      else {
-        sheet.geometry = geometry
-        sheet.el.style.top = top + 'px'
-        sheet.el.style.left = geometry.left + 'px'
-      }
+      else if (sheet.geometry !== geometry) this.place(sheet, geometry)
     }
     for (const [page, sheet] of this.sheets) if (!next.has(page)) this.remove(sheet)
   }
@@ -320,19 +374,37 @@ class FixedLayout implements ViewPort {
     sheet.el.remove()
     this.sheets.delete(sheet.geometry.page)
   }
-  private create(geometry: Geometry) {
-    const { width, height, left, top, page, rotation } = geometry
-    const el = document.createElement('section')
-    el.className = 'fixed-sheet'
-    el.dataset.page = String(page)
-    el.dataset.rotation = String(rotation)
-    el.setAttribute('aria-label', pageLabel(page))
-    Object.assign(el.style, {
+  private place(sheet: Sheet, geometry: Geometry) {
+    sheet.geometry = geometry
+    const { width, height, left, top, crop, paper } = geometry
+    Object.assign(sheet.el.style, {
       width: width + 'px',
       height: height + 'px',
       top: top + 'px',
       left: left + 'px',
     })
+    // Clip the whole source page as one unit. The canvas, text, links and
+    // marks share a single transform and survive both directions of a toggle.
+    Object.assign(sheet.paper.style, {
+      width: paper.width + 'px',
+      height: paper.height + 'px',
+      left: (-crop.x * width) / crop.w + 'px',
+      top: (-crop.y * height) / crop.h + 'px',
+      transform:
+        crop === fullImage
+          ? 'none'
+          : `scale(${width / crop.w / paper.width}, ${height / crop.h / paper.height})`,
+    })
+  }
+  private create(geometry: Geometry) {
+    const { page, rotation } = geometry
+    const el = document.createElement('section')
+    el.className = 'fixed-sheet'
+    el.dataset.page = String(page)
+    el.dataset.rotation = String(rotation)
+    el.setAttribute('aria-label', pageLabel(page))
+    const paper = document.createElement('div')
+    paper.className = 'sheet-page'
     const canvas = document.createElement('canvas'),
       layer = document.createElement('div'),
       marks = document.createElement('div'),
@@ -342,7 +414,7 @@ class FixedLayout implements ViewPort {
     spinner.className = 'sheet-loading'
     canvas.setAttribute('aria-hidden', 'true')
     const surface = document.createElement('div')
-    const native = rotatedSize(geometry, rotation)
+    const native = rotatedSize(geometry.paper, rotation)
     surface.className = 'sheet-surface'
     Object.assign(surface.style, {
       width: native.width + 'px',
@@ -350,22 +422,29 @@ class FixedLayout implements ViewPort {
       transform: rotationStyle(rotation),
     })
     surface.append(canvas, layer)
-    el.append(surface, marks, spinner)
+    paper.append(surface, marks)
+    el.append(paper, spinner)
     const after = Array.from(this.track.children).find(
       (c) => Number((c as HTMLElement).dataset.page) > page,
     )
     this.track.insertBefore(el, after || null)
     const sheet: Sheet = {
       el,
+      paper,
+      canvas,
+      links: [],
       layer,
       marks,
       geometry,
       controller: new AbortController(),
       loaded: false,
     }
+    this.place(sheet, geometry)
     this.sheets.set(page, sheet)
     const { signal } = sheet.controller
-    const dpr = Math.max(1.6, window.devicePixelRatio)
+    // Allow for enlargement on the first render without a second PDF pass.
+    // PDF.js rendering remains capped by safeScale.
+    const dpr = Math.max(this.props().trimMargins ? 2 : 1.6, window.devicePixelRatio)
     this.source
       .draw(page, { canvas, width: native.width, dpr, layer, signal })
       .then((links) => {
@@ -384,7 +463,10 @@ class FixedLayout implements ViewPort {
           }
           surface.append(anchor)
         }
+        sheet.links = links.map((link) => link.box)
         sheet.loaded = true
+        if (this.props().trimMargins && !this.crops.has(page)) this.layout()
+        if (signal.aborted) return
         const ocr = this.ocr.get(page)
         if (ocr) paintOCR(sheet, ocr)
         this.drawMarks(sheet)
@@ -439,7 +521,7 @@ class FixedLayout implements ViewPort {
       if (!this.scroll) {
         const current = this.sheets.get(this.page)
         if (current) {
-          this.anchor = clamp(this.host.scrollTop / current.geometry.height, 0, 1)
+          this.anchor = this.scrollAnchor(current.geometry)
           this.report()
         }
         return
@@ -452,7 +534,7 @@ class FixedLayout implements ViewPort {
           : (this.geometry.find((g) => g.top + g.height >= key) ?? this.geometry.at(-1))
       if (!active) return
       this.page = active.page
-      this.anchor = clamp((this.host.scrollTop - active.top + 12) / active.height, 0, 1)
+      this.anchor = this.scrollAnchor(active)
       this.renderVisible()
       this.report()
     })
@@ -518,7 +600,7 @@ class FixedLayout implements ViewPort {
       )
         continue
       const rotation = sheet.geometry.rotation
-      const box = rotateBox(localBox(rect, bounds, page), -rotation)
+      const box = rotateBox(localBox(rect, sheet.paper.getBoundingClientRect(), page), -rotation)
       const image = await fixedImage(this.source, page, 2050, rotation, box)
       return { page, image, boxes: [box] }
     }
@@ -663,8 +745,7 @@ class FixedLayout implements ViewPort {
     document.body.append(host)
     try {
       const ocr = this.ocr.get(page)
-      if (ocr)
-        paintOCR({ layer, geometry: { page, top: 0, left: 0, width, height, rotation: 0 } }, ocr)
+      if (ocr) paintOCR({ layer, geometry: { paper: { width, height }, rotation: 0 } }, ocr)
       else
         await this.source.draw(page, {
           canvas: document.createElement('canvas'),
@@ -702,6 +783,7 @@ class FixedLayout implements ViewPort {
       this.drawMarks(sheet)
       const stored = this.find.boxes.find((b) => (b.page ?? this.page) === sheet.geometry.page)
       const box = stored && rotateBox(stored, sheet.geometry.rotation)
+      const { crop } = sheet.geometry
       if (
         box &&
         this.props().horizontalLock === undefined &&
@@ -709,12 +791,14 @@ class FixedLayout implements ViewPort {
       ) {
         this.host.scrollLeft =
           sheet.geometry.left +
-          (box.x + box.w / 2) * sheet.geometry.width -
+          ((box.x + box.w / 2 - crop.x) * sheet.geometry.width) / crop.w -
           this.host.clientWidth / 2
       }
       if (box && (this.scroll || this.host.scrollHeight > this.host.clientHeight)) {
         this.host.scrollTop =
-          sheet.geometry.top + box.y * sheet.geometry.height - this.host.clientHeight * 0.25
+          sheet.geometry.top +
+          ((box.y - crop.y) * sheet.geometry.height) / crop.h -
+          this.host.clientHeight * 0.25
       }
       return
     }
@@ -749,23 +833,33 @@ class FixedLayout implements ViewPort {
   clearFind() {
     const boxes = this.find?.boxes
     this.find = undefined
-    if (boxes) for (const sheet of this.sheets.values()) this.drawMarks(sheet)
+    if (boxes) {
+      for (const sheet of this.sheets.values()) this.drawMarks(sheet)
+      if (this.props().trimMargins && !this.listeners.signal.aborted) this.schedule(true)
+    }
     CSS.highlights.delete('rillo-find')
   }
   setMarks(marks: Mark[]) {
-    this.marks = marks.filter((m) => m.type !== 'clip' && m.boxes?.length)
+    this.marks.clear()
+    for (const mark of marks) {
+      if (mark.type === 'clip') continue
+      for (const box of mark.boxes ?? []) {
+        const page = box.page ?? mark.page
+        if (!this.marks.has(page)) this.marks.set(page, [])
+        this.marks.get(page)!.push({ mark, box })
+      }
+    }
+    if (this.props().trimMargins && this.crops.size) this.schedule(true)
     for (const sheet of this.sheets.values()) this.drawMarks(sheet)
   }
   private drawMarks(sheet: Sheet) {
     const elements: HTMLElement[] = []
-    for (const mark of this.marks)
-      for (const box of mark.boxes!) {
-        if ((box.page ?? mark.page) !== sheet.geometry.page) continue
-        const el = document.createElement('span')
-        setBox(el, rotateBox(box, sheet.geometry.rotation))
-        el.style.backgroundColor = 'var(--mark-' + mark.color + ')'
-        elements.push(el)
-      }
+    for (const { mark, box } of this.marks.get(sheet.geometry.page) ?? []) {
+      const el = document.createElement('span')
+      setBox(el, rotateBox(box, sheet.geometry.rotation))
+      el.style.backgroundColor = 'var(--mark-' + mark.color + ')'
+      elements.push(el)
+    }
     for (const box of this.find?.boxes ?? []) {
       if ((box.page ?? this.find?.page) !== sheet.geometry.page) continue
       const el = document.createElement('span')
@@ -817,17 +911,14 @@ class FixedLayout implements ViewPort {
     const sheet = e.target.closest<HTMLElement>('.fixed-sheet')
     if (sheet) {
       const page = Number(sheet.dataset.page)
-      const r = sheet.getBoundingClientRect()
+      const r = sheet.querySelector('.sheet-page')!.getBoundingClientRect()
       const { x, y } = rotateBox(
         { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height, w: 0, h: 0 },
         -Number(sheet.dataset.rotation || 0),
       )
-      const mark = this.marks.find((m) =>
-        m.boxes?.some(
-          (b) =>
-            (b.page ?? m.page) === page && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h,
-        ),
-      )
+      const mark = this.marks
+        .get(page)
+        ?.find(({ box: b }) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)?.mark
       if (mark) {
         const rect = new DOMRect(e.clientX - 5, e.clientY - 10, 10, 20)
         this.props().select({
@@ -869,7 +960,10 @@ export function FixedView(props: Props) {
       port.current = layout.current = null
     }
   }, [source, port, current])
-  useLayoutEffect(() => layout.current?.layout(), [settings, zoom, rotations, props.horizontalLock])
+  useLayoutEffect(
+    () => layout.current?.layout(),
+    [settings, zoom, rotations, props.horizontalLock, props.trimMargins],
+  )
   useLayoutEffect(() => layout.current?.setMarks(marks), [marks])
   return (
     <div

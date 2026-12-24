@@ -176,6 +176,7 @@ export type ItemProps = {
   onClick: () => void
   icon?: ReactNode
   checked?: boolean
+  checkbox?: boolean
   danger?: boolean
   disabled?: boolean
   shortcut?: string
@@ -186,13 +187,16 @@ export function MenuItem({
   onClick,
   icon,
   checked,
+  checkbox,
   danger,
   disabled,
   shortcut,
   keep,
 }: ItemProps) {
+  const Item = checkbox ? DropdownMenu.CheckboxItem : DropdownMenu.Item
   return (
-    <DropdownMenu.Item
+    <Item
+      checked={checkbox ? checked : undefined}
       disabled={disabled}
       onSelect={(e) => {
         if (keep) e.preventDefault()
@@ -209,7 +213,7 @@ export function MenuItem({
         ) : (
           <span className="check-space" />
         ))}
-    </DropdownMenu.Item>
+    </Item>
   )
 }
 export const Divider = () => <DropdownMenu.Separator className="divider" />

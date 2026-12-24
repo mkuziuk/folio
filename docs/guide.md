@@ -14,6 +14,19 @@ Double-click an illustration or choose **Zoom** after a single click. Scroll or 
 
 **For PDFs**, use the bottom-right controls to zoom, fit or rotate. Swipe sideways to turn pages. When a zoomed page extends beyond the window, pan to the edge first, then swipe again.
 
+In a narrow window, choose **Fit width** and turn on **Trim margins** in the [zoom menu](pdf-zoom-menu.png). Rillo remembers this choice for each PDF and keeps the full page when it can’t identify blank borders. Turn it off to see the original margins. The PDF stays unchanged.
+
+<details>
+<summary>Compare the same page at Fit width</summary>
+
+| Original margins | Trim margins |
+| --- | --- |
+| ![Page 367 with wide white borders](pdf-full-page.png) | ![Larger pendulum equation, both graphs and the full caption in the same window](pdf-trim-margins.png) |
+
+[Textbook credit and license](credits.md#readme-demos)
+
+</details>
+
 To read the same column across pages, position the page and click **Lock horizontal position** beside zoom. A sideways swipe now turns the page while keeping that position. You can still scroll vertically. Click the lock again to pan. Rillo saves the lock and zoom with the book.
 
 ## Markdown notes and formulas

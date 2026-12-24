@@ -343,6 +343,122 @@ test('keeps document turns and zoom with the book, maps highlights and captures 
   expect(pixels).toBeGreaterThan(1700)
 })
 
+test('trims a PDF per book and keeps links, highlights and rotated area clips in source coordinates', async ({
+  reader: r,
+}) => {
+  await r.size(780, 900)
+  const file = await r.pdf()
+  const original = await readFile(file)
+  const id = (await r.shelf()).books.find((b) => b.title === 'Harbor Almanac')!.id
+  const zoom = async (label: string) => {
+    await r.button('Page zoom').click()
+    await (
+      label === 'Trim margins'
+        ? r.page.getByRole('menuitemcheckbox', { name: label })
+        : r.menu(label)
+    ).click()
+  }
+  await zoom('Fit width')
+  const sheet = r.sheet(1)
+  const line = sheet.getByText('The crew studied sea birds', { exact: false })
+  const full = (await line.boundingBox())!
+  const canvas = await sheet.locator('canvas').elementHandle()
+  await zoom('Trim margins')
+  const enlarged = (await line.boundingBox())!
+  expect(enlarged.width).toBeGreaterThan(1.1 * full.width)
+  expect(
+    await r.page.locator('.fixed-host').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBe(0)
+  await line.click({ button: 'right' })
+  await r.button('Highlight blue').click()
+  const mark = sheet.locator('.sheet-marks span').first()
+  await expect(mark).toBeVisible()
+  const aligned = async () => {
+    const text = await line.evaluate((el) => {
+      const range = document.createRange()
+      range.selectNodeContents(el)
+      return range.getBoundingClientRect().toJSON()
+    })
+    const area = (await mark.boundingBox())!
+    for (const key of ['x', 'y', 'width', 'height'] as const)
+      expect(Math.abs(text[key] - area[key])).toBeLessThan(2)
+  }
+  await aligned()
+  await zoom('Trim margins')
+  expect(await canvas.evaluate((el) => el.isConnected)).toBe(true)
+  expect(await line.boundingBox()).toEqual(full)
+  await aligned()
+  await zoom('Trim margins')
+  await zoom('Rotate page right')
+  await aligned()
+  const paper = (await sheet.locator('canvas').boundingBox())!
+  const visible = (await sheet.boundingBox())!
+  await crop(r, 1)
+  await r.button('Save clip').click()
+  await expect.poll(async () => (await r.marks(id))[0].type).toBe('clip')
+  const box = (await r.marks(id))[0].boxes![0]
+  expect(box.x).toBeCloseTo((visible.y + 0.24 * visible.height - paper.y) / paper.height, 2)
+  expect(box.y).toBeCloseTo(1 - (visible.x + 0.88 * visible.width - paper.x) / paper.width, 2)
+  expect(box.w).toBeCloseTo((0.3 * visible.height) / paper.height, 2)
+  expect(box.h).toBeCloseTo((0.75 * visible.width) / paper.width, 2)
+  await sheet.locator('.sheet-link').click()
+  await expect(r.sheet(2)).toBeVisible()
+  await r.button('Back to library').click()
+  await r.restart()
+  await r.open('Harbor Almanac')
+  await r.go(1)
+  await expect(r.sheet(1)).toHaveAttribute('data-rotation', '90')
+  await expect(r.button('Page zoom')).toHaveText('Width')
+  await r.button('Page zoom').click()
+  await expect(r.page.getByRole('menuitemcheckbox', { name: 'Trim margins' })).toBeChecked()
+  expect(await readFile(file)).toEqual(original)
+})
+
+test('fits mirrored scans together and leaves noisy borders and edge figures intact', async ({
+  reader: r,
+}) => {
+  const { PDFDocument } = await import('pdf-lib')
+  const { Resvg } = await import('@resvg/resvg-js')
+  const { writeFile } = await import('node:fs/promises')
+  const pdf = await PDFDocument.create()
+  pdf.setTitle('Scans')
+  for (const [i, left] of [40, 82, 40, 40].entries()) {
+    const lines = Array.from(
+      { length: 28 },
+      (_, n) => `<rect x="${left}" y="${50 + 20 * n}" width="378" height="4"/>`,
+    ).join('')
+    const dust = Array.from(
+      { length: 650 },
+      (_, n) => `<circle cx="${(237 * n) % 500}" cy="${(89 * n) % 660}" r="1"/>`,
+    ).join('')
+    const scan = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="500" height="660">
+      <rect width="500" height="660" fill="white"/>${lines}${i === 2 ? dust : ''}</svg>`)
+      .render()
+      .asPng()
+    const page = pdf.addPage([500, 660])
+    page.drawImage(await pdf.embedPng(scan), { x: 0, y: 0, width: 500, height: 660 })
+    if (i === 3) page.drawRectangle({ x: 440, y: 310, width: 60, height: 25 })
+  }
+  const file = r.path('Scans.pdf')
+  await writeFile(file, await pdf.save())
+  await r.finder(file)
+  await r.sheet(1).waitFor()
+  await r.button('Reading settings').click()
+  await r.button('Two pages').click()
+  await r.page.keyboard.press('Escape')
+  await r.button('Page zoom').click()
+  await r.page.getByRole('menuitemcheckbox', { name: 'Trim margins' }).click()
+  const scale = async (n: number) =>
+    r
+      .sheet(n)
+      .evaluate((el) => el.querySelector('canvas')!.getBoundingClientRect().width / el.clientWidth)
+  expect(await scale(1)).toBeGreaterThan(1.15)
+  expect(await scale(2)).toBeCloseTo(await scale(1), 2)
+  await r.button('Next page').click()
+  expect(await scale(3)).toBe(1)
+  expect(await scale(4)).toBe(1)
+})
+
 test('opens fixed-layout EPUB plates and unlocked Print Replica textbooks, rejecting protected editions', async ({
   reader: r,
 }) => {
@@ -360,6 +476,9 @@ test('opens fixed-layout EPUB plates and unlocked Print Replica textbooks, rejec
   await r.button('Done').click()
   expect((await r.shelf()).books.filter((b) => !b.starter)).toHaveLength(2)
   await r.open('Three plates')
+  await r.button('Page zoom').click()
+  await expect(r.page.getByRole('menuitemcheckbox', { name: 'Trim margins' })).toHaveCount(0)
+  await r.page.keyboard.press('Escape')
   await expect(r.sheet(1)).toBeVisible()
   await expect(r.button('Go to page')).toHaveText('1 of 3')
   await r.button('Table of contents').click()

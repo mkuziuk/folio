@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Crop,
   File,
   Lock,
   LockOpen,
@@ -310,12 +311,16 @@ export function Appearance({
 export function ZoomControls({
   zoom,
   onZoom,
+  trimMargins,
+  toggleTrim,
   rotate,
   locked,
   toggleLock,
 }: {
   zoom: number | 'width'
   onZoom: (zoom: number | 'width') => void
+  trimMargins?: boolean
+  toggleTrim: () => void
   rotate: (degrees: number) => void
   locked: boolean
   toggleLock: () => void
@@ -364,6 +369,11 @@ export function ZoomControls({
         >
           Fit width
         </MenuItem>
+        {trimMargins !== undefined && (
+          <MenuItem checkbox icon={<Crop size={16} />} checked={trimMargins} onClick={toggleTrim}>
+            Trim margins
+          </MenuItem>
+        )}
         {[0.75, 1.25, 1.5, 2, 3, 4].map((z) => (
           <MenuItem key={z} checked={z === zoom} onClick={() => onZoom(z)}>
             {Math.round(z * 100)}%

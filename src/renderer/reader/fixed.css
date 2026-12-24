@@ -21,7 +21,7 @@
 .fixed-sheet {
   position: absolute;
   background: white;
-  overflow: hidden;
+  overflow: clip;
   isolation: isolate;
   border-radius: 1px;
   box-shadow:
@@ -37,7 +37,7 @@
   user-select: none;
   pointer-events: none;
 }
-.fixed-host[data-tint='true'] .fixed-sheet {
+.fixed-host[data-tint='true'] :is(.fixed-sheet, .sheet-page, .sheet-surface) {
   background: var(--paper);
 }
 .fixed-host[data-tint='true'] canvas {
@@ -152,6 +152,7 @@
 .fixed-sheet .textLayer[data-main-rotation='270'] {
   transform: rotate(270deg) translateX(-100%);
 }
+.sheet-page,
 .sheet-surface {
   position: absolute;
   inset: 0 auto auto 0;
