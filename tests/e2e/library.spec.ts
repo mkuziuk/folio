@@ -221,7 +221,7 @@ test('opens PalmDOC, TCR, zipped text, illustrated HTMLZ and mixed ZIP deliverie
   await r.open('Seabirds')
   await expect(r.page.locator('.flow-book img')).toHaveJSProperty('naturalWidth', 1000)
   await r.page.getByText('See the diagram').click()
-  await expect(r.button('Go to page')).toHaveText(/^2 of [0-9]+$/)
+  await expect(r.pageCount()).toHaveText(/^2 of [0-9]+$/)
 })
 
 test('drops local files onto Favorites and new or existing folders, and cancels a cover preview', async ({

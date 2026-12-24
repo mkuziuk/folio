@@ -435,7 +435,7 @@ test('locks the horizontal position across PDF swipes, scrolling, resize and res
   await r.page.keyboard.down('Shift')
   await r.page.mouse.wheel(0, 100)
   await r.page.keyboard.up('Shift')
-  await expect(r.button('Go to page')).toHaveText(/^2 of /)
+  await expect(r.pageCount()).toHaveText(/^2 of /)
   await expect.poll(offset).toBe(25)
   await r.button('Unlock horizontal position').click()
   await expect.poll(offset).toBe(25)

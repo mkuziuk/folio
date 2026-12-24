@@ -242,7 +242,7 @@ export async function verify(page, before, version, kind) {
   await page
     .locator('.fixed-sheet[data-page="2"]:not(:has(.sheet-loading))')
     .waitFor({ timeout: 60000 })
-  assert.match(await button(page, 'Go to page').innerText(), /^2 of 5$/)
+  assert.match(await button(page, 'Go to page').innerText(), /^(?:South jetty\s*·\s*)?2 of 5$/)
   const access = page.locator('button[aria-label="Full access"][aria-pressed="true"]')
   const question = page.getByLabel('Question for Codex')
   await access.waitFor()

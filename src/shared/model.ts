@@ -32,6 +32,7 @@ export interface ReaderSettings {
   paragraph: number
   pageMotion: boolean
   brightness: number
+  showChapterTitle: boolean
   autoHide: boolean
   pdfTint: boolean
 }
@@ -49,6 +50,7 @@ export const defaultReader: ReaderSettings = {
   paragraph: 0.6,
   pageMotion: true,
   brightness: 100,
+  showChapterTitle: true,
   autoHide: false,
   pdfTint: false,
 }

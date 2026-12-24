@@ -4,8 +4,8 @@ Open the in-app guide with **⌘/**. On Windows and Linux, read **⌘** as **Ctr
 
 1. **Add books.** Drop files or folders onto the [shelf](library.png), choose **Add books** or use **Open With → Rillo**. Rillo keeps a local copy. **Stop** keeps completed imports. For ten complete classics, choose **Settings → Starter books → Add**.
 2. **Arrange the shelf.** [Drag covers onto folders](library.webp), **Favorites** or **New folder**. Drop on **All books** to remove a folder assignment. Hold **⌘** or **Shift** to select several. **Sort books → Manual order** restores your arrangement. Right-click a cover to edit details, save a copy or mark it finished.
-3. **Open a book.** Click a cover. Turn pages with the arrows or outer margins. Click the page number to jump. **Contents**, **Bookmarks** and **Notes** open over the page. Rillo remembers the panel and your place in each book.
-4. **Adjust the view.** **Settings → App scale** changes the whole interface from 80% to 150% on this computer. Use [**Aa**](settings.png) for page layout, paper, brightness and typography. Enable **Customize for this book** first to keep its settings separate.
+3. **Open a book.** Click a cover. Turn pages with the arrows or outer margins. Click the [chapter title or page count](reading-footer.png) to jump. In a [narrow pane](reading-footer-codex.png), Rillo shortens long titles to keep the page count visible. **Contents**, **Bookmarks** and **Notes** open over the page. Rillo remembers the panel and your place in each book.
+4. **Adjust the view.** **Settings → App scale** changes the whole interface from 80% to 150% on this computer. Open [**Aa**](settings.png) for page layout, paper, brightness and typography. Enable **Customize for this book** first to keep its settings separate. Turn off **Show chapter title** for page numbers alone.
 5. **Find a passage.** Press **⌘F** or **/**. Select words or right-click a paragraph to highlight, annotate or ask Codex. Click a highlight to edit it. Use the return arrow after following a link, search result or citation.
 
 ## Zoom in on an illustration

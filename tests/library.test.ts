@@ -105,7 +105,7 @@ describe('shelf', () => {
       }),
     ).toMatchObject({
       appearance: 'dark',
-      reader: { mode: 'single', fontSize: 21 },
+      reader: { mode: 'single', fontSize: 21, showChapterTitle: true },
       chatFontSize: 14,
       chat: { model: 'test', effort: 'max' },
     })

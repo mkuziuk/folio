@@ -672,6 +672,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     error,
   }
   const finalPage = reading && reading.position.page + reading.spread > reading.position.pages
+  // Standard Ebooks prefixes titles with a separate ordinal, e.g. “I: Loomings”.
+  const chapter = settings.showChapterTitle ? position?.chapter.trim() : undefined
   const loadingChat = chat && (
     <div className="chat-loading" style={{ width: chatWidth }}>
       <Busy />
@@ -927,6 +929,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
           </div>
           <PageNav
             reading={reading}
+            chapter={book.starter ? chapter?.replace(/^[IVXLCDM]+:\s+/, '') : chapter}
             paginating={paginating}
             open={pager}
             setOpen={setPager}

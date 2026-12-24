@@ -110,7 +110,7 @@ test('reflows an EPUB and preserves a passage, note, search, and bookmark', asyn
   await r.button('Bookmark page').click()
   await r.button('Back to library').click()
   await r.open('Moby Dick')
-  await expect(r.button('Go to page')).toHaveText(/^112–113/)
+  await expect(r.pageCount()).toHaveText(/^112–113/)
   await expect(r.button('Remove bookmark')).toBeVisible()
   expect((await r.shelf()).settings.reader).toMatchObject({
     fontSize: 22,
@@ -361,7 +361,7 @@ test('opens fixed-layout EPUB plates and unlocked Print Replica textbooks, rejec
   expect((await r.shelf()).books.filter((b) => !b.starter)).toHaveLength(2)
   await r.open('Three plates')
   await expect(r.sheet(1)).toBeVisible()
-  await expect(r.button('Go to page')).toHaveText('1 of 3')
+  await expect(r.button('Go to page')).toHaveText('The inlet · 1 of 3')
   await r.button('Table of contents').click()
   await r.page.locator('.chapter-row').filter({ hasText: 'The rocks' }).click()
   await expect(r.sheet(3)).toBeVisible()
@@ -385,7 +385,7 @@ test('flushes the last reading location on an immediate quit, without going back
     31,
   )
   await r.open('The Time Machine')
-  await expect(r.button('Go to page')).toHaveText(/^31 of /)
+  await expect(r.pageCount()).toHaveText(/^31 of /)
 })
 
 test('pans a zoomed illustration and attaches just the visible detail to Codex', async ({
@@ -455,7 +455,7 @@ test('scrolls to the rest of a magnified PDF and enables navigation at partial p
   const host = p.locator('.fixed-host')
   await p.keyboard.press('PageDown')
   await expect.poll(() => host.evaluate((el) => el.scrollTop)).toBeGreaterThan(10)
-  await expect(r.button('Go to page')).toHaveText('1 of 5')
+  await expect(r.pageCount()).toHaveText('1 of 5')
   await expect
     .poll(() => host.evaluate((el) => el.scrollTop + el.clientHeight))
     .toBeGreaterThanOrEqual(await host.evaluate((el) => el.scrollHeight - 1))
@@ -468,7 +468,7 @@ test('scrolls to the rest of a magnified PDF and enables navigation at partial p
   await expect(r.button('Previous page')).toBeDisabled()
   await host.evaluate((el) => (el.scrollTop = 115))
   await expect(r.button('Previous page')).toBeEnabled()
-  await expect(r.button('Go to page')).toHaveText('1 of 5')
+  await expect(r.pageCount()).toHaveText('1 of 5')
   await r.button('Previous page').click()
   await expect(r.button('Previous page')).toBeDisabled()
   // The navigation button disables within one pixel of the top. Wait for
@@ -483,7 +483,7 @@ test('scrolls to the rest of a magnified PDF and enables navigation at partial p
     .poll(() => host.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop))
     .toBeLessThanOrEqual(1)
   await expect(r.button('Next page')).toBeDisabled()
-  await expect(r.button('Go to page')).toHaveText('5 of 5')
+  await expect(r.pageCount()).toHaveText('5 of 5')
   await r.button('Previous page').click()
   await expect(r.button('Next page')).toBeEnabled()
 })
@@ -607,7 +607,7 @@ test('opens RAR and ZIP comics with issue metadata, internal bookmarks and page 
     expect(b).toMatchObject({ title: 'The Chart Room', author: 'Ada West', cover: 1 })
     await r.button('Open The Chart Room').nth(i).click()
     await expect(r.sheet(1)).toBeVisible()
-    await expect(r.button('Go to page')).toHaveText('1 of 2')
+    await expect(r.button('Go to page')).toHaveText('Cover · 1 of 2')
     await r.button('Table of contents').click()
     await r.page.locator('.chapter-row').filter({ hasText: 'Tide markers' }).click()
     await expect(r.sheet(2)).toBeVisible()
