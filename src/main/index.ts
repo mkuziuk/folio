@@ -17,6 +17,8 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { Readable } from 'node:stream'
 import { copyFile, readFile, realpath, writeFile, stat } from 'node:fs/promises'
 import {
+  accessSync,
+  constants,
   createReadStream,
   existsSync,
   lstatSync,
@@ -42,7 +44,7 @@ import { isVisualURL, previewVisual, visualResource, visualScheme, visualURL } f
 import { randomUUID } from 'node:crypto'
 import { WritingSession } from './writing'
 import { FolderGrant } from './referenceFolder'
-import { clamp, supportedExtensions, type OCRLine } from '../shared/model'
+import { clamp, errorMessage, supportedExtensions, type OCRLine } from '../shared/model'
 import type { MenuCommand, Rillo } from '../shared/api'
 
 // The UI test harness supplies a separate profile and an agent app bundle.
@@ -55,8 +57,6 @@ if (process.platform === 'win32') app.setAppUserModelId('app.rillo.reader')
 // Electron uses this desktop file's ID for both Wayland app_id and X11 WM_CLASS.
 if (process.platform === 'linux') app.setDesktopName('app.rillo.reader.desktop')
 const home = process.env.RILLO_USER_DATA || join(app.getPath('appData'), 'Rillo Reader')
-mkdirSync(home, { recursive: true, mode: 0o700 })
-app.setPath('userData', home)
 const assets = app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'dist')
 const renderer = join(app.getAppPath(), 'dist', 'renderer')
 const storeBounds = join(home, 'window.json')
@@ -825,6 +825,36 @@ function installHandlers() {
   })
 }
 
+function libraryUnavailable(error: unknown) {
+  const message = 'Rillo couldn’t open your library.'
+  console.error(message, home, errorMessage(error))
+  if (!hiddenTest)
+    dialog.showMessageBoxSync({
+      type: 'error',
+      message,
+      detail: 'Check that you can read and write this folder, then reopen Rillo.\n\n' + home,
+      buttons: ['Quit'],
+    })
+  app.exit(1)
+}
+
+function claimLibrary() {
+  try {
+    mkdirSync(home, { recursive: true, mode: 0o700 })
+    // An unwritable profile also prevents the instance lock. Distinguish it
+    // from a second launch that should quietly hand off to the running reader.
+    accessSync(home, constants.R_OK | constants.W_OK | constants.X_OK)
+    app.setPath('userData', home)
+  } catch (error) {
+    // Wait for native dialogs on Linux. Never open a different, empty library.
+    void app.whenReady().then(() => libraryUnavailable(error))
+    return false
+  }
+  if (app.requestSingleInstanceLock()) return true
+  app.quit()
+  return false
+}
+
 app.on('open-file', (event, path) => {
   event.preventDefault()
   pending.push(path)
@@ -833,9 +863,7 @@ app.on('open-file', (event, path) => {
     ingest()
   }
 })
-if (!app.requestSingleInstanceLock()) {
-  app.quit()
-} else {
+if (claimLibrary()) {
   app.on('second-instance', (_event, argv, cwd) => {
     pending.push(...startupFiles(argv, cwd))
     if (!hiddenTest) {
@@ -846,7 +874,11 @@ if (!app.requestSingleInstanceLock()) {
     ingest()
   })
   app.whenReady().then(() => {
-    storage = new Storage(home, join(assets, 'shelf'))
+    try {
+      storage = new Storage(home, join(assets, 'shelf'))
+    } catch (error) {
+      return libraryUnavailable(error)
+    }
     // Tests stay on loopback unless one specific LAN device is selected.
     const peer = hiddenTest ? process.env.RILLO_TEST_TABLET_PEER || '127.0.0.1' : undefined
     tablet = new TabletNotes(

@@ -5,6 +5,7 @@
 - **The reading footer** shows your current chapter beside the page count. Turn off **Show chapter title** in reading settings for page numbers alone.
 - **Codex chat** follows the app’s appearance, even on Night or Dusk paper. Start a new chat with **Control+N** on Mac or **Ctrl+Shift+J** on Windows and Linux. Your drafts stay in **Chat history**.
 - **Tablet highlighting** responds faster when you start a stroke far from an earlier highlight.
+- **Library access** errors at startup now show which folder to check before you reopen Rillo.
 
 Rillo’s source code is now available under the [MIT License](https://github.com/mkuziuk/rillo/blob/main/LICENSE).
 
