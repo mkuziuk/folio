@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const releases = {
   '1.11.3': '25a7849c7f8950e138ec7dc65a46bd06d9dcc6ae',
   '1.11.4': '0e19c95c55b50fac1a531b821c7513159dfcd3e6',
+  '1.12.0': '7bdc97dc62b88ae263faabfb429c564a608d6a0e',
 }
 
 export function upgradeBaseline(target, mode) {
