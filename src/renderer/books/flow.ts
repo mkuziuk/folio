@@ -4,6 +4,7 @@ import { clean, titleFromName } from '../../shared/model'
 import type { Book, FileInfo, Meta } from '../../shared/model'
 import type { Ebook, ESection, FlowChapter, FlowSource, NavNode } from './types'
 import type { ZipContents } from './archive'
+import { epubTypography } from './epubTypography'
 import { illustrations } from './illustrations'
 import { imageCover } from './media'
 import { decodeText } from './text'
@@ -189,6 +190,7 @@ export async function flowSource(
   const language = field(book.metadata?.language).split(',')[0]
   if (language) content.lang = language
   const figures = illustrations(book)
+  const typography = epubTypography(book)
   const records: SectionInfo[] = []
   const links: Link[] = []
   const dispose = () => {
@@ -315,6 +317,7 @@ export async function flowSource(
         }
       }
       parent.append(el)
+      typography?.copy(original, el)
     }
     for (const child of node.childNodes)
       copyNodes(child, el, section, inPre || tag === 'pre', level + 1)
@@ -331,6 +334,7 @@ export async function flowSource(
       }
       signal?.throwIfAborted()
       const doc = simple ? source : await readSection(book, raw)
+      if (typography) await typography.prepare(doc, raw)
       const section = document.createElement('section')
       section.className = 'flow-section'
       if (doc.body?.dir || book.dir === 'rtl') section.dir = doc.body?.dir || 'rtl'

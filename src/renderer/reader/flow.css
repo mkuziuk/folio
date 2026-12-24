@@ -24,6 +24,7 @@
   margin: 0 auto;
 }
 .flow-book {
+  --indent-step: min(1em, var(--page-w) * 0.045);
   width: var(--page-w);
   height: var(--page-h);
   column-count: 1;
@@ -258,8 +259,17 @@
 .flow-book pre code {
   font-size: inherit;
 }
-.flow-book [data-semantic~='z3998\:verse'] span {
+.flow-book [data-stanza] {
+  width: fit-content;
+  margin-inline: auto;
+}
+.flow-book [data-line],
+.flow-book [data-semantic~='z3998\:verse'] p > span {
   display: block;
+}
+.flow-book [data-line] + br,
+.flow-book [data-semantic~='z3998\:verse'] p > span + br {
+  display: none;
 }
 .flow-book math {
   overflow-wrap: anywhere;

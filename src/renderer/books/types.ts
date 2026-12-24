@@ -65,6 +65,7 @@ export interface Ebook {
     | Promise<{ index: number; anchor?: (doc: Document) => Node | Range | null }>
     | { index: number; anchor?: (doc: Document) => Node | Range | null }
     | null
+  getSize?: (name: string) => number
   loadText?: (name: string) => Promise<string | null> | null
   loadBlob?: (name: string) => Promise<Blob | null> | null
   pictureSize?: (name: string) => Promise<PageSize | undefined>
