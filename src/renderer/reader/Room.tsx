@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { ComponentProps, CSSProperties } from 'react'
 import {
   ArrowLeft,
   Bookmark,
@@ -20,7 +20,6 @@ import type {
   Citation,
   Clip,
   DocumentView,
-  Location,
   Mark,
   Message,
   ReaderSettings,
@@ -28,11 +27,13 @@ import type {
 import { clamp, defaultReader, isBookClip } from '../../shared/model'
 import { quarterTurn } from '../../shared/geometry'
 import type { BookSource } from '../books/types'
+import { isNewChatShortcut } from '../platform'
 import { useApp } from '../state'
 import { UpdateButton } from '../components/UpdateCenter'
 import {
   Busy,
   cx,
+  DarkPaperContext,
   IconButton,
   isTyping,
   overlayOpen,
@@ -47,7 +48,7 @@ import { Appearance, ZoomControls } from './Appearance'
 import { PageNav } from './PageNav'
 import { FindBar, useFind } from './Find'
 import { BookPanel, type Panel } from './BookPanel'
-import type { Hit, SelectionInfo, ViewPort, ViewProps } from './viewer'
+import type { Hit, ReturnLocation, SelectionInfo, ViewPort, ViewProps } from './viewer'
 import {
   chapterAt,
   chatPanelWidth,
@@ -66,6 +67,14 @@ import { useReading } from './useReading'
 import { useRecognition } from './useRecognition'
 
 const ChatPane = lazy(() => import('../chat/ChatPane'))
+
+function ReadingPane({ dark, ...props }: ComponentProps<'div'> & { dark?: boolean }) {
+  return (
+    <DarkPaperContext.Provider value={!!dark}>
+      <div className={cx('reading-pane', dark && 'dark-paper')} {...props} />
+    </DarkPaperContext.Provider>
+  )
+}
 
 function canPan(element: HTMLElement, horizontal: boolean, direction: number) {
   if (horizontal) return element.scrollWidth > element.clientWidth + 1
@@ -143,6 +152,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   const [picking, setPicking] = useState(false)
   const [view, setView] = useState<DocumentView>(book.document ?? { zoom: 1, rotations: {} })
   const { zoom, rotations } = view
+  const trimMargins = fixed && source.flavor === 'pdf' ? view.trimMargins === true : undefined
   const horizontalLock =
     typeof view.horizontalLock === 'number' && Number.isFinite(view.horizontalLock)
       ? clamp(view.horizontalLock, 0, 1)
@@ -192,8 +202,9 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   }
   const [attachments, setAttachments] = useState<Clip[]>([])
   const [focusRequest, setFocusRequest] = useState(0)
+  const [newChatRequested, setNewChatRequested] = useState(false)
   const [hideUI, setHideUI] = useState(false)
-  const [back, setBack] = useState<Location[]>([])
+  const [back, setBack] = useState<ReturnLocation[]>([])
   const [finished, setFinished] = useState(book.finished)
   const paper = papers[settings.theme]
   const hidden = hideUI && !panel && !chat && !picking && !selection && !appearance && !pager
@@ -232,8 +243,10 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       position &&
       (!hit || find.index === undefined) &&
       port.current?.pageFor(location) !== position.page
-    )
-      setBack((prev) => [...prev.slice(-9), { page: position.page, offset: position.offset }])
+    ) {
+      const origin = port.current?.returnLocation?.() ?? position
+      setBack((prev) => [...prev.slice(-9), origin])
+    }
     port.current?.go(location, hit?.span ?? location.span, q ?? location.query)
   }
   const pick = (index: number) => {
@@ -278,18 +291,21 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     setHideUI(false)
     setPicking((on) => !on)
   }
-  const ask = (clip?: Clip) => {
-    if ((clip || selection) && attachments.length >= 8) {
-      alert({ message: 'You can attach up to eight references at once.', error: true })
-      return
-    }
-    const selected = clip ?? selection?.clip
+  const openChat = () => {
     closeSelection()
     setPanel(undefined)
     setPicking(false)
     setChatAwake(true)
     setChat(true)
     setHideUI(false)
+  }
+  const ask = (clip?: Clip) => {
+    if ((clip || selection) && attachments.length >= 8) {
+      alert({ message: 'You can attach up to eight references at once.', error: true })
+      return
+    }
+    const selected = clip ?? selection?.clip
+    openChat()
     if (selected) {
       const same = (it: Clip) =>
         it.kind === selected.kind &&
@@ -420,6 +436,17 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
   })
   const key = useCurrent((e: KeyboardEvent) => {
     if (e.defaultPrevented || overlayOpen() || editor || lightbox) return
+    if (isNewChatShortcut(e)) {
+      // Keep native text navigation in search fields and other editors.
+      if (isTyping(e.target) && !(e.target instanceof Element && e.target.closest('.composer')))
+        return
+      e.preventDefault()
+      if (!e.repeat) {
+        openChat()
+        setNewChatRequested(true)
+      }
+      return
+    }
     if (e.key === 'Escape') {
       if (chatOverlay) setChat(false)
       else if (picking) setPicking(false)
@@ -672,6 +699,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
     error,
   }
   const finalPage = reading && reading.position.page + reading.spread > reading.position.pages
+  // Standard Ebooks prefixes titles with a separate ordinal, e.g. “I: Loomings”.
+  const chapter = settings.showChapterTitle ? position?.chapter.trim() : undefined
   const loadingChat = chat && (
     <div className="chat-loading" style={{ width: chatWidth }}>
       <Busy />
@@ -692,8 +721,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
       }
       data-paper-dark={!!paper.dark}
     >
-      <div
-        className="reading-pane"
+      <ReadingPane
+        dark={paper.dark}
         inert={chatOverlay}
         aria-hidden={chatOverlay || undefined}
         ref={pane}
@@ -845,6 +874,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
               {...props}
               source={source}
               zoom={zoom}
+              trimMargins={trimMargins}
               horizontalLock={horizontalLock}
               rotations={rotations}
             />
@@ -926,7 +956,11 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             )}
           </div>
           <PageNav
+            port={port.current}
+            fixed={fixed}
+            settings={settings}
             reading={reading}
+            chapter={book.starter ? chapter?.replace(/^[IVXLCDM]+:\s+/, '') : chapter}
             paginating={paginating}
             open={pager}
             setOpen={setPager}
@@ -937,6 +971,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             <ZoomControls
               zoom={zoom}
               onZoom={setZoom}
+              trimMargins={trimMargins}
+              onTrimMargins={(trimMargins) => saveView({ ...view, trimMargins })}
               rotate={rotate}
               locked={horizontalLock !== undefined}
               toggleLock={toggleLock}
@@ -996,7 +1032,7 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
         )}
         {tablet.pairing}
         {lightbox && <Lightbox {...lightbox} onClose={() => setLightbox(undefined)} ask={ask} />}
-      </div>
+      </ReadingPane>
       {chatOverlay && <div className="chat-backdrop" onClick={() => setChat(false)} />}
       {chatAwake && reading && port.current ? (
         <Suspense fallback={loadingChat}>
@@ -1007,6 +1043,8 @@ export function ReadingRoom({ book, source }: { book: Book; source: BookSource }
             overlay={chatOverlay}
             close={() => setChat(false)}
             focusRequest={focusRequest}
+            newChatRequested={newChatRequested}
+            onNewChatHandled={() => setNewChatRequested(false)}
             book={book}
             port={port.current}
             reading={reading}

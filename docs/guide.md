@@ -4,15 +4,25 @@ Open the in-app guide with **⌘/**. On Windows and Linux, read **⌘** as **Ctr
 
 1. **Add books.** Drop files or folders onto the [shelf](library.png), choose **Add books** or use **Open With → Rillo**. Rillo keeps a local copy. **Stop** keeps completed imports. For ten complete classics, choose **Settings → Starter books → Add**.
 2. **Arrange the shelf.** [Drag covers onto folders](library.webp), **Favorites** or **New folder**. Drop on **All books** to remove a folder assignment. Hold **⌘** or **Shift** to select several. **Sort books → Manual order** restores your arrangement. Right-click a cover to edit details, save a copy or mark it finished.
-3. **Open a book.** Click a cover. Turn pages with the arrows or outer margins. Click the page number to jump. **Contents**, **Bookmarks** and **Notes** open over the page. Rillo remembers the panel and your place in each book.
-4. **Adjust the view.** **Settings → App scale** changes the whole interface from 80% to 150% on this computer. Use [**Aa**](settings.png) for page layout, paper, brightness and typography. Enable **Customize for this book** first to keep its settings separate.
+3. **Open a book.** Click a cover. Turn pages with the arrows or outer margins. Click the [chapter title or page count](reading-footer.png) to [preview a destination](#preview-a-page). In a [narrow pane](reading-footer-codex.png), Rillo shortens long titles to keep the page count visible. **Contents**, **Bookmarks** and **Notes** open over the page. Rillo remembers the panel and your place in each book.
+4. **Adjust the view.** **Settings → App scale** changes the whole interface from 80% to 150% on this computer. Open [**Aa**](settings.png) for page layout, paper, brightness and typography. Enable **Customize for this book** first to keep its settings separate. Turn off **Show chapter title** for page numbers alone.
 5. **Find a passage.** Press **⌘F** or **/**. Select words or right-click a paragraph to highlight, annotate or ask Codex. Click a highlight to edit it. Use the return arrow after following a link, search result or citation.
+
+## Preview a page
+
+Press **⌘G** or click the page number. Type a destination, drag the slider or use its arrow keys. You’ll see [one page thumbnail](skim-pdf.webp) for a fixed layout or [the opening lines](skim-epub.webp) for a reflowable book. For a printed PDF number such as `iv`, choose **Page labels**.
+
+Press **Esc** to stay where you are. Choose **Go** or press **Return** to jump. The return arrow takes you back to your passage. [Demo credits](credits.md#page-previews)
 
 ## Zoom in on an illustration
 
 Double-click an illustration or choose **Zoom** after a single click. Scroll or press **+** and **−** to zoom. Drag or use the arrow keys to pan. Press **0** to fit and **Esc** to return. **Ask about detail** attaches only the visible area.
 
 **For PDFs**, use the bottom-right controls to zoom, fit or rotate. Swipe sideways to turn pages. When a zoomed page extends beyond the window, pan to the edge first, then swipe again.
+
+In a narrow window, choose **Fit width** and turn on **Trim margins** in the [zoom menu](trim-margins-menu.png). Rillo remembers the setting for each PDF. It keeps the full page when the borders are unclear. Turn trimming off to see the original margins. The PDF stays unchanged.
+
+[Original margins](trim-margins-off.png) · [Trimmed margins](trim-margins-on.png) · [Textbook and license](credits.md#readme-demos)
 
 To read the same column across pages, position the page and click **Lock horizontal position** beside zoom. A sideways swipe now turns the page while keeping that position. You can still scroll vertically. Click the lock again to pan. Rillo saves the lock and zoom with the book.
 
@@ -58,9 +68,13 @@ Use trusted private Wi-Fi. The tablet page loads over local HTTP, so someone con
   <img src="reading.png" alt="Moby Dick beside an empty Codex conversation with Rillo curled up above the question field.">
 </picture>
 
-Press **⌘J**. Choose a model, reasoning effort and speed below your question. Faster tiers may use more of your allowance. If disconnected, run `codex login status` or `codex login`, then choose **Reconnect**. See [Codex CLI](https://developers.openai.com/codex/cli/).
+Press **⌘J** to open Codex. To start a new chat from the book or the question field, press [**Control+N** on Mac](new-chat-mac.png) or [**Ctrl+Shift+J** on Windows and Linux](new-chat-windows-linux.png). Find earlier conversations and drafts in **Chat history**.
+
+Choose a model, reasoning effort and speed below your question. Faster tiers may use more of your allowance. If disconnected, run `codex login status` or `codex login`, then choose **Reconnect**. See [Codex CLI](https://developers.openai.com/codex/cli/).
 
 Drag the divider left to widen chat, up to the whole window. Double-click it to restore the usual width. With the divider focused, use **←** and **→** to resize, **End** to fill the window or **Home** to narrow it. **Settings → Reading companion → Chat font size** changes chat text across books.
+
+Chat and its graphs follow **Settings → App appearance**. Choose **System** to follow your computer’s theme, or pair [a light chat with Night paper](chat-appearance.png) by choosing **Light** in Settings and **Night** in **Aa**. [Textbook and license](credits.md#readme-demos)
 
 - **Choose context.** Click the page chip to preview, pin it across turns or remove it with **×**. Select a passage and choose **Ask Codex**, use **+ → Add pages…** for ranges like `12–14`, or press **⇧⌘X** to [select a diagram](select-area.webp). Use an image-capable model for figures.
 - **Compare sources.** Paste screenshots, drop files or choose **+ → Connect folder…** for course material. Attach a sketch or note with **+ → Notes & bookmarks**.
@@ -116,6 +130,8 @@ Click **Full access** again to stop the reply and forget permission. Completed e
 | Other books       | PalmDOC PDB, TCR, HTMLZ, TXTZ, ZHTML and ZIP collections                                                               |
 | Pictures          | JPEG, PNG, GIF, WebP, BMP, AVIF, HEIC, HEIF and TIFF                                                                   |
 
+**EPUB typography.** In the starter edition of *Alice’s Adventures in Wonderland*, search for “Fury said to” in Chapter III. The [Mouse’s Tale](epub/mouse-tale.png) winds like a tail, even in [larger type](epub/mouse-tale-large.png). You can still select and highlight the words across lines.
+
 **PDFs and scans.** Open protected PDFs with the password each time. Use **Page labels** to jump to a printed number like `iv`. Citations use file positions. Choose **Recognize text** for a page or **Search → Recognize scanned pages** for the document. Rillo caches results from Apple Vision on macOS and English or Russian Tesseract on Windows and Linux. Check the original before relying on recognized text.
 
 **Markdown.** Headings become chapters. Include the parent folder or a ZIP for local illustrations. Rillo skips remote images, absolute paths and symlinks. Reimport a changed file to keep a separate version.
@@ -142,6 +158,8 @@ Click **Full access** again to stop the reply and forget permission. Completed e
 | Notes and highlights                   | ⇧⌘H                   |
 | Select an area                         | ⇧⌘X                   |
 | Ask Codex                              | ⌘J                    |
+| New Codex chat on Mac                  | Control+N             |
+| New Codex chat on Windows and Linux    | Ctrl+Shift+J          |
 | Quote selected reply text              | ⌘Return               |
 | Send a question or insert a line break | Return / Shift Return |
 | Back to library                        | ⌘L                    |

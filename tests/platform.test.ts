@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { resolve } from 'node:path'
-import { calibreCommand, codexCommand, launchDocuments } from '../src/main/platform'
+import {
+  calibreCommand,
+  codexCommand,
+  launchDocuments,
+  linuxErrorCommand,
+} from '../src/main/platform'
 
 function windows(files: string[], env: NodeJS.ProcessEnv = {}) {
   return {
@@ -16,6 +21,20 @@ function windows(files: string[], env: NodeJS.ProcessEnv = {}) {
 }
 
 describe('desktop launch', () => {
+  it('passes library errors as literal text to an installed Linux desktop dialog', () => {
+    const text = 'Check access\n/home/A & B/<book>/Rillo Reader'
+    const gnome = linuxErrorCommand(text, () => true)
+    expect(gnome?.file).toBe('/usr/bin/zenity')
+    expect(gnome?.args).toContain('--no-markup')
+    expect(gnome?.args).toContain('--text=' + text)
+    const kde = linuxErrorCommand(text, (file) => file === '/usr/bin/kdialog')
+    expect(kde?.file).toBe('/usr/bin/kdialog')
+    expect(kde?.args.at(-1)).toBe(
+      '<qt>Check access<br>/home/A &amp; B/&lt;book&gt;/Rillo Reader</qt>',
+    )
+    expect(linuxErrorCommand(text, () => false)).toBeUndefined()
+  })
+
   it('finds a standalone Windows CLI even when the desktop has a minimal PATH', () => {
     const file = 'C:/Users/Book Reader/.local/bin/codex.exe'
     const result = codexCommand(windows([file]))

@@ -1,6 +1,6 @@
 import rest from '../../../resources/icon/Rillo.png'
 import { shortcutLabel } from '../platform'
-import { forwardRef, useEffect, useRef } from 'react'
+import { createContext, forwardRef, useContext, useEffect, useRef } from 'react'
 import type { ButtonHTMLAttributes, ReactElement, ReactNode, Ref } from 'react'
 import { Dialog, DropdownMenu, Popover, Tooltip, Switch } from 'radix-ui'
 import { Check, ChevronRight, Minus, Plus, X } from 'lucide-react'
@@ -14,6 +14,11 @@ export function useMenu(handler: (cmd: MenuCommand) => void) {
 }
 export function overlayOpen() {
   return !!document.querySelector('[data-rillo-overlay][data-state=open]')
+}
+// Radix portals live under body, outside the reading pane's CSS scope.
+export const DarkPaperContext = createContext(false)
+function usePanelClass(kind: string, className?: string) {
+  return cx('panel', kind, className, useContext(DarkPaperContext) && 'dark-paper')
 }
 export function Tip({
   label,
@@ -99,7 +104,7 @@ export function Pop({
       <Popover.Portal>
         <Popover.Content
           data-rillo-overlay=""
-          className={cx('panel pop', className)}
+          className={usePanelClass('pop', className)}
           sideOffset={9}
           side={side}
           align={align}
@@ -133,7 +138,7 @@ export function Menu({
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           data-rillo-overlay=""
-          className={cx('panel menu', className)}
+          className={usePanelClass('menu', className)}
           align={align}
           side={side}
           aria-label={label}
@@ -164,7 +169,11 @@ export function SubMenu({
         <ChevronRight size={14} />
       </DropdownMenu.SubTrigger>
       <DropdownMenu.Portal>
-        <DropdownMenu.SubContent className="panel menu" sideOffset={4} collisionPadding={8}>
+        <DropdownMenu.SubContent
+          className={usePanelClass('menu')}
+          sideOffset={4}
+          collisionPadding={8}
+        >
           {children}
         </DropdownMenu.SubContent>
       </DropdownMenu.Portal>
@@ -253,7 +262,7 @@ export function Modal({
         <Dialog.Content
           data-rillo-overlay=""
           inert={inert}
-          className={cx('panel modal', className)}
+          className={usePanelClass('modal', className)}
           aria-describedby={undefined}
           onKeyDown={onKeyDown}
           onEscapeKeyDown={onEscapeKeyDown}

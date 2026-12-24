@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { DropdownMenu } from 'radix-ui'
 import {
   AlignJustify,
   ArrowLeftRight,
@@ -6,6 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Crop,
   File,
   Lock,
   LockOpen,
@@ -284,6 +286,13 @@ export function Appearance({
           )}
         </>
       )}
+      <Row label="Show chapter title">
+        <Toggle
+          label="Show chapter title"
+          checked={r.showChapterTitle}
+          onChange={(showChapterTitle) => set({ showChapterTitle })}
+        />
+      </Row>
       <Row label="Hide controls while reading">
         <Toggle
           label="Hide controls while reading"
@@ -310,12 +319,16 @@ export function Appearance({
 export function ZoomControls({
   zoom,
   onZoom,
+  trimMargins,
+  onTrimMargins,
   rotate,
   locked,
   toggleLock,
 }: {
   zoom: number | 'width'
   onZoom: (zoom: number | 'width') => void
+  trimMargins?: boolean
+  onTrimMargins: (enabled: boolean) => void
   rotate: (degrees: number) => void
   locked: boolean
   toggleLock: () => void
@@ -364,6 +377,19 @@ export function ZoomControls({
         >
           Fit width
         </MenuItem>
+        {trimMargins !== undefined && (
+          <DropdownMenu.CheckboxItem
+            className="menu-item"
+            checked={trimMargins}
+            onCheckedChange={onTrimMargins}
+          >
+            <Crop size={16} />
+            <span className="grow">Trim margins</span>
+            <DropdownMenu.ItemIndicator asChild>
+              <Check size={15} strokeWidth={2.2} className="accent" />
+            </DropdownMenu.ItemIndicator>
+          </DropdownMenu.CheckboxItem>
+        )}
         {[0.75, 1.25, 1.5, 2, 3, 4].map((z) => (
           <MenuItem key={z} checked={z === zoom} onClick={() => onZoom(z)}>
             {Math.round(z * 100)}%

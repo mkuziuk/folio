@@ -8,6 +8,7 @@ import { join } from 'node:path'
 const read = (file) => readFile(file, 'utf8')
 const lock = JSON.parse(await read('package-lock.json'))
 const sections = [
+  'Rillo\n\n' + (await read('LICENSE')).trim(),
   'Rillo | Third-party software and included editions',
   await read('docs/credits.md'),
 ]

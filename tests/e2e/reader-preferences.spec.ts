@@ -158,6 +158,79 @@ test('remembers the last tab and open state per book without saving searches', a
   await expect(r.button('Notes')).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('follows app appearance in Codex without changing the open book’s paper or ink', async ({
+  reader: r,
+}) => {
+  const p = r.page
+  await r.open('The Great Gatsby')
+  await r.button('Ask Codex').click()
+  await expect(r.label('Question for Codex')).toBeFocused()
+  const chat = p.locator('.chat-pane')
+  for (const paper of ['Night', 'Dusk', 'Paper', 'Sepia']) {
+    await r.button('Reading settings').click()
+    const swatch = r.button(paper)
+    await swatch.click()
+    const [background, ink] = await swatch.evaluate((button) => {
+      const style = getComputedStyle(button)
+      return [style.backgroundColor, style.color]
+    })
+    await p.keyboard.press('Escape')
+    const check = async (scheme: 'light' | 'dark') => {
+      const dark = scheme === 'dark'
+      const surface = dark ? 'rgb(41, 41, 39)' : 'rgb(255, 255, 255)'
+      await expect(chat).toHaveCSS('color-scheme', scheme)
+      await expect(chat).toHaveCSS('color', dark ? 'rgb(244, 243, 239)' : 'rgb(39, 38, 34)')
+      await expect(chat).toHaveCSS('background-color', surface)
+      await expect(p.locator('.composer')).toHaveCSS('background-color', surface)
+      await expect(p.locator('.reading-pane')).toHaveCSS('background-color', background)
+      await expect(p.locator('.flow-book')).toHaveCSS('color', ink)
+    }
+    await p.emulateMedia({ colorScheme: 'light' })
+    await check('light')
+    await r.button('Settings').click()
+    await r.button('Dark').click()
+    await check('dark')
+    await p.emulateMedia({ colorScheme: 'dark' })
+    await r.button('Light').click()
+    await check('light')
+    await r.button('System').click()
+    await r.button('Close').click()
+    await check('dark')
+    await p.emulateMedia({ colorScheme: 'light' })
+    await check('light')
+    await p.emulateMedia({ colorScheme: 'dark' })
+    await check('dark')
+  }
+})
+
+test('keeps reader and canvas panels dark on Night paper while chat menus stay light', async ({
+  reader: r,
+}) => {
+  const p = r.page
+  await r.pdf()
+  await r.button('Reading settings').click()
+  await r.button('Night').click()
+  await expect(p.locator('.reading-settings')).toHaveCSS('color-scheme', 'dark')
+  await p.keyboard.press('Escape')
+  await r.button('Ask Codex').click()
+  await expect(r.label('Question for Codex')).toBeFocused()
+  await p.getByRole('separator', { name: 'Resize chat' }).press('End')
+  await r.button('Settings').click()
+  await expect(p.locator('.preferences')).toHaveCSS('color-scheme', 'light')
+  await r.button('Close').click()
+  await r.button('Chat history').click()
+  await expect(p.locator('.chat-history')).toHaveCSS('color-scheme', 'light')
+  await p.keyboard.press('Escape')
+  await r.button('Close chat').click()
+  await r.button('Table of contents').click()
+  await r.button('Notes').click()
+  await expect(p.locator('.book-panel')).toHaveCSS('color-scheme', 'dark')
+  await r.button('Add canvas note').click()
+  await expect(p.locator('.note-editor')).toHaveCSS('color-scheme', 'dark')
+  await r.button('Plot function').click()
+  await expect(p.locator('.plot-pop')).toHaveCSS('color-scheme', 'dark')
+})
+
 test('applies the global chat font size in the open reader, other books and the next launch', async ({
   reader: r,
 }) => {
@@ -365,6 +438,32 @@ async function zoomWithScrollbars(r: ReaderApp) {
   )
 }
 
+test('keeps a PDF pan that starts while the viewer is refitting its height', async ({
+  reader: r,
+}) => {
+  await r.size(760, 540)
+  await r.pdf()
+  await zoomWithScrollbars(r)
+  const pan = await r.page.locator('.fixed-host').evaluate(async (host) => {
+    // A horizontal scrollbar can take a row of space just as the first pan arrives.
+    const height = () => host.querySelector<HTMLElement>('.fixed-sheet')!.offsetHeight
+    const before = height()
+    await new Promise<void>((done) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect()
+        host.scrollTo(45, 55)
+        requestAnimationFrame(() => requestAnimationFrame(() => done()))
+      })
+      observer.observe(host)
+      host.style.bottom = '14px'
+    })
+    return { before, after: height(), top: host.scrollTop, left: host.scrollLeft }
+  })
+  expect(pan.after).toBeLessThan(pan.before)
+  expect(pan.left).toBeGreaterThan(0)
+  expect(Math.abs(pan.top - (55 * pan.after) / pan.before)).toBeLessThan(1)
+})
+
 test('pans an enlarged PDF first and turns once on the next swipe at the edge', async ({
   reader: r,
 }) => {
@@ -435,7 +534,7 @@ test('locks the horizontal position across PDF swipes, scrolling, resize and res
   await r.page.keyboard.down('Shift')
   await r.page.mouse.wheel(0, 100)
   await r.page.keyboard.up('Shift')
-  await expect(r.button('Go to page')).toHaveText(/^2 of /)
+  await expect(r.pageCount()).toHaveText(/^2 of /)
   await expect.poll(offset).toBe(25)
   await r.button('Unlock horizontal position').click()
   await expect.poll(offset).toBe(25)

@@ -100,15 +100,18 @@ export type BookPages = Pick<
   ViewPort,
   'pageFor' | 'locationFor' | 'getPage' | 'search' | 'noteAnchor'
 >
+export type ReturnLocation = Location & { scroll?: number; horizontal?: number }
 export interface ViewPort {
   finishNavigation?(): void
   snapshot?(signal: AbortSignal, last: number): BookPages
   turn(direction: number, byPage?: boolean): void
-  go(location: Citation, hit?: TextSpan, query?: string): void
+  go(location: Citation & ReturnLocation, hit?: TextSpan, query?: string): void
+  returnLocation?(): ReturnLocation
   keep?(location: Location): void
   pageFor(location: Location): number
   locationFor(page: number): Location
   pageAt(x: number, y: number): Location
+  preview(page: number, signal: AbortSignal): Promise<HTMLCanvasElement | DocumentFragment>
   getPage(page: number, withImage?: boolean): Promise<Clip>
   passage(hit: Hit, lastPage: number): Promise<Clip | undefined>
   pageRotation?(page: number): number
@@ -148,6 +151,12 @@ export function chapterAt(chapters: Chapter[], location: Location) {
       return entry.label
   }
   return ''
+}
+export function pageChapter(chapters: Chapter[], start: Location, anchor = 0) {
+  if (start.offset === undefined) return chapterAt(chapters, start)
+  // A reflowed page can start just before its heading. Keep explicit jumps
+  // to a later heading on the same page anchored to that heading.
+  return chapterAt(chapters, { page: start.page, offset: Math.max(anchor, start.offset + 2) })
 }
 export function selectedRange(root: Node) {
   const selection = window.getSelection()

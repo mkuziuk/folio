@@ -2,13 +2,19 @@
 
 ## README demos
 
-The [demos](../README.md), [interactive graph](guide.md#explore-an-interactive-graph) and [tablet screenshots](guide.md#write-on-a-tablet-preview) adapt cropped pages with annotations and calculations under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The [demos](../README.md), [PDF margin screenshots](guide.md#zoom-in-on-an-illustration), [interactive graph](guide.md#explore-an-interactive-graph) and [tablet screenshots](guide.md#write-on-a-tablet-preview) adapt cropped pages with annotations and calculations under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 - [*Active Calculus*, second edition](https://activecalculus.org/wp-content/uploads/2025/08/acs2e-8-7-25.pdf#page=522), Figure 8.2.2, p. 522. © 2012–2025 Matthew Boelkins, with David Austin, Christina Safranski and Steven Schlicker. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - [*Notes on Diffy Qs*](https://www.jirka.org/diffyqs/), [v6.12](https://github.com/jirilebl/diffyqs/releases/download/v6.12/diffyqs.pdf), pp. 366–367, Figures 8.7 and [8.8](https://www.jirka.org/diffyqs/html/nlinapps_section.html#fig_TvsT0). © 2008–2026 Jiří Lebl. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 - Marthe Schut, Paul Schut and André Heck, [*Kissing the cheeks of Huygens*](https://doi.org/10.1088/1361-6552/acd612), *Physics Education* **58** (2023) 045006, [§5.2](https://pure.uva.nl/ws/files/177958750/Kissing_the_cheeks_of_Huygens.pdf#page=10). © 2023 The Authors, IOP Publishing. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 The tablet recording adds a frame and pen pointer. Codex replies are scripted. The [comparison](compare-sources.png) measures the period increase over the small-angle prediction. At 60°, Lebl’s integral gives 7.32% and the first correction gives 6.85%.
+
+## Page previews
+
+The [PDF sequence](skim-pdf.webp) shows pages 298, 317, 331, 349, 355, 361 and 365–367 of [*Notes on Diffy Qs*, v6.12](https://github.com/jirilebl/diffyqs/releases/download/v6.12/diffyqs.pdf), © 2008–2026 Jiří Lebl. The pages are scaled and overlaid with Rillo’s controls. The adaptation is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+The [EPUB sequence](skim-epub.webp) shows Herman Melville’s *Moby Dick* in the [Standard Ebooks edition](#included-reading) included with Rillo.
 
 ## Rillo artwork
 

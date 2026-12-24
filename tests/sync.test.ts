@@ -91,6 +91,8 @@ describe('encrypted library handoff', () => {
     expect(await remote.list('changes')).toHaveLength(2)
   })
 
+  // Closing the source, moving it offline and restoring all attachments can
+  // exceed five seconds on the hosted Windows Arm disk.
   it('restores book bytes, notes, vectors, preferences, chat media and drafts but no local capabilities', async () => {
     const a = device('A')
     const { id } = await add(a.db)
@@ -200,7 +202,7 @@ describe('encrypted library handoff', () => {
     await b.sync()
     expect(await remote.list('changes')).toHaveLength(2)
     expect(await remote.list('objects')).toEqual(files)
-  })
+  }, 15000)
 
   // Ten sync passes across three on-disk libraries can exceed the five-second
   // default on Windows runners, particularly when closing and deleting files.
@@ -294,6 +296,7 @@ describe('encrypted library handoff', () => {
     expect(b.db.book(first.id)).toBeTruthy()
   })
 
+  // This handoff also writes and reopens the book across three libraries.
   it('keeps unsent first questions reachable when two devices select different conversations offline', async () => {
     const a = device('A'),
       b = device('B')
@@ -322,7 +325,7 @@ describe('encrypted library handoff', () => {
       for (const chat of ['one', 'two'])
         expect(db.chatState(id, chat).draft?.text).toBe('Draft ' + chat)
     }
-  })
+  }, 15000)
 
   // Both revision merges write book files across three libraries. On hosted
   // Windows Arm disks each can take longer than the default five seconds.

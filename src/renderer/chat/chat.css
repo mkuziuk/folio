@@ -4,9 +4,8 @@
   flex-direction: column;
   flex: none;
   min-height: 0;
-  background: color-mix(in srgb, var(--surface) 95%, var(--paper));
   color: var(--text);
-  border-left: 1px solid color-mix(in srgb, var(--ink-line) 60%, var(--line));
+  border-left: 1px solid var(--line);
   container-type: inline-size;
   --chat-inset: clamp(16px, 5.7cqw, 31px);
 }

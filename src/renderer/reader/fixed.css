@@ -21,7 +21,7 @@
 .fixed-sheet {
   position: absolute;
   background: white;
-  overflow: hidden;
+  overflow: clip;
   isolation: isolate;
   border-radius: 1px;
   box-shadow:
@@ -155,5 +155,10 @@
 .sheet-surface {
   position: absolute;
   inset: 0 auto auto 0;
+  transform-origin: 0 0;
+}
+.sheet-page {
+  background: inherit;
+  position: absolute;
   transform-origin: 0 0;
 }

@@ -1,6 +1,74 @@
-import { execFileSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { mkdtempDisposableSync, readdirSync } from 'node:fs'
+import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { testExecutable } from '../fixtures/runtime'
 import { expect, test } from './app'
+
+function expectLibraryError(root: string, library: string) {
+  const packaged = process.env.RILLO_TEST_APP
+  const executable = testExecutable(packaged) ?? createRequire(import.meta.url)('electron')
+  // Playwright's output path can exceed the Unix socket limit for Chromium's lock.
+  using temp = mkdtempDisposableSync(join(tmpdir(), 'rillo-'))
+  const run = spawnSync(executable, packaged ? [] : ['.'], {
+    env: {
+      ...process.env,
+      HOME: root,
+      CFFIXED_USER_HOME: root,
+      APPDATA: root,
+      // Exercise the same parent for Electron's default profile and Rillo.
+      // A writable XDG_CONFIG_HOME would mask a crash before app readiness.
+      XDG_CONFIG_HOME: dirname(library),
+      TMPDIR: temp.path,
+      TMP: temp.path,
+      TEMP: temp.path,
+      RILLO_TEST_HIDDEN: '1',
+      RILLO_USER_DATA: library,
+    },
+    windowsHide: true,
+    encoding: 'utf8',
+    timeout: 20000,
+  })
+  expect(run.error).toBeUndefined()
+  expect(run.status, run.stderr).toBe(1)
+  expect(run.stderr).toContain('open your library')
+  expect(run.stderr).toContain(library)
+  expect(run.stderr).toContain('Check that you can read and write this folder')
+  expect(run.stderr).not.toMatch(/Uncaught Exception|A JavaScript error occurred/)
+  expect(readdirSync(temp.path).filter((name) => name.startsWith('rillo-error-'))).toEqual([])
+}
+
+test('exits cleanly when the library or its books folder cannot be opened', async ({}, info) => {
+  for (const blocked of ['profile', 'books']) {
+    const root = info.outputPath(blocked)
+    const library = join(root, 'Rillo Reader')
+    const file = blocked === 'profile' ? library : join(library, 'Books')
+    await mkdir(blocked === 'profile' ? root : library, { recursive: true })
+    await writeFile(file, 'Keep this file.')
+    expectLibraryError(root, library)
+    expect(await readFile(file, 'utf8')).toBe('Keep this file.')
+  }
+})
+
+test('reports a read-only library or parent before the instance lock', async ({}, info) => {
+  test.skip(process.platform === 'win32' || process.getuid?.() === 0, 'Requires POSIX permissions')
+  const root = info.outputPath('home')
+  const config = join(root, '.config')
+  const library = join(config, 'Rillo Reader')
+  for (const folder of [config, library]) {
+    await mkdir(folder, { recursive: true })
+    await chmod(folder, 0o500)
+    try {
+      expectLibraryError(root, library)
+      expect(readdirSync(folder)).toEqual([])
+      if (folder === library) expect(readdirSync(config)).toEqual(['Rillo Reader'])
+    } finally {
+      await chmod(folder, 0o700)
+    }
+  }
+})
 
 if (process.platform === 'linux' && process.env.RILLO_TEST_X11_ICON === '1') {
   test('matches the X11 window to the launcher and exports an icon for portable use', async ({

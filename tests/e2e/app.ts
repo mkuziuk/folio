@@ -168,11 +168,14 @@ export class ReaderApp {
   sheet(n: number) {
     return this.page.locator('.fixed-sheet[data-page="' + n + '"]:not(:has(.sheet-loading))')
   }
+  pageCount() {
+    return this.button('Go to page').locator('.page-count')
+  }
   async go(n: number) {
     await this.button('Go to page').click()
     await this.label('Page number').fill(String(n))
     await this.label('Page number').press('Enter')
-    await expect(this.button('Go to page')).toHaveText(new RegExp('^' + n + '( of |–)'))
+    await expect(this.pageCount()).toHaveText(new RegExp('^' + n + '( of |–)'))
   }
   async newDocument(text: string, name = 'Notes.txt') {
     const path = this.path(name)

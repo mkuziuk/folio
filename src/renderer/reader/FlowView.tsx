@@ -21,6 +21,7 @@ import {
   chapterAt,
   displayRect,
   emptySelection,
+  pageChapter,
   pageLabel,
   selectedRange,
   wheelZoom,
@@ -237,7 +238,8 @@ class FlowLayout implements ViewPort {
     ) {
       const { book } = this.props()
       const sections = new SectionPages(this.index, {
-        key: [book.contentHash ?? book.id, geometry, devicePixelRatio].join('/'),
+        // Earlier measurements did not account for the publisher’s indents.
+        key: ['v2', book.contentHash ?? book.id, geometry, devicePixelRatio].join('/'),
         stride: this.stride,
         gap,
         height: this.height,
@@ -341,6 +343,10 @@ class FlowLayout implements ViewPort {
   locationFor(page: number) {
     return { page, offset: this.offset(page) }
   }
+  async preview(page: number) {
+    // Use the live column/scroll boundaries, including pages that end early.
+    return this.index.openingLines(this.offset(page), this.offset(page + 1))
+  }
   pageAt(x: number, y: number) {
     const { clip } = this.frames
     const rect = clip.getBoundingClientRect()
@@ -355,11 +361,9 @@ class FlowLayout implements ViewPort {
     return this.locationFor(Math.min(page, this.pages))
   }
   private report() {
-    const offset = this.anchor ?? this.offset(this.page)
-    const chapter = chapterAt(this.chapters, {
-      page: this.page,
-      offset: Math.max(offset, this.offset(this.page) + 2),
-    })
+    const start = this.locationFor(this.page)
+    const offset = this.anchor ?? start.offset
+    const chapter = pageChapter(this.chapters, start, offset)
     const progress = this.index.text.length ? offset / this.index.text.length : 0
     const fraction = clamp(this.page > 1 ? Math.max(progress, 0.001) : 0, 0, 1)
     const position: Position = { page: this.page, pages: this.pages, offset, chapter, fraction }
@@ -598,7 +602,7 @@ class FlowLayout implements ViewPort {
       page,
       offset: start,
       endOffset: end,
-      chapter: chapterAt(chapters, { page, offset: start + 2 }),
+      chapter: pageChapter(chapters, { page, offset: start }),
     }
     // A Codex reference can request a page that has never been on screen.
     if (withImage || !text)

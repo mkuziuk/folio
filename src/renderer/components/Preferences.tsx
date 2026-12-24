@@ -1,4 +1,4 @@
-import { isMac, shortcutLabel } from '../platform'
+import { isMac, newChatShortcut, shortcutLabel } from '../platform'
 import { BookOpen, ChevronRight, Monitor, Moon, Sun } from 'lucide-react'
 import { appScaleRange, chatFontRange, defaultSettings, type Appearance } from '../../shared/model'
 import { useApp } from '../state'
@@ -133,6 +133,7 @@ const shortcuts = [
   ['Save a note', '⌘ ↩'],
   ['Select an area', '⇧ ⌘ X'],
   ['Ask Codex', '⌘ J'],
+  ['New Codex chat', newChatShortcut.label],
   ['Quote selected reply text', '⌘ ↩'],
   ['Hide or show reader controls', 'F'],
   ['Close panel or selection', 'Esc'],
